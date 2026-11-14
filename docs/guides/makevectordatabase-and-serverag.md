@@ -124,11 +124,26 @@ serverag --path ./mydb --interactive
 | `--table_name` | Table name (must match makevectordatabase) | `docs` |
 | `--completion_model` | LLM for answers | Config default |
 | `--completion_source` | Chat provider, e.g. `ollama`, `openai`, or `anthropic` | Config default |
-| `--embedding_model` | Embedding model (must match makevectordatabase) | Config default |
-| `--embedding_source` | Embedding provider (must match makevectordatabase) | Config default |
+| `--embedding_model` | Embedding model (must match makevectordatabase) | The one recorded in the database, else config default |
+| `--embedding_source` | Embedding provider (must match makevectordatabase) | The one recorded in the database, else config default |
 | `--interactive` | Use CLI REPL instead of web server | False |
 | `--api_key` | API key for authentication | None |
 | `--require_auth` | Require API key | False |
+
+`makevectordatabase` records the embedding provider and model in the table it
+builds, and `serverag` uses them when `--embedding_source` /
+`--embedding_model` are omitted, so the database is always queried with the
+model that built it. At startup `serverag` also checks the configured embedder
+against the database and exits with an error instead of serving if it differs
+from the recorded one, or if its vectors have a different dimension from the
+stored ones (one test embedding, skipped for an empty table). Databases built
+before the model was recorded work as before, with the dimension check only.
+
+The record also protects the database when you add to it: running
+`makevectordatabase` again without `--overwrite` on a database that already
+holds documents fails if the embedding provider or model differs from the
+recorded one, because one table cannot usefully hold vectors from two models.
+Add with the recorded model, or pass `--overwrite` to rebuild with the new one.
 
 ### Example with Options
 
@@ -278,8 +293,11 @@ These examples use Ollama for both steps; any other provider works the same way,
 | OpenAI / Anthropic authentication error | API key not set | Export `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment the command runs in |
 | Port already in use | Another process on port | Use `--port 8080` (or another port) |
 | No relevant information found | Query not in documents | Try rephrasing or increasing `--limit` |
-| No relevant information found for *every* question | `serverag` is using a different embedding model from the one `makevectordatabase` built the database with | Pass the same `--embedding_model` / `--embedding_source` to both commands (the summary line `makevectordatabase` prints names them) |
+| `Error: the database was built with embedding model '…', but '…' is configured for queries` (serverag, exit 1) | `--embedding_model` / `--embedding_source` name a different model from the one recorded in the database | Omit both flags so `serverag` uses the recorded model, or rebuild the database with the new one |
+| `error: the database was built with embedding model '…', but '…' is configured for this build` (makevectordatabase, exit 1) | Adding to an existing database with a different embedding model from the one recorded in it | Use the recorded `--embedding_model` / `--embedding_source`, or pass `--overwrite` to rebuild the database with the new model |
+| `Error: the database holds N-dimensional vectors, but … produces M-dimensional vectors` (serverag, exit 1) | A database without a recorded model is queried with a different embedding model from the one `makevectordatabase` built it with | Pass the same `--embedding_model` / `--embedding_source` to both commands (the summary line `makevectordatabase` prints names them) |
+| No relevant information found for *every* question | A database without a recorded model is queried with a different embedding model that happens to produce vectors of the same size | As above; rebuilding with the current `makevectordatabase` records the model so this is caught at startup |
 
 ---
 
-*Last reviewed: 20261111*
+*Last reviewed: 20261114*
