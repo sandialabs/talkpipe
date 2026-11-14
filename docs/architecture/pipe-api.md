@@ -353,7 +353,7 @@ result = func(input_item)
 ```
 
 **Parameters**:
-- `single_in`: Expect single input instead of iterable
+- `single_in`: Expect single input instead of iterable. With the default `False`, a bare `str` or `bytes` argument is iterated character by character and a `UserWarning` is emitted; pass `single_in=True` or wrap it in a list.
 - `single_out`: Return single output instead of list
 
 ## Best Practices

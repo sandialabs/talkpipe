@@ -7,6 +7,7 @@ and operations, as well as the Pipeline class for chaining operations together.
 
 import copy
 import logging
+import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 from typing import (
@@ -334,9 +335,21 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
 
         By default, the function will expect and return an iterable.
         single_in and single_out can be set to True to expect a single input and return a single output.
+
+        With single_in=False, a bare ``str`` or ``bytes`` argument is still iterated
+        one element at a time, but a ``UserWarning`` is emitted because that is
+        rarely what the caller intended.
         """
 
         def func(item: Any = None) -> Any:
+            if not single_in and isinstance(item, str | bytes):
+                warnings.warn(
+                    "a string was passed as the input iterable and will be processed "
+                    "one character at a time; pass single_in=True to treat it as one "
+                    "item, or wrap it in a list.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             results = list(self([item] if single_in else item))
             if single_out:
                 if len(results) != 1:

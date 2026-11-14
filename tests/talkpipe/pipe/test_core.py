@@ -205,3 +205,38 @@ def test_metadata_bypass():
     ans = list(pipe(data))
     assert len(ans) == 1
     assert ans[0] == 5
+
+
+@core.segment()
+def passthrough(items):
+    yield from items
+
+
+@pytest.mark.parametrize("value", ["hello", b"hello"])
+def test_as_function_warns_on_bare_string(value):
+    f = passthrough().as_function()
+    with pytest.warns(UserWarning, match="single_in=True") as record:
+        result = f(value)
+    assert len(record) == 1
+    assert result == list(value)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "arg"),
+    [
+        ({"single_in": True}, "hello"),
+        ({}, ["hello", "world"]),
+        ({}, (s for s in ["hello", "world"])),
+    ],
+)
+def test_as_function_no_warning_for_items(recwarn, kwargs, arg):
+    passthrough().as_function(**kwargs)(arg)
+    assert not [w for w in recwarn if issubclass(w.category, UserWarning)]
+
+
+def test_compiled_pipeline_warns_on_bare_string(capsys):
+    from talkpipe.chatterlang import compiler
+
+    f = compiler.compile("| print").as_function()
+    with pytest.warns(UserWarning, match="one character at a time"):
+        assert f("hi") == ["h", "i"]

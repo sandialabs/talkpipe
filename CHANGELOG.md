@@ -11,6 +11,12 @@
   own `INPUT FROM` source exits 1 with a message instead of ignoring one of
   the two inputs.
 
+- **`.as_function()` warns when a bare string is passed as the input
+  iterable.** With the default `single_in=False`, calling the function with a
+  `str` (or `bytes`) still processes it one character at a time, as before,
+  but now emits a `UserWarning` pointing at `single_in=True` or wrapping the
+  value in a list. Lists, generators and `single_in=True` calls do not warn.
+
 ## 1.3.1 (2026-11-12)
 
 - **Security: raised the `pypdf` floor** in the `pypdf` extra (and so in
