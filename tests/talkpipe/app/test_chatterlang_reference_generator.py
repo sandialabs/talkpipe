@@ -1,5 +1,6 @@
 import os
 import tempfile
+from typing import Optional
 from unittest.mock import patch
 
 import pytest
@@ -7,13 +8,18 @@ import pytest
 from talkpipe.app.chatterlang_reference_generator import (
     AnalyzedItem,
     analyze_registered_items,
+    convert_component_info_to_analyzed_item,
     generate_html,
     generate_text,
     go,
     main,
     sanitize_id,
 )
-from talkpipe.util.doc_extraction import ParamSpec, extract_function_info
+from talkpipe.util.doc_extraction import (
+    ParamSpec,
+    extract_component_info,
+    extract_function_info,
+)
 
 
 class TestParamSpec:
@@ -96,7 +102,7 @@ class TestUtilityFunctions:
         assert result["docstring"] == "Sample function docstring."
         assert len(result["parameters"]) == 2
         assert result["parameters"][0].name == "param1"
-        assert result["parameters"][0].annotation == "<class 'str'>"
+        assert result["parameters"][0].annotation == "str"
         assert result["parameters"][1].name == "param2"
         assert result["parameters"][1].default == "42"
 
@@ -279,6 +285,44 @@ class TestGeneration:
         for content in (html_content, text_content):
             assert "cast_type" in content
             assert "fail_silently" in content
+
+    def test_plain_class_annotations_render_by_name(self):
+        """A parameter annotated with a plain class (no postponed
+        annotations) is documented as ``reset: bool``, not as the raw
+        ``<class 'bool'>`` repr, in both the text and HTML reference."""
+
+        class Accumulate:
+            def __init__(
+                self,
+                reset: bool = True,
+                label: str = "x",
+                count: int = 1,
+                limit: Optional[int] = None,  # noqa: UP045 - typing.Optional on purpose
+                key: int | str = 0,
+            ):
+                pass
+
+        info = extract_component_info("accum", Accumulate, "Segment")
+        assert info is not None
+        item = convert_component_info_to_analyzed_item(info)
+        with tempfile.TemporaryDirectory() as tmp:
+            html_file = os.path.join(tmp, "ref.html")
+            text_file = os.path.join(tmp, "ref.txt")
+            generate_html([item], html_file)
+            generate_text([item], text_file)
+            with open(html_file, encoding="utf-8") as f:
+                html_content = f.read()
+            with open(text_file, encoding="utf-8") as f:
+                text_content = f.read()
+
+        assert "reset: bool = True" in text_content
+        assert "label: str = x" in text_content
+        assert "count: int = 1" in text_content
+        assert "limit: Optional[int] = None" in text_content
+        assert "key: int | str = 0" in text_content
+        for content in (html_content, text_content):
+            assert "<class" not in content
+            assert "&lt;class" not in content
 
 
 class TestMainFunctions:
