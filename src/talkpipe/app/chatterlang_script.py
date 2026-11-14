@@ -3,8 +3,10 @@
 import argparse
 import logging
 import sys
+from typing import Any
 
 from talkpipe.chatterlang import compiler
+from talkpipe.pipe.core import AbstractSegment, AbstractSource, Pipeline, Script
 from talkpipe.util import config
 from talkpipe.util.config import (
     add_config_values,
@@ -14,6 +16,20 @@ from talkpipe.util.config import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _has_source(compiled: AbstractSegment[Any, Any]) -> bool:
+    """Return True if the script's first pipeline starts with its own source.
+
+    Only the first pipeline receives the input a script is called with, so
+    that is the one that decides whether standard input has anywhere to go.
+    """
+    first: object = compiled
+    if isinstance(first, Script) and first.segments:
+        first = first.segments[0]
+    if isinstance(first, Pipeline) and first.operations:
+        first = first.operations[0]
+    return isinstance(first, AbstractSource)
 
 
 def main() -> None:
@@ -31,6 +47,8 @@ def main() -> None:
         --load-module: Path(s) to custom module file(s) to import before running the script (can be specified multiple times)
         --logger_levels: Logger levels in format 'logger:level,logger:level,...'
         --logger_files: Logger files in format 'logger:file,logger:file,...'
+        --stdin: Feed each line of standard input (trailing newline stripped) to the
+            script as one input item. The script must not declare its own source.
 
     Raises:
         ValueError: If the script cannot be found or loaded
@@ -70,6 +88,13 @@ def main() -> None:
         action="store_true",
         help="Show the full Python traceback on script compile and runtime errors (for debugging), instead of just the error message.",
     )
+    parser.add_argument(
+        "--stdin",
+        action="store_true",
+        help="Feed each line of standard input (trailing newline stripped) to the script as one input item. "
+        "Use with a script that starts with '|' (no INPUT FROM source), e.g. "
+        "printf 'a\\nb\\n' | chatterlang_script --stdin --script '| print'.",
+    )
 
     # Parse known arguments and capture unknown ones as potential constants
     args, unknown_args = parser.parse_known_args()
@@ -95,15 +120,29 @@ def main() -> None:
 
     # Compile script - configuration values are now accessible via $key syntax
     try:
-        compiled = compiler.compile(script).as_function()
+        compiled_segment = compiler.compile(script)
     except compiler.CompileError as e:
         if args.verbose:
             raise
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
+    use_stdin = getattr(args, "stdin", False)
+    if use_stdin and _has_source(compiled_segment):
+        print(
+            "Error: --stdin cannot be used with a script that has its own "
+            "INPUT FROM source; remove the source (start the script with '|') "
+            "or drop --stdin.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    compiled = compiled_segment.as_function()
+
     try:
-        compiled()
+        if use_stdin:
+            compiled(line.rstrip("\n") for line in sys.stdin)
+        else:
+            compiled()
     except Exception as e:
         if args.verbose:
             raise

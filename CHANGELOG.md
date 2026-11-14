@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`chatterlang_script --stdin`** feeds each line of standard input
+  (trailing newline stripped) to a script that starts with `|`, so
+  `cat file | chatterlang_script --stdin --script '| ...'` works as a shell
+  filter. Previously such a script ran over nothing, printed nothing and
+  exited 0, and piped input was ignored. Without the flag nothing changes:
+  standard input is not read. Combining `--stdin` with a script that has its
+  own `INPUT FROM` source exits 1 with a message instead of ignoring one of
+  the two inputs.
+
 ## 1.3.1 (2026-11-12)
 
 - **Security: raised the `pypdf` floor** in the `pypdf` extra (and so in

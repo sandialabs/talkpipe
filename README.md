@@ -149,7 +149,7 @@ Earlier you said your name is Alice. Is that still how you introduce yourself?
 
 **Reading the example** — the same three ideas recur in every example below:
 
-- **A script that starts with `|` has no source**: its input is whatever you pass to the function. A script that starts with `INPUT FROM <source>` supplies its own input and is called with no argument.
+- **A script that starts with `|` has no source**: its input is whatever you pass to the function. A script that starts with `INPUT FROM <source>` supplies its own input and is called with no argument. From the shell, `chatterlang_script --stdin --script '| ...'` feeds a source-less script standard input, one line per item.
 - **`.as_function()`** turns a compiled pipeline into an ordinary Python function. Pipelines work on *streams*, so by default that function takes an iterable of items and returns a list of results.
 - **`single_in=True`** means "the argument is one item" (without it, a string argument would be treated as a stream of characters); **`single_out=True`** means "return the one result itself rather than a one-element list" (it raises if the pipeline produced any other number of results). Leave both off when you pass a list and want a list back.
 

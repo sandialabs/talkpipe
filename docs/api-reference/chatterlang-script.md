@@ -23,6 +23,7 @@ chatterlang_script --script "script_content" [options]
 | `--logger_levels` | string | Logger level configuration in format 'logger:level,logger:level,...' |
 | `--logger_files` | string | Logger file output configuration in format 'logger:file,logger:file,...' |
 | `--verbose` | flag | Show the full Python traceback on compile and runtime errors instead of just the one-line `Error: ...` message |
+| `--stdin` | flag | Feed each line of standard input (trailing newline stripped) to the script as one input item. The script must start with `\|` (no `INPUT FROM` source); see [Reading standard input](#reading-standard-input) |
 | `--<key>` | any | Any additional argument becomes a configuration value accessible via `$key` syntax in the script |
 
 ## Script Sources
@@ -55,6 +56,20 @@ If neither file nor configuration key exists, the value is treated as inline scr
 ```bash
 chatterlang_script --script 'INPUT FROM "Hello World" | print'
 ```
+
+## Reading standard input
+
+A script that starts with `INPUT FROM <source>` supplies its own input. A script that starts with `|` has no source: its input comes from whoever runs it. `chatterlang_script` runs such a script over nothing unless you pass `--stdin`, which feeds it standard input one line per item (the trailing newline is stripped):
+
+```bash
+printf 'hello\nworld\n' | chatterlang_script --stdin --script '| print'
+# hello
+# world
+
+cat notes.txt | chatterlang_script --stdin --script '| llmPrompt[system_prompt="Summarize"] | print'
+```
+
+Without `--stdin`, standard input is not read. Passing `--stdin` with a script that has its own `INPUT FROM` source is an error (exit status 1), since one of the two inputs would otherwise be silently ignored.
 
 ## Dynamic Configuration Values
 

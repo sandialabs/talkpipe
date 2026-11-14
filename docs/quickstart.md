@@ -80,7 +80,7 @@ result = pipeline()
 | `single_in=True` | The argument is **one item**, not an iterable of items. Use it when you pass one string or one dict — without it a string is treated as a stream of characters. |
 | `single_out=True` | Return the **one result itself** instead of a one-element list. Raises `ValueError` if the pipeline did not produce exactly one result. |
 
-This script begins with `INPUT FROM echo[...]`, so it supplies its own input and the function is called with no argument. A script that begins with `|` (as in the chat examples below) has no source: its input is the argument you pass to the function.
+This script begins with `INPUT FROM echo[...]`, so it supplies its own input and the function is called with no argument. A script that begins with `|` (as in the chat examples below) has no source: its input is the argument you pass to the function. On the command line, `chatterlang_script --stdin` feeds such a script standard input, one line per item (`printf 'a\nb\n' | chatterlang_script --stdin --script '| print'`).
 
 ### Pipe API
 

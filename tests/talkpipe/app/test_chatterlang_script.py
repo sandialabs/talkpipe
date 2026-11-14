@@ -1,3 +1,4 @@
+import io
 import logging
 from unittest.mock import patch
 
@@ -152,3 +153,58 @@ def test_runtime_error_verbose_raises(capsys):
 
         with pytest.raises(FileNotFoundError):
             main()
+
+
+def _stdin_namespace(script, stdin):
+    ns = _mock_namespace(script)
+    ns.stdin = stdin
+    return ns
+
+
+def test_stdin_feeds_lines_to_sourceless_script(capsys, monkeypatch):
+    """--stdin feeds each stdin line, newline stripped, to a script starting with '|'."""
+    monkeypatch.setattr("sys.stdin", io.StringIO("3\n1\n2\n"))
+    with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
+        mock_args.return_value = (
+            _stdin_namespace(
+                '| cast[cast_type="int"] | scale[multiplier=10] | print', True
+            ),
+            [],
+        )
+        main()
+
+    assert capsys.readouterr().out == "30\n10\n20\n"
+
+
+def test_without_stdin_flag_stdin_is_not_read(capsys, monkeypatch):
+    """Without --stdin, behaviour is unchanged: stdin is left unread, nothing printed."""
+    fake_stdin = io.StringIO("hello\n")
+    monkeypatch.setattr("sys.stdin", fake_stdin)
+    with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
+        mock_args.return_value = (_stdin_namespace("| print", False), [])
+        main()
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+    assert fake_stdin.tell() == 0
+
+
+def test_stdin_with_script_source_exits_with_message(capsys, monkeypatch):
+    """--stdin with a script that declares its own source is an error (exit 1)."""
+    fake_stdin = io.StringIO("hello\n")
+    monkeypatch.setattr("sys.stdin", fake_stdin)
+    with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
+        mock_args.return_value = (
+            _stdin_namespace('INPUT FROM echo[data="a,b"] | print', True),
+            [],
+        )
+        with pytest.raises(SystemExit) as excinfo:
+            main()
+
+    assert excinfo.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--stdin" in captured.err
+    assert "INPUT FROM" in captured.err
+    assert fake_stdin.tell() == 0
