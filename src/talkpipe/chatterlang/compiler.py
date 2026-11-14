@@ -86,8 +86,12 @@ def _valid_param_names(component: Any) -> list[str]:
 
     Returns an empty list when the signature can't be introspected or only
     forwards *args/**kwargs (as function-based segments do), so callers can
-    avoid showing a misleading parameter list.
+    avoid showing a misleading parameter list. Components made by ``@segment``,
+    ``@field_segment`` or ``@source`` record the wrapped function's names.
     """
+    recorded = getattr(component, "_valid_params", None)
+    if recorded is not None:
+        return list(recorded)
     try:
         params = inspect.signature(component).parameters.values()
     except (TypeError, ValueError):
@@ -95,6 +99,24 @@ def _valid_param_names(component: Any) -> list[str]:
     return [
         p.name for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
     ]
+
+
+def _construct(component: Any, params: dict[str, Any]) -> Any:
+    """Create a component, rejecting a keyword its wrapped function lacks.
+
+    A function-based component binds its parameters only when the pipeline
+    runs; checking the names here reports a mistyped one at compile time, as
+    a class-based component's constructor does.
+    """
+    valid = getattr(component, "_valid_params", None)
+    if valid is not None:
+        for param in params:
+            if param not in valid:
+                raise TypeError(
+                    f"{component._original_func.__name__}() got an unexpected "
+                    f"keyword argument '{param}'"
+                )
+    return component(**params)
 
 
 def _bad_param_message(kind: str, name: str, component: Any, error: TypeError) -> str:
@@ -575,13 +597,14 @@ def _(
                     bad_name=source_name,
                 ) from None
             try:
-                ans = source_cls(
-                    **_resolve_params(
+                ans = _construct(
+                    source_cls,
+                    _resolve_params(
                         pipeline.input_node.params,
                         runtime=runtime,
                         kind="Source",
                         name=source_name,
-                    )
+                    ),
                 )
             except TypeError as e:
                 raise CompileError(
@@ -618,13 +641,14 @@ def _(
                     bad_name=segment_name,
                 ) from None
             try:
-                next_transform = segment_cls(
-                    **_resolve_params(
+                next_transform = _construct(
+                    segment_cls,
+                    _resolve_params(
                         transform.params,
                         runtime=runtime,
                         kind="Segment",
                         name=segment_name,
-                    )
+                    ),
                 )
             except TypeError as e:
                 raise CompileError(

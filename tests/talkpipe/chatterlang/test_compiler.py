@@ -601,6 +601,30 @@ def test_compile_error_invalid_parameter_lists_valid_params():
     assert "cast_type" in msg  # valid parameter of the Cast segment
 
 
+def test_compile_error_invalid_parameter_on_function_based_components():
+    """Function-based components reject a mistyped parameter at compile time."""
+    for script, expected in [
+        (
+            'INPUT FROM echo[data="1"] | scale[mult=2]',
+            (
+                "Segment 'scale' was given invalid parameters: scale() got an "
+                "unexpected keyword argument 'mult'. Valid parameters: multiplier,"
+            ),
+        ),
+        ('INPUT FROM echo[dat="1"] | print', "Valid parameters: data,"),
+    ]:
+        with pytest.raises(compiler.CompileError) as excinfo:
+            compiler.compile(script)
+        assert expected in str(excinfo.value)
+        assert excinfo.value.kind == "bad_param"
+    # Wrapper-level parameters are still accepted.
+    compiled = compiler.compile(
+        'INPUT FROM echo[data="ab", process_metadata=False] '
+        '| slice[field="_", range="0:1"]'
+    )
+    assert list(compiled()) == ["a"]
+
+
 def test_compile_error_when_component_rejects_its_options():
     """A constructor that raises (not a bad keyword) still yields a CompileError.
 

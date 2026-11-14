@@ -240,3 +240,54 @@ def test_compiled_pipeline_warns_on_bare_string(capsys):
     f = compiler.compile("| print").as_function()
     with pytest.warns(UserWarning, match="one character at a time"):
         assert f("hi") == ["h", "i"]
+
+
+def test_bad_keyword_on_function_component_lists_valid_parameters():
+    """A mistyped parameter keeps Python's sentence and names the valid ones."""
+
+    @core.segment()
+    def scale(items, multiplier: int = 1):
+        return [item * multiplier for item in items]
+
+    @core.field_segment()
+    def shout(value, suffix: str = "!"):
+        return value.upper() + suffix
+
+    @core.source()
+    def numbers(count: int = 3):
+        yield from range(count)
+
+    assert list(scale(multiplier=2)([1, 2])) == [2, 4]
+    for run, valid in [
+        (lambda: list(scale(mult=2)([1])), "multiplier, process_metadata"),
+        (
+            lambda: list(shout(sufix="?")(["a"])),
+            "suffix, field, set_as, multi_emit, process_metadata",
+        ),
+        (lambda: list(numbers(cnt=1)()), "count, process_metadata"),
+    ]:
+        with pytest.raises(TypeError) as excinfo:
+            run()
+        msg = str(excinfo.value)
+        assert "got an unexpected keyword argument" in msg
+        assert msg.endswith(f"Valid parameters: {valid}.")
+
+
+def test_type_error_inside_function_segment_body_is_not_rewritten():
+    """Only a keyword the caller supplied and the function lacks is rewritten."""
+
+    def helper():
+        return []
+
+    @core.segment()
+    def broken(items, multiplier: int = 1):
+        return helper(multiplier=multiplier)
+
+    @core.segment()
+    def anything(items, **options):
+        raise TypeError("anything() got an unexpected keyword argument 'mult'")
+
+    for seg in (broken(multiplier=2), anything(mult=2)):
+        with pytest.raises(TypeError) as excinfo:
+            list(seg([1]))
+        assert "Valid parameters" not in str(excinfo.value)
