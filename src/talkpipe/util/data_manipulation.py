@@ -250,6 +250,11 @@ def assign_property(data: Any, prop_name: str, value: Any) -> None:
         prop_name (str): The property name to assign
         value (Any): The value to assign
 
+    Raises:
+        AttributeError: If ``data`` cannot take the property (a ``str``, ``int``
+            or other immutable value). The message explains that ``set_as``
+            needs a dictionary or object item and how to wrap the value.
+
     Examples:
         >>> # With a dictionary
         >>> d = {"a": 1}
@@ -270,7 +275,20 @@ def assign_property(data: Any, prop_name: str, value: Any) -> None:
         data[prop_name] = value
     else:
         # Use setattr for pydantic models and other objects
-        setattr(data, prop_name, value)
+        try:
+            setattr(data, prop_name, value)
+        except AttributeError as e:
+            # Keep the exception type so existing handlers still match; only
+            # explain why a bare value (e.g. a str from echo) cannot take a field.
+            type_name = type(data).__name__
+            raise AttributeError(
+                f'Cannot store the result under set_as="{prop_name}" on an item '
+                f"of type '{type_name}' ({e}). set_as needs a dictionary or "
+                "object item. Wrap the value first, e.g. "
+                f'| toDict[field_list="_:text"] | <segment>[field="text", '
+                f'set_as="{prop_name}"], or remove set_as to emit the result '
+                "itself."
+            ) from e
 
 
 def get_type_safely(type_name: str, module: str | None = None) -> Any:

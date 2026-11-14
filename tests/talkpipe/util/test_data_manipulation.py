@@ -206,6 +206,38 @@ def test_assign_property_plain_object():
     assert obj.a == 10
 
 
+@pytest.mark.parametrize("item", ["Hello world", 42, (1, 2)])
+def test_assign_property_immutable_item_explains_set_as(item):
+    """A bare value that cannot take a field raises an explanatory AttributeError."""
+    with pytest.raises(AttributeError) as excinfo:
+        data_manipulation.assign_property(item, "vector", [0.1])
+    message = str(excinfo.value)
+    assert 'set_as="vector"' in message
+    assert f"of type '{type(item).__name__}'" in message
+    assert "dictionary or object item" in message
+    assert 'toDict[field_list="_:text"]' in message
+    assert "remove set_as" in message
+    assert isinstance(excinfo.value.__cause__, AttributeError)
+
+
+def test_set_as_on_bare_string_in_script_explains():
+    """set_as on an echo'd string fails with the explanatory message, offline."""
+    from talkpipe.chatterlang import compiler
+
+    script = compiler.compile(
+        'INPUT FROM echo[data="Hello world"] | set[value=1, set_as="vector"]'
+    )
+    with pytest.raises(AttributeError, match=r'set_as="vector".*\'str\''):
+        list(script())
+
+    # The suggested wrap works.
+    script = compiler.compile(
+        'INPUT FROM echo[data="Hello world"] | toDict[field_list="_:text"] '
+        '| set[value=1, set_as="vector"]'
+    )
+    assert list(script()) == [{"text": "Hello world", "vector": 1}]
+
+
 def test_assign_property_different_types():
     """Test assign_property with different value types."""
     data = {}

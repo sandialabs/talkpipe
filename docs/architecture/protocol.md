@@ -156,6 +156,12 @@ item.processed = True
 
 The `field` and `set_as` parameters in `AbstractFieldSegment` and `@field_segment` work with both dictionaries and Pydantic models.
 
+`set_as` needs an item that can take a new field. A bare value such as the
+string `echo` emits cannot, and the segment raises an `AttributeError` that
+says so. Wrap the value first, e.g.
+`| toDict[field_list="_:text"] | llmEmbed[field="text", set_as="vector"]`, or
+drop `set_as` to emit the result itself.
+
 ### Field Access Utilities
 
 TalkPipe provides utilities for working with dictionary items:
