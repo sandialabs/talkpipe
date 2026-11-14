@@ -35,6 +35,14 @@
   standard input is not read. Combining `--stdin` with a script that has its
   own `INPUT FROM` source exits 1 with a message instead of ignoring one of
   the two inputs.
+- **Clearer error for `set_as` on a bare value.** Any segment's `set_as` fed
+  an item that cannot take a field (a string from `echo`, an int, a tuple)
+  used to fail with `'str' object has no attribute 'vector'`, which read like
+  an internal bug. The error now names `set_as` and the item's type and shows
+  the fix: wrap the value with `| toDict[field_list="_:text"]` and point the
+  segment's `field` at `text`, or remove `set_as`. The exception is still an
+  `AttributeError` (the original is chained as its cause), and dictionary and
+  object items behave as before.
 
 - **`.as_function()` warns when a bare string is passed as the input
   iterable.** With the default `single_in=False`, calling the function with a
