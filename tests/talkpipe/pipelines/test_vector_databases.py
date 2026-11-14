@@ -1026,6 +1026,65 @@ def test_build_rag_database_dimension_mismatch(tmp_path, rag_corpus, monkeypatch
     assert excinfo.value.actual == 3
 
 
+def test_build_rag_database_refuses_append_with_different_model(
+    tmp_path, rag_corpus, monkeypatch
+):
+    """A same-dimension different model must not be mixed into a table."""
+    from talkpipe.pipelines import vector_databases as vdb
+
+    monkeypatch.setattr(vdb, "LLMEmbed", _fake_llm_embed())
+    db_path = str(tmp_path / "db")
+
+    def build(model, **kwargs):
+        return vdb.build_rag_database(
+            rag_corpus,
+            path=db_path,
+            embedding_model=model,
+            embedding_source="fake-source",
+            **kwargs,
+        )
+
+    build("fake-model")
+    with pytest.raises(vdb.EmbeddingModelMismatchError) as excinfo:
+        build("other-model")
+    assert "'fake-model'" in str(excinfo.value)
+    assert "'other-model'" in str(excinfo.value)
+    info = vdb.read_embedding_info(db_path, "docs")
+    assert (info.rows, info.embedding_model) == (2, "fake-model")
+
+    # The same model appends; overwrite replaces the table and its record.
+    assert build("fake-model").chunks_indexed == 2
+    assert build("other-model", overwrite=True).chunks_indexed == 2
+    info = vdb.read_embedding_info(db_path, "docs")
+    assert (info.rows, info.embedding_model) == (2, "other-model")
+
+
+def test_make_vector_database_refuses_append_with_different_model(
+    tmp_path, monkeypatch
+):
+    from talkpipe.pipelines import vector_databases as vdb
+
+    monkeypatch.setattr(vdb, "LLMEmbed", _fake_llm_embed())
+    db_path = str(tmp_path / "db")
+
+    def run(model, **kwargs):
+        seg = vdb.MakeVectorDatabaseSegment(
+            embedding_field="text",
+            embedding_model=model,
+            embedding_source="fake-source",
+            path=db_path,
+            **kwargs,
+        )
+        return list(seg.transform([{"text": "alpha"}]))
+
+    run("fake-model")
+    with pytest.raises(vdb.EmbeddingModelMismatchError):
+        run("other-model")
+    assert vdb.read_embedding_info(db_path, "docs").rows == 1
+    assert len(run("other-model", overwrite=True)) == 1
+    assert vdb.read_embedding_info(db_path, "docs").embedding_model == "other-model"
+
+
 def test_build_rag_database_raises_when_nothing_embeds(
     tmp_path, rag_corpus, monkeypatch
 ):

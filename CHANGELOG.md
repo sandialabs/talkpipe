@@ -69,9 +69,14 @@
   At startup it exits with an error naming both models when the configured
   embedder differs from the recorded one, and, for a non-empty table, embeds
   one probe string and exits with an error naming both vector sizes when the
-  dimension differs from the stored vectors'. Databases built before the
-  model was recorded keep working, with the dimension check only. New
-  library helpers: `read_embedding_info`, `check_query_embedder`, and
+  dimension differs from the stored vectors'. Adding to a database is
+  checked the same way: without `--overwrite` / `overwrite`, a build into a
+  non-empty table that records a different embedding source or model now
+  fails with `EmbeddingModelMismatchError` before any document is read,
+  instead of mixing two models' vectors in one table. Databases built before
+  the model was recorded keep working, with the dimension check only. New
+  library helpers: `read_embedding_info`, `check_query_embedder`,
+  `check_append_embedder`, and
   `record_embedding_config` in `talkpipe.pipelines.vector_databases`, and
   `LanceDBDocumentStore.vector_metadata` / `set_vector_metadata`.
 

@@ -170,20 +170,19 @@ class MakeVectorDatabaseSegment(AbstractSegment[Any, Any]):
         )
 
     def transform(self, input_iter: Iterable[Any]) -> Iterator[Any]:
+        # LLMEmbed resolved missing names from config the same way.
+        config = get_config()
+        source = self.embedding_source or config.get(TALKPIPE_EMBEDDING_MODEL_SOURCE)
+        model = self.embedding_model or config.get(TALKPIPE_EMBEDDING_MODEL_NAME)
+        if not self.overwrite:
+            check_append_embedder(self.path, self.table_name, model, source)
         stored = False
         for item in self.pipeline.transform(input_iter):
             stored = True
             yield item
         if stored:
-            # Lets searchers (e.g. serverag) default to and verify the embedder;
-            # LLMEmbed resolved missing names from config the same way.
-            config = get_config()
-            record_embedding_config(
-                self.path,
-                self.table_name,
-                self.embedding_source or config.get(TALKPIPE_EMBEDDING_MODEL_SOURCE),
-                self.embedding_model or config.get(TALKPIPE_EMBEDDING_MODEL_NAME),
-            )
+            # Lets searchers (e.g. serverag) default to and verify the embedder.
+            record_embedding_config(self.path, self.table_name, source, model)
 
 
 @register_segment("searchVectorDatabase")
@@ -377,6 +376,50 @@ def read_embedding_info(path: str, table_name: str) -> TableEmbeddingInfo | None
     )
 
 
+def _check_recorded_embedder(
+    info: TableEmbeddingInfo,
+    embedding_model: str | None,
+    embedding_source: str | None,
+    purpose: str,
+) -> None:
+    """Raise EmbeddingModelMismatchError if the table records another embedder."""
+    for kind, recorded, configured in (
+        ("source", info.embedding_source, embedding_source),
+        ("model", info.embedding_model, embedding_model),
+    ):
+        if recorded and recorded != configured:
+            raise EmbeddingModelMismatchError(
+                f"the database was built with embedding {kind} '{recorded}', "
+                f"but '{configured}' is configured {purpose}; vectors from "
+                f"different embedding models are not comparable."
+            )
+
+
+def check_append_embedder(
+    path: str,
+    table_name: str,
+    embedding_model: str | None,
+    embedding_source: str | None,
+) -> None:
+    """Fail fast when an embedder would add vectors to another model's table.
+
+    Raises EmbeddingModelMismatchError when the table exists, holds rows, and
+    records a different embedding source or model: mixing two models' vectors
+    in one table makes the older rows unsearchable, silently when the two
+    models share a dimension. Tables without recorded provenance, empty
+    tables, and missing tables pass. Callers that overwrite the table skip
+    this check.
+    """
+    info = read_embedding_info(path, table_name)
+    if info is not None and info.rows:
+        _check_recorded_embedder(
+            info,
+            embedding_model,
+            embedding_source,
+            "for this build; rebuild with overwrite, or add with the recorded model",
+        )
+
+
 def check_query_embedder(
     info: TableEmbeddingInfo,
     embedding_model: str | None,
@@ -393,16 +436,7 @@ def check_query_embedder(
     the probe itself fails). Tables without recorded provenance get only the
     dimension check.
     """
-    for kind, recorded, configured in (
-        ("source", info.embedding_source, embedding_source),
-        ("model", info.embedding_model, embedding_model),
-    ):
-        if recorded and recorded != configured:
-            raise EmbeddingModelMismatchError(
-                f"the database was built with embedding {kind} '{recorded}', "
-                f"but '{configured}' is configured for queries; vectors from "
-                f"different embedding models are not comparable."
-            )
+    _check_recorded_embedder(info, embedding_model, embedding_source, "for queries")
     if info.rows == 0 or not info.dimension:
         return
     try:
@@ -535,6 +569,10 @@ def build_rag_database(
       (e.g. read from metadata recorded at first build), a differing probe
       vector length raises EmbeddingDimensionMismatchError up front instead
       of failing on the first LanceDB write.
+    - Unless overwrite is set, adding to a non-empty table that records a
+      different embedding source or model raises EmbeddingModelMismatchError
+      before any documents are read, so one table never mixes two models'
+      vectors (which a dimension check cannot catch when the sizes match).
     - Over-long chunks are truncated and indexed by default rather than
       aborting the run (LLMEmbed's on_token_overflow="error" default raises
       even when fail_on_error is false).
@@ -573,6 +611,9 @@ def build_rag_database(
         fail_on_error=fail_on_error,
         on_token_overflow=on_token_overflow,
     )
+
+    if not overwrite:
+        check_append_embedder(path, table_name, embedding_model, embedding_source)
 
     dimension: int | None = None
     if preflight:
