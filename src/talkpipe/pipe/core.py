@@ -6,7 +6,9 @@ and operations, as well as the Pipeline class for chaining operations together.
 """
 
 import copy
+import inspect
 import logging
+import re
 import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
@@ -175,6 +177,60 @@ class HasRuntimeComponent:
     @runtime.setter
     def runtime(self, value: RuntimeComponent) -> None:
         self._runtime = value
+
+
+def _keyword_names(
+    func: Callable[..., Any], wrapper_params: tuple[str, ...], skip_first: bool = False
+) -> list[str] | None:
+    """Keyword parameters a decorator-made component accepts.
+
+    ``wrapper_params`` are the names the generated class handles itself.
+    ``skip_first`` drops the function's first parameter, which is the input
+    stream or item rather than a setting. Returns None when the function
+    cannot be introspected or takes ``**kwargs``, i.e. when any name may be
+    valid.
+    """
+    try:
+        params = list(inspect.signature(func).parameters.values())
+    except (TypeError, ValueError):
+        return None
+    if any(p.kind == p.VAR_KEYWORD for p in params):
+        return None
+    if skip_first:
+        params = params[1:]
+    names = [
+        p.name for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+    ]
+    return names + list(wrapper_params)
+
+
+_UNEXPECTED_KEYWORD = re.compile(r"got an unexpected keyword argument '(\w+)'")
+
+
+def _call_function(
+    func: Callable[..., Any],
+    valid: list[str] | None,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+) -> Any:
+    """Call a decorated function, naming its valid parameters on a bad keyword.
+
+    Only a keyword the caller supplied and the function does not accept is
+    rewritten, so a ``TypeError`` raised inside the function body passes
+    through untouched.
+    """
+    try:
+        return func(*args, **kwargs)
+    except TypeError as e:
+        match = _UNEXPECTED_KEYWORD.search(str(e))
+        if (
+            valid is None
+            or match is None
+            or match[1] not in kwargs
+            or match[1] in valid
+        ):
+            raise
+        raise TypeError(f"{e}. Valid parameters: {', '.join(valid)}.") from e
 
 
 def filter_out_metadata(input_iter: Iterable[Any]) -> Iterable[Any]:
@@ -536,7 +592,11 @@ def source(
 
     # Called with arguments, return a decorator
     def decorator(func: Callable[P, Iterable[U]]) -> type[AbstractSource[U]]:
+        valid = _keyword_names(func, ("process_metadata",))
+
         class ParameterizedSource(AbstractSource[U]):
+            _valid_params = valid
+
             def __init__(self, *init_args: Any, **init_kwargs: Any) -> None:
                 """
                 Initialize the input generator with constructor arguments.
@@ -556,8 +616,8 @@ def source(
                 }
 
                 # Bind arguments to the function
-                self._func: Callable[[], Iterable[U]] = lambda: func(
-                    *init_args, **merged_kwargs
+                self._func: Callable[[], Iterable[U]] = lambda: _call_function(
+                    func, valid, init_args, merged_kwargs
                 )
                 # Store reference to original function for documentation access
                 self._original_func = func
@@ -657,7 +717,11 @@ def segment(
     def decorator(
         func: Callable[Concatenate[Iterable[T], P], Iterable[U]],
     ) -> type[AbstractSegment[T, U]]:
+        valid = _keyword_names(func, ("process_metadata",), skip_first=True)
+
         class ParameterizedSegment(AbstractSegment[T, U]):
+            _valid_params = valid
+
             def __init__(self, *init_args: Any, **init_kwargs: Any) -> None:
                 """
                 Initialize the operation with constructor arguments.
@@ -677,8 +741,8 @@ def segment(
                 }
 
                 # Bind arguments to the function
-                self._func: Callable[[Iterable[T]], Iterable[U]] = lambda x: func(
-                    x, *init_args, **merged_kwargs
+                self._func: Callable[[Iterable[T]], Iterable[U]] = lambda x: (
+                    _call_function(func, valid, (x, *init_args), merged_kwargs)
                 )
                 # Store reference to original function for documentation access
                 self._original_func = func
@@ -762,7 +826,15 @@ def field_segment(
     """
 
     def decorator(func: Callable[..., Any]) -> type[AbstractFieldSegment[Any, Any]]:
+        valid = _keyword_names(
+            func,
+            ("field", "set_as", "multi_emit", "process_metadata"),
+            skip_first=True,
+        )
+
         class FieldSegment(AbstractFieldSegment[Any, Any]):
+            _valid_params = valid
+
             def __init__(self, *init_args: Any, **init_kwargs: Any) -> None:
                 merged_kwargs = {**decorator_kwargs, **init_kwargs}
                 field = merged_kwargs.pop("field", None)
@@ -775,8 +847,8 @@ def field_segment(
                     multi_emit=multi_emit,
                     process_metadata=process_metadata,
                 )
-                self._func: Callable[[Any], Any] = lambda x: func(
-                    x, *init_args, **merged_kwargs
+                self._func: Callable[[Any], Any] = lambda x: _call_function(
+                    func, valid, (x, *init_args), merged_kwargs
                 )
                 # Store reference to original function for documentation access
                 self._original_func = func

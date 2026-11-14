@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **A mistyped parameter on a function-based component now lists the valid
+  ones.** Components made with `@segment`, `@field_segment` or `@source`
+  used to answer `scale[mult=2]` with a bare
+  `scale() got an unexpected keyword argument 'mult'`, while class-based
+  components listed their parameters. Now:
+  - ChatterLang rejects the name when the script is compiled, as it already
+    did for class-based components:
+    `Segment 'scale' was given invalid parameters: scale() got an unexpected
+    keyword argument 'mult'. Valid parameters: multiplier, process_metadata.`
+    This is earlier than before: such a script used to compile and fail only
+    when it ran. Functions that take `**kwargs` are not checked.
+  - In the pipe API the error is still a `TypeError` raised when the
+    pipeline runs, with `Valid parameters: ...` appended to the original
+    sentence. A `TypeError` raised inside the function body is passed
+    through unchanged.
+
 - **`chatterlang_script --stdin`** feeds each line of standard input
   (trailing newline stripped) to a script that starts with `|`, so
   `cat file | chatterlang_script --stdin --script '| ...'` works as a shell
