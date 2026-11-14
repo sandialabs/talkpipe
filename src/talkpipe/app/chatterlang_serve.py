@@ -503,7 +503,7 @@ class ChatterlangServer:
         async def output_stream(
             request: Request,
             response: Response,
-            api_key: str = Depends(self._verify_api_key),
+            api_key: str = Depends(self._verify_stream_access),
         ) -> StreamingResponse:
             """Server-Sent Events endpoint for streaming output"""
             session = self.get_or_create_session(request, response)
@@ -521,6 +521,25 @@ class ChatterlangServer:
         """Dependency for API key validation"""
         if self.require_auth and not api_key_matches(x_api_key, self.api_key):
             raise HTTPException(status_code=403, detail="Invalid API key")
+        return x_api_key
+
+    async def _verify_stream_access(
+        self, request: Request, x_api_key: str | None = Header(None)
+    ) -> str | None:
+        """Dependency for ``/output-stream``: the API key header, or the session
+        cookie of an existing session.
+
+        A browser ``EventSource`` cannot send ``X-API-Key``, so the ``/stream``
+        page connects with its session cookie instead. Sessions are only ever
+        created by a request that passed :meth:`_verify_api_key` (an unknown
+        cookie is never adopted), so under ``require_auth`` a known session id
+        proves the key was presented. The cookie is HttpOnly and SameSite=lax,
+        and the key itself never appears in a cookie or URL.
+        """
+        if self.require_auth and not api_key_matches(x_api_key, self.api_key):
+            session_id = request.cookies.get("talkpipe_session_id")
+            if not session_id or self.get_session_by_id(session_id) is None:
+                raise HTTPException(status_code=403, detail="Invalid API key")
         return x_api_key
 
     def _default_print_processor(

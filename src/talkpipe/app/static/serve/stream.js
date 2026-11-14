@@ -30,8 +30,15 @@
     status.style.color = color;
   }
 
+  let eventSource = null;
+
+  // Open the status/error stream unless it is already open or connecting.
+  // An EventSource cannot send X-API-Key; when authentication is required the
+  // server accepts the session cookie that the first successful /process
+  // call sets, so connect only after one.
   function initSSE() {
-    const eventSource = new EventSource('/output-stream');
+    if (eventSource && eventSource.readyState !== EventSource.CLOSED) return;
+    eventSource = new EventSource('/output-stream');
     eventSource.onopen = function () {
       setConnectionStatus('Connected', 'green');
     };
@@ -180,6 +187,8 @@
       }
 
       showStatus(status, 'Message sent successfully!', 'success');
+      initSSE(); // (Re)connect now that the session is authenticated
+
 
       // Display results from response - more reliable than SSE for batch results
       // (avoids race where SSE may not deliver all items before next interaction)
@@ -211,5 +220,10 @@
   document.getElementById('dataForm').addEventListener('submit', submitForm);
   document.getElementById('clearChatBtn').addEventListener('click', clearChat);
   document.getElementById('autoScrollBtn').addEventListener('click', toggleAutoScroll);
-  initSSE();
+  // The API key field is rendered only when authentication is required.
+  if (document.getElementById('apiKey')) {
+    setConnectionStatus('Enter your API key to connect', 'gray');
+  } else {
+    initSSE();
+  }
 })();

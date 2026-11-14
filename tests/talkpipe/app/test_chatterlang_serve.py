@@ -537,6 +537,54 @@ class TestChatterlangServerEndpoints:
         )
         assert response.status_code == 403
 
+    @staticmethod
+    def _finite_stream(server):
+        """Replace the endless SSE generator so a TestClient request returns."""
+
+        async def one_event(session):
+            yield ": heartbeat\n\n"
+
+        server._generate_output_stream = one_event
+
+    def test_output_stream_with_auth(self):
+        """Under require_auth the stream takes the key header or the cookie of a
+        session that an authenticated request created."""
+        server = ChatterlangServer(require_auth=True, api_key="test-secret")
+        self._finite_stream(server)
+        client = TestClient(server.app)
+
+        # No credentials, a wrong key, or an unknown session cookie: refused.
+        assert client.get("/output-stream").status_code == 403
+        response = client.get("/output-stream", headers={"X-API-Key": "wrong-key"})
+        assert response.status_code == 403
+        client.cookies.set("talkpipe_session_id", "made-up")
+        assert client.get("/output-stream").status_code == 403
+        client.cookies.clear()
+
+        # The header still works.
+        response = client.get("/output-stream", headers={"X-API-Key": "test-secret"})
+        assert response.status_code == 200
+
+        # What the /stream page does: submit with the key, then open the stream
+        # with only the session cookie that submission set.
+        browser = TestClient(server.app)
+        response = browser.post(
+            "/process", json={"prompt": "hi"}, headers={"X-API-Key": "test-secret"}
+        )
+        assert response.status_code == 200
+        assert "talkpipe_session_id" in browser.cookies
+        assert browser.get("/output-stream").status_code == 200
+
+        # A session that has expired no longer grants access.
+        server.sessions.clear()
+        assert browser.get("/output-stream").status_code == 403
+
+    def test_output_stream_without_auth(self):
+        """Without require_auth the stream needs no credentials."""
+        server = ChatterlangServer(require_auth=False)
+        self._finite_stream(server)
+        assert TestClient(server.app).get("/output-stream").status_code == 200
+
     def test_process_endpoint_with_script(self):
         """Test process endpoint with compiled script."""
         # Mock compiled script
