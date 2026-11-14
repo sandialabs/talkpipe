@@ -138,7 +138,7 @@ fields:
   default: true
 ```
 
-An unchecked checkbox is left out of the submitted JSON rather than sent as `false`, so treat a missing field as "off" in your script.
+A checkbox is always present in the submitted JSON: `true` when checked, `false` when unchecked.
 
 **Other Input Types:**
 - `email` - Email input with validation
