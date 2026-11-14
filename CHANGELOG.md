@@ -17,6 +17,15 @@
   but now emits a `UserWarning` pointing at `single_in=True` or wrapping the
   value in a list. Lists, generators and `single_in=True` calls do not warn.
 
+- **`chatterlang_serve`: the `/stream` page's status indicator no longer
+  shows "Connection error" permanently under `--require-auth`.** A browser
+  event stream cannot send the `X-API-Key` header, so `/output-stream` now
+  also accepts the session cookie of an existing session (sessions are only
+  created by requests that presented the key; the key is never put in a
+  cookie or URL). The page waits with "Enter your API key to connect" and
+  opens the stream after the first successful submission. The header keeps
+  working for API clients, and nothing changes without `--require-auth`.
+
 ## 1.3.1 (2026-11-12)
 
 - **Security: raised the `pypdf` floor** in the `pypdf` extra (and so in

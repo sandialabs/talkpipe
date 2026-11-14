@@ -135,7 +135,11 @@ plus the usual web-service concerns:
 
 - Authentication is optional and off by default. Turn it on with
   `--require-auth` and `--api-key <token>` (or the `API_KEY` configuration
-  value); clients send the token as `X-API-Key`. The CLI refuses to start if
+  value); clients send the token as `X-API-Key`. `/output-stream` also
+  accepts the HttpOnly, SameSite=lax session cookie of an existing session,
+  because the `/stream` page's `EventSource` cannot send headers; sessions are
+  only created by requests that presented the key, and the key is never put
+  in a cookie or query string (where access logs would record it). The CLI refuses to start if
   `--require-auth` is given without a key: a generated key is deliberately
   never logged or printed, so the operator could not learn it. (The
   `ChatterlangServer` class does generate an unlogged random key in that

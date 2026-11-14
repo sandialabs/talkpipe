@@ -255,6 +255,11 @@ fields:
 **GET /output-stream** - Server-Sent Events stream the `/stream` page keeps open
 for status and error events (plus periodic `: heartbeat` comments). Pipeline
 results are *not* pushed over it; read them from the `/process` response.
+- Optional Header: `X-API-Key`. When authentication is required, the
+  `talkpipe_session_id` cookie of an existing session is accepted instead of
+  the header, since a browser `EventSource` cannot send headers. Sessions are
+  only created by authenticated requests, so the cookie proves the key was
+  presented; the key itself never travels in a cookie or URL.
 
 **GET /docs** - FastAPI's interactive API documentation (linked from the startup banner)
 
@@ -308,7 +313,7 @@ Navigate to `http://localhost:2025/` in your browser to access the main interfac
 
 ### 2. Configure Authentication (if enabled)
 
-If authentication is required, enter your API key in the provided field in the form. On the `/stream` page the status indicator stays at "Connection error" while authentication is on — the page's status stream cannot send the key — but submissions and their results work normally.
+If authentication is required, enter your API key in the provided field in the form. On the `/stream` page the status indicator reads "Enter your API key to connect" until the first message is sent with a valid key, then "Connected": a browser's event stream cannot send the `X-API-Key` header, so the page opens `/output-stream` with the session cookie that the successful submission set.
 
 ### 3. Fill Out the Form
 
