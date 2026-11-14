@@ -495,6 +495,15 @@ class TestChatterlangServerEndpoints:
             assert "jsdelivr" not in csp
             assert "unsafe-inline" not in csp.split("style-src")[0]
 
+    def test_permissions_policy_names_only_recognised_features(self, client):
+        """'speaker' is not a Permissions-Policy feature; browsers ignore it
+        and warn in the console on every page."""
+        for path in ("/", "/stream"):
+            assert client.get(path).headers["Permissions-Policy"] == (
+                "camera=(), microphone=(), geolocation=(), payment=(), "
+                "usb=(), magnetometer=(), gyroscope=()"
+            )
+
     def test_favicon_endpoint(self, client):
         """Test favicon endpoint."""
         response = client.get("/favicon.ico")

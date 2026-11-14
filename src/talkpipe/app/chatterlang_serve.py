@@ -441,9 +441,11 @@ class ChatterlangServer:
                 "media-src 'self'; "
                 "child-src 'none';"
             )
+            # Only features browsers recognise: an unknown name is ignored
+            # and logged as a console warning on every page.
             response.headers["Permissions-Policy"] = (
                 "camera=(), microphone=(), geolocation=(), payment=(), "
-                "usb=(), magnetometer=(), gyroscope=(), speaker=()"
+                "usb=(), magnetometer=(), gyroscope=()"
             )
 
             return response
