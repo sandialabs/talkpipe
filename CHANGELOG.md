@@ -18,6 +18,15 @@
     sentence. A `TypeError` raised inside the function body is passed
     through unchanged.
 
+- **`chatterlang_serve` and `serverag` no longer send `speaker=()` in the
+  `Permissions-Policy` header.** `speaker` is not a feature any browser
+  recognises, so the directive restricted nothing and Chrome logged
+  `Error with Permissions-Policy header: Unrecognized feature: 'speaker'.`
+  in the console on every page. The header is now `camera=(),
+  microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(),
+  gyroscope=()`; the policy browsers enforce is unchanged. Deployments or
+  tests that pin the header's exact value need the new string.
+
 - **`chatterlang_script --stdin`** feeds each line of standard input
   (trailing newline stripped) to a script that starts with `|`, so
   `cat file | chatterlang_script --stdin --script '| ...'` works as a shell
