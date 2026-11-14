@@ -300,3 +300,84 @@ def _echo_source() -> Any:
     from talkpipe.pipe.io import echo
 
     return echo(data="hello")
+
+
+def _make_db(path: Any, dimension: int, **recorded: str) -> str:
+    """A one-row docs table of ``dimension``-long vectors, optionally recording
+    the embedder (as makevectordatabase does); without it, an older database."""
+    from talkpipe.pipelines.vector_databases import record_embedding_config
+    from talkpipe.search.lancedb import LanceDBDocumentStore
+
+    db = str(path / "db")
+    LanceDBDocumentStore(db, "docs").add_vector([1.0] * dimension, {"content": "x"})
+    if recorded:
+        record_embedding_config(db, "docs", recorded["source"], recorded["model"])
+    return db
+
+
+@pytest.fixture
+def probe_dimension(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The startup probe embeds with a fake embedder of a settable dimension."""
+    from talkpipe.pipelines import vector_databases as vdb
+
+    state = {"dimension": 3}
+
+    class FakeEmbed:
+        def __init__(self, **kwargs: Any) -> None:
+            self.embedder = self
+
+        def execute_one(self, text: str) -> list[float]:
+            return [0.5] * state["dimension"]
+
+    monkeypatch.setattr(vdb, "LLMEmbed", FakeEmbed)
+    return state
+
+
+def test_matching_embedding_dimension_starts(
+    tmp_path: Any, probe_dimension: Any
+) -> None:
+    db = _make_db(tmp_path, 3)  # older database: no recorded embedder
+    _run(["--path", db, "--embedding_model", "m", "--embedding_source", "s"])
+    (rag,) = FakeRAG.instances
+    assert rag.kwargs["embedding_model"] == "m"
+    assert FakeServer.last is not None
+
+
+def test_mismatched_embedding_dimension_fails_fast(
+    tmp_path: Any, probe_dimension: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = _make_db(tmp_path, 768)
+    with pytest.raises(SystemExit) as excinfo:
+        _run(["--path", db, "--embedding_model", "m", "--embedding_source", "s"])
+    assert excinfo.value.code == 1
+    err = capsys.readouterr().err
+    assert "768-dimensional" in err
+    assert "3-dimensional" in err
+    assert "--embedding_model" in err
+    assert FakeServer.last is None
+
+
+def test_recorded_embedder_is_the_default_over_config(
+    tmp_path: Any, probe_dimension: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TALKPIPE_default_embedding_model_name", "cfg-embed")
+    monkeypatch.setenv("TALKPIPE_default_embedding_model_source", "cfg-esrc")
+    reset_config()
+    db = _make_db(tmp_path, 3, source="rec-src", model="rec-model")
+    _run(["--path", db])
+    (rag,) = FakeRAG.instances
+    assert rag.kwargs["embedding_model"] == "rec-model"
+    assert rag.kwargs["embedding_source"] == "rec-src"
+
+
+def test_embedder_other_than_recorded_fails_fast_even_with_same_dimension(
+    tmp_path: Any, probe_dimension: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = _make_db(tmp_path, 3, source="rec-src", model="rec-model")
+    with pytest.raises(SystemExit) as excinfo:
+        _run(["--path", db, "--embedding_model", "other-model"])
+    assert excinfo.value.code == 1
+    err = capsys.readouterr().err
+    assert "'rec-model'" in err
+    assert "'other-model'" in err
+    assert "Omit --embedding_model" in err

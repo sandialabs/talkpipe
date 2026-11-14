@@ -183,6 +183,13 @@ def test_make_vector_database_indexes_default_shingles_as_content(
     assert stored_doc is not None
     assert stored_doc["content"] == indexed_items[0]["shingle_text"]
     assert 900 <= len(stored_doc["content"]) <= 910
+    assert db_store.vector_metadata() == (
+        3,
+        {
+            "talkpipe.embedding_source": "fake-source",
+            "talkpipe.embedding_model": "fake-model",
+        },
+    )
 
 
 def test_make_vector_database_basic(requires_ollama, temp_db_path, sample_documents):
@@ -912,6 +919,13 @@ def test_build_rag_database_indexes_and_reports_counts(
     assert result.dimension == 3
     store = LanceDBDocumentStore(path=db_path, table_name="docs", vector_dim=3)
     assert store.count() == 2
+    info = vdb.read_embedding_info(db_path, "docs")
+    assert info == vdb.TableEmbeddingInfo(
+        dimension=3,
+        rows=2,
+        embedding_source="fake-source",
+        embedding_model="fake-model",
+    )
 
 
 def test_build_rag_database_counts_skipped_chunks(tmp_path, rag_corpus, monkeypatch):

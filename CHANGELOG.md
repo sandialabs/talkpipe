@@ -60,6 +60,21 @@
   including the synthetic `field` and `set_as` entries for field segments;
   anything that matched the old `<class '...'>` text needs updating.
 
+- **`serverag` refuses a database built with a different embedding model**
+  instead of answering every question with "No relevant information found."
+  `makevectordatabase` (and `build_rag_database` and the `makeVectorDatabase`
+  segment) now record the embedding source and model in the LanceDB table's
+  schema metadata, and `serverag` defaults `--embedding_source` /
+  `--embedding_model` to the recorded values (ahead of the config defaults).
+  At startup it exits with an error naming both models when the configured
+  embedder differs from the recorded one, and, for a non-empty table, embeds
+  one probe string and exits with an error naming both vector sizes when the
+  dimension differs from the stored vectors'. Databases built before the
+  model was recorded keep working, with the dimension check only. New
+  library helpers: `read_embedding_info`, `check_query_embedder`, and
+  `record_embedding_config` in `talkpipe.pipelines.vector_databases`, and
+  `LanceDBDocumentStore.vector_metadata` / `set_vector_metadata`.
+
 ## 1.3.1 (2026-11-12)
 
 - **Security: raised the `pypdf` floor** in the `pypdf` extra (and so in

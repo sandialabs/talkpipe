@@ -701,6 +701,37 @@ class LanceDBDocumentStore(DocumentStore, VectorAddable, VectorSearchable):
             logger.warning(f"count failed on table '{self.table_name}': {e}")
             return 0
 
+    def vector_metadata(self) -> tuple[int | None, dict[str, str]] | None:
+        """Return the stored vectors' dimension and the vector column's metadata.
+
+        None when the table does not exist. The metadata is the free-form
+        string mapping kept in the table schema on the ``vector`` column (see
+        :meth:`set_vector_metadata`); it is empty for tables that never had
+        any recorded.
+        """
+        try:
+            table, _created_and_updated = self._get_table()
+        except (FileNotFoundError, ValueError):
+            return None
+        vector_field = table.schema.field("vector")
+        metadata = {
+            key.decode(): value.decode()
+            for key, value in (vector_field.metadata or {}).items()
+        }
+        return getattr(vector_field.type, "list_size", None), metadata
+
+    def set_vector_metadata(self, metadata: dict[str, str]) -> None:
+        """Merge ``metadata`` into the vector column's schema metadata.
+
+        The metadata is stored in the table itself, so it travels with the
+        database and survives later appends, upserts, and optimization.
+        Raises ValueError when the table does not exist.
+        """
+        table, _created_and_updated = self._get_table()
+        current = self.vector_metadata()
+        merged = {**(current[1] if current else {}), **metadata}
+        table.replace_field_metadata("vector", merged)
+
     def list_ids(self) -> list[DocID]:
         """Return a list of all document IDs."""
         try:

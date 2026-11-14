@@ -7,6 +7,12 @@ from talkpipe.app.chatterlang_serve import ChatterlangServer, UserSession
 from talkpipe.pipe.fields import ToDict
 from talkpipe.pipe.io import Prompt
 from talkpipe.pipelines.basic_rag import RAGToText
+from talkpipe.pipelines.vector_databases import (
+    EmbeddingDimensionMismatchError,
+    EmbeddingModelMismatchError,
+    check_query_embedder,
+    read_embedding_info,
+)
 from talkpipe.util.config import (
     add_config_values,
     configure_logger,
@@ -161,14 +167,30 @@ def main() -> None:
     # One RAGToText holds the configuration; each web session builds its own
     # pipeline from it (see process_request) so conversation memory is kept per
     # user and never shared between users.
+    info = None
     try:
+        # The embedder recorded in the table by makevectordatabase comes
+        # between the CLI flags and the config defaults: it describes the data,
+        # and querying with any other model silently finds nothing. Older
+        # databases record none and keep the flag/config resolution.
+        info = read_embedding_info(args.path, args.table_name)
+        embedding_model = (
+            args.embedding_model
+            or (info and info.embedding_model)
+            or config.get(TALKPIPE_EMBEDDING_MODEL_NAME)
+        )
+        embedding_source = (
+            args.embedding_source
+            or (info and info.embedding_source)
+            or config.get(TALKPIPE_EMBEDDING_MODEL_SOURCE)
+        )
+        if info is not None:
+            check_query_embedder(info, embedding_model, embedding_source)
         rag_kwargs = {
             "path": args.path,
             "content_field": "prompt",  # We'll map the UI 'prompt' field to this
-            "embedding_model": args.embedding_model
-            or config.get(TALKPIPE_EMBEDDING_MODEL_NAME),
-            "embedding_source": args.embedding_source
-            or config.get(TALKPIPE_EMBEDDING_MODEL_SOURCE),
+            "embedding_model": embedding_model,
+            "embedding_source": embedding_source,
             "completion_model": args.completion_model
             or config.get(TALKPIPE_MODEL_NAME),
             "completion_source": args.completion_source or config.get(TALKPIPE_SOURCE),
@@ -188,6 +210,19 @@ def main() -> None:
         # build (and discard) one here to fail fast on a bad provider config at startup
         # instead of on the first request.
         rag_pipeline.make_pipeline()
+    except (EmbeddingModelMismatchError, EmbeddingDimensionMismatchError) as e:
+        if info is not None and info.embedding_model:
+            hint = (
+                "Omit --embedding_model/--embedding_source to use the recorded "
+                f"{info.embedding_source}/{info.embedding_model}."
+            )
+        else:
+            hint = (
+                "Pass the --embedding_model and --embedding_source the database "
+                "was built with by makevectordatabase."
+            )
+        print(f"Error: {e} {hint}", file=sys.stderr)
+        sys.exit(1)
     except Exception as e:
         # Straight to stderr rather than through the logger: talkpipe attaches a
         # NullHandler to its own logger, so a logged startup failure is silently
