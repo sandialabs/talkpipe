@@ -46,13 +46,26 @@ class ComponentInfo:
     original_function: Callable[..., Any] | None = None
 
 
+def _format_annotation(annotation: Any) -> str:
+    """Render a type annotation for display, e.g. ``bool``, ``Optional[int]``.
+
+    String annotations (from ``from __future__ import annotations``) are
+    already readable and are returned unchanged; everything else goes through
+    ``inspect.formatannotation`` so a plain class renders as its name rather
+    than as ``<class 'bool'>``.
+    """
+    if isinstance(annotation, str):
+        return annotation
+    return inspect.formatannotation(annotation)
+
+
 def _annotation_and_description(param: inspect.Parameter) -> tuple[str, str]:
     """Return the display type and description for one parameter.
 
     For ``Annotated[T, "desc"]`` the type is ``T``'s name (or its ``str()``)
     and the description is the first string in the metadata. Any other
-    annotation stringifies as-is and has no description; an unannotated
-    parameter yields two empty strings.
+    annotation is rendered by ``_format_annotation`` and has no description;
+    an unannotated parameter yields two empty strings.
     """
     if param.annotation != param.empty:
         # Check if it's an Annotated type
@@ -78,9 +91,9 @@ def _annotation_and_description(param: inspect.Parameter) -> tuple[str, str]:
                             return annotation_str, metadata
                     return annotation_str, ""
             else:
-                return str(param.annotation), ""
+                return _format_annotation(param.annotation), ""
         else:
-            return str(param.annotation), ""
+            return _format_annotation(param.annotation), ""
     return "", ""
 
 
@@ -324,11 +337,11 @@ def extract_parameters_dict(cls: type) -> dict[str, str]:
         if is_field_seg:
             if "field" not in parameters:
                 parameters["field"] = (
-                    "field: <class 'str'>  # The field to extract. If none, use full item."
+                    "field: str  # The field to extract. If none, use full item."
                 )
             if "set_as" not in parameters:
                 parameters["set_as"] = (
-                    "set_as: <class 'str'>  # The field to set/append the result as."
+                    "set_as: str  # The field to set/append the result as."
                 )
     except Exception as e:
         logger.warning(f"Failed to extract parameters for class {cls.__name__}: {e}")

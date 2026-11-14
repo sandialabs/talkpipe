@@ -1,3 +1,5 @@
+from typing import Annotated, Optional, Union
+
 from talkpipe.util.doc_extraction import (
     ParamSpec,
     detect_component_type,
@@ -43,6 +45,45 @@ class TestExtractFunctionInfo:
         assert result["parameters"][0].name == "param1"
         assert result["parameters"][1].name == "param2"
         assert result["parameters"][1].default == "42"
+
+    def test_annotations_render_by_name(self):
+        """Plain classes, Optional and unions are rendered by name, never as
+        a raw ``<class '...'>`` repr."""
+
+        def sample_func(
+            flag: bool,
+            text: str,
+            number: int,
+            maybe: Optional[int],  # noqa: UP045 - typing.Optional on purpose
+            either: Union[int, str],  # noqa: UP007 - typing.Union on purpose
+            pipe_union: str | None,
+            described: Annotated[bool, "A flag"],
+            untyped=1,
+        ):
+            pass
+
+        params = {p.name: p for p in extract_function_info(sample_func)["parameters"]}
+
+        assert params["flag"].annotation == "bool"
+        assert params["text"].annotation == "str"
+        assert params["number"].annotation == "int"
+        assert params["maybe"].annotation == "Optional[int]"
+        assert params["either"].annotation == "Union[int, str]"
+        assert params["pipe_union"].annotation == "str | None"
+        assert params["described"].annotation == "bool"
+        assert params["described"].description == "A flag"
+        assert params["untyped"].annotation == ""
+
+    def test_string_annotations_pass_through(self):
+        """Postponed (string) annotations are already readable and are kept
+        as written, unquoted."""
+
+        def sample_func(flag: "bool", maybe: "int | None" = None):
+            pass
+
+        params = extract_function_info(sample_func)["parameters"]
+
+        assert [p.annotation for p in params] == ["bool", "int | None"]
 
     def test_function_with_excluded_params(self):
         """Test that self, items, item parameters are excluded."""
@@ -146,8 +187,8 @@ class TestExtractParametersDict:
 
         assert "param1" in result
         assert "param2" in result
-        assert result["param1"] == "param1: <class 'str'>"
-        assert result["param2"] == "param2: <class 'int'> = 42"
+        assert result["param1"] == "param1: str"
+        assert result["param2"] == "param2: int = 42"
 
     def test_field_segment_parameters(self):
         """Test parameter extraction from field segment with original function."""
@@ -162,5 +203,5 @@ class TestExtractParametersDict:
 
         assert "file_path" in result
         assert "recursive" in result
-        assert result["file_path"] == "file_path: <class 'str'>"
-        assert result["recursive"] == "recursive: <class 'bool'> = True"
+        assert result["file_path"] == "file_path: str"
+        assert result["recursive"] == "recursive: bool = True"

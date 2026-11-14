@@ -34,6 +34,16 @@
   working when they test the value (a missing key and `false` are both
   falsy); a script that tested for the key's presence now sees it.
 
+- **Fixed: the generated component reference shows parameter types by name.**
+  `chatterlang_reference_generator` (text and HTML) and the shared
+  `talkpipe.util.doc_extraction` helpers rendered a parameter annotated with a
+  plain class as its raw Python repr, e.g. `reset: <class 'bool'> = True`; it
+  now reads `reset: bool = True`, and `typing` annotations drop their module
+  prefix (`Optional[int]`, `Any`). This is a visible change to the generated
+  output and to `ParamSpec.annotation` / `extract_parameters_dict()` values,
+  including the synthetic `field` and `set_as` entries for field segments;
+  anything that matched the old `<class '...'>` text needs updating.
+
 ## 1.3.1 (2026-11-12)
 
 - **Security: raised the `pypdf` floor** in the `pypdf` extra (and so in
