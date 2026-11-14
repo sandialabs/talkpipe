@@ -1,5 +1,10 @@
 """chatterlang_serve's browser assets are packaged and served by the server itself."""
 
+import json
+import shutil
+import subprocess
+
+import pytest
 from fastapi.testclient import TestClient
 
 from talkpipe.app import chatterlang_serve
@@ -42,3 +47,71 @@ def test_templates_are_packaged():
         template = chatterlang_serve.TEMPLATE_DIR / name
         assert template.is_file(), name
         assert "cdn.jsdelivr.net" not in template.read_text(encoding="utf-8")
+
+
+_COLLECT_FORM_DATA_HARNESS = """
+const fs = require("fs");
+const vm = require("vm");
+const fields = JSON.parse(process.argv[2]);
+const elements = {};
+for (const f of fields) elements[f.name] = f;
+const form = {
+  elements,
+  querySelectorAll: (sel) =>
+    sel === 'input[type="checkbox"][name]'
+      ? fields.filter((f) => f.type === "checkbox")
+      : [],
+};
+class FormData {
+  constructor(form) { this.form = form; }
+  *entries() {
+    for (const f of fields) {
+      if (f.type === "checkbox" && !f.checked) continue;
+      yield [f.name, f.type === "checkbox" ? "on" : f.value];
+    }
+  }
+}
+const window = {};
+vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), { window, FormData });
+process.stdout.write(JSON.stringify(window.TalkpipeServe.collectFormData(form)));
+"""
+
+
+def _collect_form_data(fields):
+    """Run common.js's collectFormData under Node against a stub form."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    result = subprocess.run(
+        [
+            node,
+            "-e",
+            _COLLECT_FORM_DATA_HARNESS,
+            str(STATIC_DIR / "serve" / "common.js"),
+            json.dumps(fields),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    return json.loads(result.stdout)
+
+
+def test_collect_form_data_sends_unchecked_checkbox_as_false():
+    data = _collect_form_data(
+        [
+            {"name": "topic", "type": "text", "value": "pipelines"},
+            {"name": "word_count", "type": "number", "value": "500"},
+            {"name": "include_citations", "type": "checkbox", "checked": False},
+            {"name": "apiKey", "type": "password", "value": "secret"},
+        ]
+    )
+    assert data == {"topic": "pipelines", "word_count": 500, "include_citations": False}
+
+
+def test_collect_form_data_sends_checked_checkbox_as_true():
+    data = _collect_form_data(
+        [{"name": "include_citations", "type": "checkbox", "checked": True}]
+    )
+    assert data == {"include_citations": True}

@@ -4,7 +4,8 @@
   'use strict';
 
   // Build the JSON payload from the form. The API key field is never part of
-  // the payload; numbers are parsed and checkboxes sent as booleans.
+  // the payload; numbers are parsed and checkboxes sent as booleans, an
+  // unchecked one as false.
   function collectFormData(form) {
     const data = {};
     for (const [key, value] of new FormData(form).entries()) {
@@ -17,6 +18,10 @@
       } else {
         data[key] = value;
       }
+    }
+    // FormData leaves unchecked boxes out; send them as false instead.
+    for (const input of form.querySelectorAll('input[type="checkbox"][name]')) {
+      if (!(input.name in data)) data[input.name] = false;
     }
     return data;
   }

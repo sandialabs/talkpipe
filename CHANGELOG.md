@@ -26,6 +26,14 @@
   opens the stream after the first successful submission. The header keeps
   working for API clients, and nothing changes without `--require-auth`.
 
+- **`chatterlang_serve` sends an unchecked checkbox as `false`.** The form
+  pages left an unchecked checkbox out of the JSON they submit, so a script
+  reading that field hit a missing key on exactly the submissions where the
+  box was left alone. Every checkbox field is now present in the payload,
+  `true` or `false`. Scripts that treated a missing field as "off" keep
+  working when they test the value (a missing key and `false` are both
+  falsy); a script that tested for the key's presence now sees it.
+
 ## 1.3.1 (2026-11-12)
 
 - **Security: raised the `pypdf` floor** in the `pypdf` extra (and so in
