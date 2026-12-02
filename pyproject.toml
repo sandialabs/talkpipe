@@ -36,7 +36,7 @@ classifiers = [
 dependencies = [
     'prompt_toolkit>=3.0.13',
     'parsy',
-    'pydantic>=2.4.0',
+    'pydantic>=2.14.0',  # security floor: <2.14.0 has an algorithmic-complexity advisory
     'requests>=2.33.0',
     'numpy>=1.22.2',
     'python-docx>=0.8.6',
@@ -64,6 +64,10 @@ dependencies = [
     # httpx, floored here because neither sets one that clears its
     # advisories: <2026.10.19 has known advisories.
     "certifi>=2026.10.19",
+    # Security override: websockets is a transitive dependency of
+    # uvicorn[standard] (through fastapi[standard]), which sets no floor that
+    # clears its advisory: <17.4 has a resource-exhaustion advisory.
+    "websockets>=17.4",
 ]
 dynamic = ["version"]
 
@@ -85,6 +89,9 @@ dev = [
     # (<21.14.9 and <4.2.1 respectively have known advisories).
     "virtualenv>=21.14.9",
     "filelock>=4.2.1",
+    # Security override: platformdirs arrives through virtualenv, which sets
+    # no floor that clears its advisories (<4.14.0 has six known advisories).
+    "platformdirs>=4.14.0",
 ]
 ollama = [
     'ollama'

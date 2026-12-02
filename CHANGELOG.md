@@ -4,6 +4,14 @@
 
 ## 1.4.0 (2026-12-02)
 
+- **Security: raised dependency floors** to clear advisories:
+  `pydantic>=2.14.0` (algorithmic complexity), `websockets>=17.4` (resource
+  exhaustion; a transitive dependency of `fastapi[standard]`, floored here
+  because nothing above it sets one), and in the `dev` extra
+  `platformdirs>=4.14.0` (six advisories; it arrives through `virtualenv`).
+  An environment that pins an older `pydantic` or `websockets` has to move
+  up to install this release.
+
 - **`INPUT FROM $name` no longer crashes on a number or boolean value.** A
   configuration value given as `--name 42` on the command line (or `name = 42`
   in `~/.talkpipe.toml`) is stored as a number, and using it as a pipeline's
