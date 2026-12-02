@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.4.0 (2026-12-02)
+
 - **`INPUT FROM $name` no longer crashes on a number or boolean value.** A
   configuration value given as `--name 42` on the command line (or `name = 42`
   in `~/.talkpipe.toml`) is stored as a number, and using it as a pipeline's
