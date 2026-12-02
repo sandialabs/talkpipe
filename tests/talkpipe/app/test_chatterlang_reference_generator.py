@@ -318,7 +318,11 @@ class TestGeneration:
         assert "reset: bool = True" in text_content
         assert "label: str = x" in text_content
         assert "count: int = 1" in text_content
-        assert "limit: Optional[int] = None" in text_content
+        # Python 3.14 renders typing.Optional in the ``X | None`` form.
+        assert (
+            "limit: Optional[int] = None" in text_content
+            or "limit: int | None = None" in text_content
+        )
         assert "key: int | str = 0" in text_content
         for content in (html_content, text_content):
             assert "<class" not in content

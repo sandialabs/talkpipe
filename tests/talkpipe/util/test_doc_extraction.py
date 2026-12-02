@@ -67,8 +67,10 @@ class TestExtractFunctionInfo:
         assert params["flag"].annotation == "bool"
         assert params["text"].annotation == "str"
         assert params["number"].annotation == "int"
-        assert params["maybe"].annotation == "Optional[int]"
-        assert params["either"].annotation == "Union[int, str]"
+        # Python 3.14 renders typing.Optional and typing.Union in the
+        # ``X | Y`` form; both spellings are by name.
+        assert params["maybe"].annotation in ("Optional[int]", "int | None")
+        assert params["either"].annotation in ("Union[int, str]", "int | str")
         assert params["pipe_union"].annotation == "str | None"
         assert params["described"].annotation == "bool"
         assert params["described"].description == "A flag"
