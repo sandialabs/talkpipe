@@ -92,6 +92,10 @@ This feature is useful for parameterizing scripts without editing configuration 
 - Verify file path exists and is readable
 - Check configuration key spelling in `~/.talkpipe.toml`
 - Ensure inline script has proper syntax
+- A value that is neither an existing file nor a configuration key is run as an
+  inline script, so a mistyped path shows up as a syntax error in the file name;
+  the error then adds that the value "is not an existing file or a configuration
+  key". Check the path and the current directory
 
 **Module import failures:**
 - Verify Python module syntax is correct

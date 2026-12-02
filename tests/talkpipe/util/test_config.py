@@ -6,7 +6,12 @@ from unittest.mock import patch
 
 import pytest
 
-from talkpipe.util.config import load_script, reset_config
+from talkpipe.util.config import (
+    get_config,
+    load_script,
+    reset_config,
+    script_not_found_hint,
+)
 
 
 class TestLoadScript:
@@ -238,3 +243,27 @@ class TestLoadModuleFile:
         assert (
             load_module_file(fname="no_such_module.py", fail_on_missing=False) is None
         )
+
+
+def test_malformed_config_file_error_names_the_file(tmp_path):
+    """A TOML syntax error says which file it is in (still a TOMLDecodeError)."""
+    import tomllib
+
+    bad = tmp_path / "talkpipe.toml"
+    bad.write_text("broken = \n")
+    try:
+        with pytest.raises(tomllib.TOMLDecodeError) as excinfo:
+            get_config(reload=True, path=str(bad))
+        assert str(bad) in "".join(excinfo.value.__notes__)
+    finally:
+        reset_config()
+
+
+def test_script_not_found_hint_only_for_a_single_word_taken_inline():
+    assert "nosuch.script" in script_not_found_hint("nosuch.script", "nosuch.script")
+    # Loaded from a file or config key: the text differs from the argument.
+    assert script_not_found_hint("my.script", "| print") == ""
+    # Real inline scripts.
+    assert script_not_found_hint("| print", "| print") == ""
+    assert script_not_found_hint("|print", "|print") == ""
+    assert script_not_found_hint("INPUT FROM x", "INPUT FROM x") == ""

@@ -39,7 +39,7 @@ hello
 | Rule | Meaning |
 |------|---------|
 | **Statements end with `;`** | A script is a list of statements — `CONST` definitions, pipelines, and `LOOP` blocks — separated by `;`. A newline does **not** end a statement, which is why a pipeline can be spread over several lines. The last statement needs no `;`. |
-| **`INPUT FROM <source>`** | Starts a pipeline with a source. The source can be a registered one with parameters (`echo[data="1,2,3"]`), a quoted string (`INPUT FROM "Hello"` emits that one string), a variable (`@numbers`), or a configuration value (`$greeting`). `NEW FROM` is a synonym for `INPUT FROM`. |
+| **`INPUT FROM <source>`** | Starts a pipeline with a source. The source can be a registered one with parameters (`echo[data="1,2,3"]`), a quoted string (`INPUT FROM "Hello"` emits that one string), a variable (`@numbers`), or a configuration value (`$greeting`, emitted as one item of text — a number or boolean value becomes its text). `NEW FROM` is a synonym for `INPUT FROM`. |
 | **`\| segment[param=value, ...]`** | Each `\|` hands the items to the next segment. Parameters go in `[...]`; leave the brackets off when there are none (`\| print`). String values are quoted, numbers and `true`/`false` are not. |
 | **A pipeline that starts with `\|`** | Has no source: its input is supplied by whoever runs it — the argument of the Python function, a `chatterlang_serve` request, or the workbench's input box. |
 | **`@name`** | A variable. As a segment (`\| @numbers`) it stores every item that passes; as a source (`INPUT FROM @numbers`) it replays them. |

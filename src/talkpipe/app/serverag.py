@@ -174,6 +174,16 @@ def main() -> None:
         # and querying with any other model silently finds nothing. Older
         # databases record none and keep the flag/config resolution.
         info = read_embedding_info(args.path, args.table_name)
+        if info is None:
+            # Not fatal (the database may be built later), but a mistyped
+            # --path or --table_name otherwise looks like "nothing relevant".
+            print(
+                f"Warning: no table '{args.table_name}' found in the database "
+                f"at '{args.path}'. Until makevectordatabase builds it, every "
+                "question gets 'No relevant information found.' Check --path "
+                "and --table_name.",
+                file=sys.stderr,
+            )
         embedding_model = (
             args.embedding_model
             or (info and info.embedding_model)
@@ -231,7 +241,7 @@ def main() -> None:
         # debug log for anyone diagnosing it.
         logger.debug("RAG pipeline initialization failed", exc_info=True)
         print(
-            f"Error: Failed to initialize RAG pipeline: {e}. "
+            f"Error: Failed to initialize RAG pipeline: {str(e).rstrip('.')}. "
             "Check --embedding_model/--embedding_source and "
             "--completion_model/--completion_source (or the corresponding "
             "default_embedding_* / default_model_* config values).",

@@ -94,8 +94,10 @@ class TestTalkpipePluginManager:
         mock_loader.reload_plugin.return_value = False
         mock_get_plugin_loader.return_value = mock_loader
 
-        main()
+        with pytest.raises(SystemExit) as excinfo:
+            main()
 
+        assert excinfo.value.code == 1
         mock_loader.reload_plugin.assert_called_once_with("test_plugin")
         output = mock_stdout.getvalue()
         assert "Failed to reload plugin: test_plugin" in output

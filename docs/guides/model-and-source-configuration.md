@@ -437,7 +437,7 @@ segment = LLMPrompt(system_prompt="You are helpful.")
 | Symptom | What to check |
 |---------|----------------|
 | `Model name and source must be provided` | Set `model` and `source` on the segment, or add `default_model_name` and `default_model_source` (or embedding equivalents for `llmEmbed`). |
-| `Unknown source` | Chat / vision: use `ollama`, `openai`, or `anthropic` (or `eliza` for scripted, non-LLM replies). Embeddings: use `ollama`, `openai`, or `model2vec`. Or register an adapter of your own — see [LLM providers](#llm-providers). |
+| `Source '...' is not supported. Supported sources are: [...]` | Chat / vision: use `ollama`, `openai`, or `anthropic` (or `eliza` for scripted, non-LLM replies). Embeddings: use `ollama`, `openai`, or `model2vec`. Or register an adapter of your own — see [LLM providers](#llm-providers). |
 | `llmVisionPrompt` errors at the provider with model-not-found / unsupported-input | `llmVisionPrompt` reads `default_model_name` / `default_model_source` (the chat defaults). Set `model` and `source` explicitly on the segment, or change the chat defaults to a vision-capable model. |
 | Ollama connection refused | Run `ollama serve` or set `OLLAMA_SERVER_URL` / `TALKPIPE_OLLAMA_SERVER_URL`. |
 | OpenAI / Anthropic auth errors | Set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`; these are not read from `TALKPIPE_*` model keys. |

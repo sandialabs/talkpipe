@@ -276,7 +276,9 @@ source = (
         | lexeme("NEW")
     )
     >> seq(
-        source=(variable | identifier | quoted_string | environmentVariable),
+        # A $key used as the input is emitted as text: its configured value
+        # may be a number or boolean (TOML and command-line values are typed).
+        source=(variable | identifier | quoted_string | environmentVariable.map(str)),
         bracket_content=bracket_parser,
     )
 ).map(lambda x: InputNode(x["source"], x["bracket_content"]))

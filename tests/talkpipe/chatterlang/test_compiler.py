@@ -592,6 +592,23 @@ def test_unknown_config_key_is_a_clear_compile_error():
     assert "TALKPIPE_no_such_config_key" in msg
 
 
+@pytest.mark.parametrize("value", [42, 1.5, True, "hello"])
+def test_config_value_of_any_type_is_a_pipeline_input(value):
+    """INPUT FROM $key emits the value's text as one item, whatever its type.
+
+    Command-line and TOML values are typed, so `--greeting 42` stores an int;
+    that used to crash the compiler with "'int' object has no attribute
+    'is_variable'". A value from the environment was always a string.
+    """
+    reset_config()
+    parsers.get_config()["greeting"] = value
+    try:
+        f = compiler.compile("INPUT FROM $greeting").as_function()
+        assert f() == [str(value)]
+    finally:
+        reset_config()
+
+
 def test_compile_error_invalid_parameter_lists_valid_params():
     """An unknown keyword argument reports the segment's valid parameters."""
     with pytest.raises(compiler.CompileError) as excinfo:

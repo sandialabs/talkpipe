@@ -53,6 +53,8 @@ Reload a specific plugin by name (useful during development):
 talkpipe_plugins --reload my-data-plugin
 ```
 
+If the plugin cannot be reloaded (for example, no plugin of that name is installed), the command prints `Failed to reload plugin: <name>` and exits with status 1.
+
 ### Verbose Output
 
 Show detailed information:

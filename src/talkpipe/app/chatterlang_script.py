@@ -13,6 +13,7 @@ from talkpipe.util.config import (
     load_module_file,
     load_script,
     parse_unknown_args,
+    script_not_found_hint,
 )
 
 logger = logging.getLogger(__name__)
@@ -124,7 +125,8 @@ def main() -> None:
     except compiler.CompileError as e:
         if args.verbose:
             raise
-        print(f"Error: {e}", file=sys.stderr)
+        hint = script_not_found_hint(script_input, script)
+        print(f"Error: {e}{hint}", file=sys.stderr)
         sys.exit(1)
 
     use_stdin = getattr(args, "stdin", False)

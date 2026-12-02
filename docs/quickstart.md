@@ -170,7 +170,7 @@ from talkpipe.llm import chat
 
 pipeline = io.Prompt() | chat.LLMPrompt(model="llama3.2", source="ollama") | io.Print()
 pipeline_func = pipeline.as_function()
-pipeline_func()  # Prompts for input interactively
+pipeline_func()  # Prompts for input interactively (Ctrl+D to exit)
 ```
 
 ## Web Interface

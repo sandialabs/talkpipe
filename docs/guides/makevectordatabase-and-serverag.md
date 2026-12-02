@@ -286,13 +286,14 @@ These examples use Ollama for both steps; any other provider works the same way,
 
 | Issue | Cause | Fix |
 |-------|-------|-----|
-| `Error: Failed to initialize RAG pipeline: Source 'None' is not supported` (serverag, exit 1) | No embedding/completion model or source configured | Pass `--embedding_model` / `--embedding_source` / `--completion_model` / `--completion_source`, or set the `default_*` keys |
-| "embedding_model not specified" | No config or CLI value | Set in `~/.talkpipe.toml` or pass `--embedding_model` |
+| `Error: Failed to initialize RAG pipeline: Model name and source must be provided ...` or `... Source 'None' is not supported` (serverag, exit 1) | No embedding/completion model or source configured (a database without a recorded embedding model, or a table that does not exist, supplies none) | Pass `--embedding_model` / `--embedding_source` / `--completion_model` / `--completion_source`, or set the `default_*` keys |
+| `error: No embedding configuration found` (makevectordatabase, exit 2) | No config or CLI value | Pass `--embedding_source` and `--embedding_model`, or set `default_embedding_model_source` / `default_embedding_model_name` in `~/.talkpipe.toml` |
 | Ollama connection error | Ollama not running | Start Ollama: `ollama serve` |
 | Model not found | Model not installed | Run `ollama pull mxbai-embed-large` and `ollama pull llama3.2` |
 | OpenAI / Anthropic authentication error | API key not set | Export `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment the command runs in |
 | Port already in use | Another process on port | Use `--port 8080` (or another port) |
 | No relevant information found | Query not in documents | Try rephrasing or increasing `--limit` |
+| `Warning: no table '…' found in the database at '…'` at startup, then No relevant information found for *every* question (serverag) | `--path` or `--table_name` does not point at a database `makevectordatabase` built (a mistyped path is created as an empty directory) | Correct `--path` / `--table_name`, or build the database first |
 | `Error: the database was built with embedding model '…', but '…' is configured for queries` (serverag, exit 1) | `--embedding_model` / `--embedding_source` name a different model from the one recorded in the database | Omit both flags so `serverag` uses the recorded model, or rebuild the database with the new one |
 | `error: the database was built with embedding model '…', but '…' is configured for this build` (makevectordatabase, exit 1) | Adding to an existing database with a different embedding model from the one recorded in it | Use the recorded `--embedding_model` / `--embedding_source`, or pass `--overwrite` to rebuild the database with the new model |
 | `Error: the database holds N-dimensional vectors, but … produces M-dimensional vectors` (serverag, exit 1) | A database without a recorded model is queried with a different embedding model from the one `makevectordatabase` built it with | Pass the same `--embedding_model` / `--embedding_source` to both commands (the summary line `makevectordatabase` prints names them) |

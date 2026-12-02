@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- **`INPUT FROM $name` no longer crashes on a number or boolean value.** A
+  configuration value given as `--name 42` on the command line (or `name = 42`
+  in `~/.talkpipe.toml`) is stored as a number, and using it as a pipeline's
+  input failed with a traceback ending `'int' object has no attribute
+  'is_variable'`. The value is now emitted as one item of text (`42`,
+  `True`), the same as a value set through a `TALKPIPE_` environment
+  variable. String values and `$name` inside `[...]` parameters are unchanged.
+
+- **`serverag` says at startup when the table it was pointed at does not
+  exist.** A mistyped `--path` or `--table_name` used to start normally and
+  answer every question with "No relevant information found.", which looks
+  the same as documents that do not cover the question. It now prints
+  `Warning: no table 'docs' found in the database at '...'` on stderr. The
+  server still starts, so a database built afterwards is picked up as before.
+  The "Failed to initialize RAG pipeline" error also lost a doubled full stop.
+
+- **A mistyped script path is called out.** `chatterlang_script --script
+  nosuch.script` and `chatterlang_serve --script nosuch.script` treat a value
+  that is neither a file nor a configuration key as an inline script, so the
+  error was a syntax error in the file name. For a one-word value the error
+  now adds that it "is not an existing file or a configuration key, so it was
+  read as an inline script".
+
+- **A malformed `~/.talkpipe.toml` is named in the error.** The
+  `tomllib.TOMLDecodeError` raised for a syntax error in the configuration
+  file now carries a note with the file's path; the exception type and
+  message are unchanged.
+
+- **`talkpipe_plugins --reload <name>` exits with status 1 when the reload
+  fails.** It printed `Failed to reload plugin: <name>` and exited 0. Scripts
+  that ignored the output and relied on the zero status need to handle the
+  failure.
+
+- **Documentation:** the troubleshooting tables in the model/source and
+  `makevectordatabase`/`serverag` guides quote the messages the tools print
+  today, and the interactive Pipe API examples say how to leave the prompt
+  loop (Ctrl+D).
+
 - **A mistyped parameter on a function-based component now lists the valid
   ones.** Components made with `@segment`, `@field_segment` or `@source`
   used to answer `scale[mult=2]` with a bare

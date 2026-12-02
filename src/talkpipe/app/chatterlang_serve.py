@@ -42,7 +42,7 @@ from talkpipe.app.server_common import (
 from talkpipe.chatterlang import compile, register_source
 from talkpipe.chatterlang.compiler import CompileError
 from talkpipe.pipe.core import AbstractSource
-from talkpipe.util.config import get_config, load_script
+from talkpipe.util.config import get_config, load_script, script_not_found_hint
 from talkpipe.util.constants import ALLOWED_ORIGINS, API_KEY
 
 logger = logging.getLogger(__name__)
@@ -1028,7 +1028,8 @@ def go() -> None:
         except CompileError as exc:
             print(
                 f"ERROR: Cannot start ChatterLang server: the script failed to "
-                f"compile.\n{exc}",
+                f"compile.\n{exc}"
+                f"{script_not_found_hint(args.script, script_content)}",
                 file=sys.stderr,
             )
             sys.exit(1)

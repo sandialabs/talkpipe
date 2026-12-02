@@ -183,7 +183,11 @@ def get_config(
             if os.path.exists(config_path):
                 logger.info(f"Reading config from {config_path}")
                 with open(config_path, "rb") as f:
-                    loaded = _CaseInsensitiveDict(tomllib.load(f))
+                    try:
+                        loaded = _CaseInsensitiveDict(tomllib.load(f))
+                    except tomllib.TOMLDecodeError as e:
+                        e.add_note(f"while reading the TalkPipe config {config_path}")
+                        raise
                     logger.debug(f"Loaded config: {redact(loaded)}")
             else:
                 logger.debug(f"Config file {config_path} not found, using empty config")
@@ -493,3 +497,20 @@ def load_script(script_input: str) -> str:
 
     # 3. Treat as inline script
     return script_input
+
+
+def script_not_found_hint(script_input: str, script: str) -> str:
+    """Explain a compile failure that is really a mistyped script path.
+
+    ``load_script`` falls back to treating its argument as inline script text,
+    so a wrong file name or config key fails as a syntax error in that name.
+    Returns a sentence to append to the error when ``script_input`` was taken
+    inline and is a single word (no whitespace, no pipe); otherwise "".
+    """
+    if script != script_input or "|" in script_input or len(script_input.split()) != 1:
+        return ""
+    return (
+        f"\n'{script_input}' is not an existing file or a configuration key, "
+        "so it was read as an inline script. Check the path and the current "
+        "directory."
+    )

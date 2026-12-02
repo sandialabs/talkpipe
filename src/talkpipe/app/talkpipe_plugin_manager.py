@@ -1,5 +1,6 @@
 # talkpipe/app/plugin_manager.py
 import argparse
+import sys
 
 from talkpipe.chatterlang.registry import (
     DEPRECATED_ALIASES,
@@ -75,6 +76,7 @@ def main() -> None:
             print(f"Successfully reloaded plugin: {args.reload}")
         else:
             print(f"Failed to reload plugin: {args.reload}")
+            sys.exit(1)
 
 
 if __name__ == "__main__":

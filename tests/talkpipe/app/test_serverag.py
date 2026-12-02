@@ -193,9 +193,25 @@ def test_bad_provider_config_exits_nonzero(capsys: pytest.CaptureFixture[str]) -
     assert excinfo.value.code == 1
     stderr = capsys.readouterr().err
     assert "Failed to initialize RAG pipeline" in stderr
-    assert "no such embedding source" in stderr
+    assert "no such embedding source. Check" in stderr
     assert "--embedding_source" in stderr
     assert FakeServer.last is None
+
+
+def test_missing_table_is_reported_at_startup(
+    capsys: pytest.CaptureFixture[str], tmp_path: Any
+) -> None:
+    """A mistyped --path still serves, but says the table is not there."""
+    missing = str(tmp_path / "no_such_db")
+    with (
+        patch.object(serverag, "RAGToText", FakeRAG),
+        patch.object(serverag, "ChatterlangServer", FakeServer),
+        patch("sys.argv", ["serverag", "--path", missing]),
+    ):
+        serverag.main()
+    err = capsys.readouterr().err
+    assert f"no table 'docs' found in the database at '{missing}'" in err
+    assert FakeServer.last is not None
 
 
 def test_bad_provider_config_reports_in_interactive_mode(

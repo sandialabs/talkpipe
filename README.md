@@ -215,7 +215,7 @@ from talkpipe.llm import chat
 # Create a pipeline that prompts for input, gets an LLM response, and prints it
 pipeline = io.Prompt() | chat.LLMPrompt(model="llama3.2", source="ollama") | io.Print()
 pipeline = pipeline.as_function()
-pipeline()  # Run the interactive pipeline
+pipeline()  # Run the interactive pipeline (Ctrl+D to exit)
 ```
 
 ### Creating Custom Components

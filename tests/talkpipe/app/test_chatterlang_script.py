@@ -208,3 +208,16 @@ def test_stdin_with_script_source_exits_with_message(capsys, monkeypatch):
     assert "--stdin" in captured.err
     assert "INPUT FROM" in captured.err
     assert fake_stdin.tell() == 0
+
+
+def test_missing_script_file_error_says_it_was_read_inline(capsys):
+    """A mistyped script path is not left as a bare syntax error in its name."""
+    with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
+        mock_args.return_value = (_mock_namespace("no_such_file_12345.script"), [])
+        with pytest.raises(SystemExit) as excinfo:
+            main()
+
+    assert excinfo.value.code == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Error: Syntax error")
+    assert "'no_such_file_12345.script' is not an existing file" in err
