@@ -47,6 +47,16 @@ def test_reference_contains_known_components(client):
     assert required["delimiter"] is False
     assert not any(p["required"] for p in components["readJsonl"]["params"])
 
+    # **kwargs is a flag on the component, not a parameter, and a string
+    # Annotated[...] annotation is shown as its type and description.
+    fill_null = components["fillNull"]
+    assert [p["name"] for p in fill_null["params"]] == ["default"]
+    assert fill_null["accepts_extra"] is True
+    assert components["echo"]["accepts_extra"] is False
+    vision = {p["name"]: p for p in components["llmVisionPrompt"]["params"]}
+    assert vision["model"]["type"] == "str | None"
+    assert vision["model"]["description"] == "The name of the model to chat with"
+
 
 def test_reference_describes_input_and_output(client):
     components = {

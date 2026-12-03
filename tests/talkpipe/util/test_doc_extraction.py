@@ -89,6 +89,43 @@ class TestExtractFunctionInfo:
 
         assert [p.annotation for p in params] == ["bool", "int | None"]
 
+    def test_string_annotated_is_split(self):
+        """A postponed ``Annotated[T, "desc"]`` gives the type and the
+        description, like an evaluated one."""
+
+        def sample_func(name, size=1, bare=False):
+            pass
+
+        # What ``from __future__ import annotations`` leaves behind.
+        sample_func.__annotations__ = {
+            "name": "Annotated[str | None, 'The name']",
+            "size": "typing.Annotated[int, Meta(), 'How big']",
+            "bare": "Annotated[bool, Meta()]",
+        }
+
+        params = extract_function_info(sample_func)["parameters"]
+
+        assert [(p.annotation, p.description) for p in params] == [
+            ("str | None", "The name"),
+            ("int", "How big"),
+            ("bool", ""),
+        ]
+
+    def test_variadic_parameters_are_not_listed(self):
+        """``*args`` and ``**kwargs`` cannot be named, so they are not
+        parameters; ``**kwargs`` is reported as ``accepts_extra``."""
+
+        def open_ended(first: str, *args, **options):
+            pass
+
+        def positional_only(first: str, *args):
+            pass
+
+        result = extract_function_info(open_ended)
+        assert [p.name for p in result["parameters"]] == ["first"]
+        assert result["accepts_extra"] is True
+        assert extract_function_info(positional_only)["accepts_extra"] is False
+
     def test_function_with_excluded_params(self):
         """Test that self, items, item parameters are excluded."""
 
@@ -148,6 +185,19 @@ class TestExtractComponentInfo:
         assert result.docstring == "Test class docstring."
         assert len(result.parameters) == 1
         assert result.parameters[0].name == "param1"
+        assert result.accepts_extra is False
+
+    def test_class_without_init_lists_no_parameters(self):
+        """``object.__init__``'s ``*args, **kwargs`` are not the class's."""
+
+        class Bare:
+            pass
+
+        result = extract_component_info("bare", Bare, "Source")
+
+        assert result is not None
+        assert result.parameters == []
+        assert result.accepts_extra is False
 
     def test_field_segment_with_original_func(self):
         """Test extracting info from a field segment with preserved original function."""

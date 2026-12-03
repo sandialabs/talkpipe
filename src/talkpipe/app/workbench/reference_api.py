@@ -123,6 +123,7 @@ def _build_reference() -> dict[str, Any]:
                         }
                         for p in item.parameters
                     ],
+                    "accepts_extra": item.accepts_extra,
                     **_io_entry(name, "source" if item.is_source else "segment"),
                 }
             )

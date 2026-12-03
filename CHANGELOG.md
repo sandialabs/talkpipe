@@ -114,6 +114,12 @@
 
 - The generated reference and `/api/reference` no longer list a segment's
   input stream as one of its configuration parameters.
+- The component reference no longer lists `**kwargs` or `*args` as a
+  parameter (`fillNull`, `reduceTSNE`); a component that takes extra keyword
+  arguments says so with `accepts_extra` (`ComponentInfo`, `/api/reference`).
+  A parameter annotated `Annotated[T, "..."]` in a module with postponed
+  annotations is shown as `T` with its description instead of the raw
+  annotation text (`llmVisionPrompt`, `downloadImageURL`).
 
 ## 1.4.0 (2026-12-02)
 

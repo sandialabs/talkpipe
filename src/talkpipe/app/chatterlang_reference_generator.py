@@ -34,6 +34,8 @@ class AnalyzedItem:
     is_segment: bool = False
     is_source: bool = False
     is_field_segment: bool = False
+    # True when the component also takes keyword arguments it does not list.
+    accepts_extra: bool = False
 
 
 def sanitize_id(text: str) -> str:
@@ -124,6 +126,7 @@ def convert_component_info_to_analyzed_item(
         is_segment=is_segment,
         is_source=is_source,
         is_field_segment=is_field_segment,
+        accepts_extra=component_info.accepts_extra,
     )
 
 

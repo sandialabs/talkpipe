@@ -6,6 +6,7 @@ metadata), and type info. Handles both plain classes and decorated functions
 (e.g. @source, @segment, @field_segment).
 """
 
+import ast
 import inspect
 import logging
 from collections.abc import Callable
@@ -49,6 +50,9 @@ class ComponentInfo:
     docstring: str
     parameters: list[ParamSpec]
     original_function: Callable[..., Any] | None = None
+    # True when the component takes keyword arguments beyond ``parameters``
+    # (a ``**kwargs`` in its signature, which is not itself listed).
+    accepts_extra: bool = False
 
 
 def _format_annotation(annotation: Any) -> str:
@@ -64,14 +68,46 @@ def _format_annotation(annotation: Any) -> str:
     return inspect.formatannotation(annotation)
 
 
+def _split_annotated_string(annotation: str) -> tuple[str, str] | None:
+    """``("T", "desc")`` for the string ``'Annotated[T, "desc"]'``.
+
+    Under ``from __future__ import annotations`` an annotation reaches us as
+    source text. Returns None for anything that is not an ``Annotated[...]``
+    subscript; the description is the first string in the metadata, or empty.
+    """
+    try:
+        node = ast.parse(annotation.strip(), mode="eval").body
+    except SyntaxError:
+        return None
+    if not isinstance(node, ast.Subscript) or not isinstance(node.slice, ast.Tuple):
+        return None
+    if ast.unparse(node.value).rsplit(".", 1)[-1] != "Annotated":
+        return None
+    inner, *metadata = node.slice.elts
+    for item in metadata:
+        if isinstance(item, ast.Constant) and isinstance(item.value, str):
+            return ast.unparse(inner), item.value
+    return ast.unparse(inner), ""
+
+
+def _is_variadic(param: inspect.Parameter) -> bool:
+    """``*args`` and ``**kwargs`` are not parameters anyone can name."""
+    return param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD)
+
+
 def _annotation_and_description(param: inspect.Parameter) -> tuple[str, str]:
     """Return the display type and description for one parameter.
 
     For ``Annotated[T, "desc"]`` the type is ``T``'s name (or its ``str()``)
-    and the description is the first string in the metadata. Any other
-    annotation is rendered by ``_format_annotation`` and has no description;
-    an unannotated parameter yields two empty strings.
+    and the description is the first string in the metadata, also when the
+    annotation is a string. Any other annotation is rendered by
+    ``_format_annotation`` and has no description; an unannotated parameter
+    yields two empty strings.
     """
+    if isinstance(param.annotation, str):
+        split = _split_annotated_string(param.annotation)
+        if split is not None:
+            return split
     if param.annotation != param.empty:
         # Check if it's an Annotated type
         if get_origin(param.annotation) is not None:
@@ -110,15 +146,20 @@ def extract_function_info(
     Skips ``self``, ``items``, and ``item``, and ``data_param`` when given:
     the parameter of a decorated function that receives the stream or the
     item, whatever it is called. For Annotated[T, "desc"] types, uses the
-    first metadata string as the parameter description. Returns empty
-    docstring and parameters list on failure.
+    first metadata string as the parameter description. ``*args`` and
+    ``**kwargs`` are not listed; ``accepts_extra`` says whether there was a
+    ``**kwargs``. Returns empty docstring and parameters list on failure.
     """
     try:
         sig = inspect.signature(func)
         params = []
+        accepts_extra = False
         for param_name, param in sig.parameters.items():
             if param_name in ["self", "items", "item", data_param]:
                 continue  # Skip common parameter names
+            if _is_variadic(param):
+                accepts_extra = accepts_extra or param.kind is param.VAR_KEYWORD
+                continue
 
             annotation_str, description = _annotation_and_description(param)
 
@@ -127,12 +168,15 @@ def extract_function_info(
                 annotation=annotation_str,
                 default=str(param.default) if param.default != param.empty else "",
                 description=description,
-                required=param.default is param.empty
-                and param.kind not in (param.VAR_POSITIONAL, param.VAR_KEYWORD),
+                required=param.default is param.empty,
             )
             params.append(param_info)
 
-        return {"docstring": inspect.getdoc(func) or "", "parameters": params}
+        return {
+            "docstring": inspect.getdoc(func) or "",
+            "parameters": params,
+            "accepts_extra": accepts_extra,
+        }
     except Exception as e:
         logger.warning(f"Failed to extract function info: {e}")
         return {"docstring": "", "parameters": []}
@@ -203,12 +247,14 @@ def extract_component_info(
 
         # Extract parameters
         parameters = []
+        accepts_extra = False
         if is_decorated_function and original_function:
             # For decorated functions, use the original function signature
             func_info = extract_function_info(
                 original_function, getattr(cls, "_data_param", None)
             )
             parameters = func_info["parameters"]
+            accepts_extra = func_info.get("accepts_extra", False)
             # A value given to the decorator (``@source(n=1)``) stands in
             # for a default the function itself does not have.
             for spec in parameters:
@@ -225,6 +271,10 @@ def extract_component_info(
             if init_method is not None:
                 init_info = extract_function_info(init_method)
                 parameters = init_info["parameters"]
+                accepts_extra = (
+                    init_info.get("accepts_extra", False)
+                    and init_method is not object.__init__
+                )
 
         # For field segments, try additional docstring extraction
         if component_type == "Field Segment":
@@ -272,6 +322,7 @@ def extract_component_info(
             docstring=docstring,
             parameters=parameters,
             original_function=original_function,
+            accepts_extra=accepts_extra,
         )
 
     except Exception as e:
@@ -333,6 +384,8 @@ def extract_parameters_dict(cls: type) -> dict[str, str]:
             for param_name, param in sig.parameters.items():
                 if param_name in ["self", "items", "item", data_param]:
                     continue
+                if _is_variadic(param):
+                    continue
                 parameters[param_name] = _process_parameter(param_name, param)
         else:
             # For regular classes, use __init__ method
@@ -340,7 +393,7 @@ def extract_parameters_dict(cls: type) -> dict[str, str]:
             if init_method is not None:
                 sig = inspect.signature(init_method)
                 for param_name, param in sig.parameters.items():
-                    if param_name == "self":
+                    if param_name == "self" or _is_variadic(param):
                         continue
                     parameters[param_name] = _process_parameter(param_name, param)
 
