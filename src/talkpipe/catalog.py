@@ -1,0 +1,411 @@
+"""What components exist, what they take and emit, and what can come next.
+
+Built on the declared signatures (:mod:`talkpipe.pipe.signature`), for
+agents assembling a pipeline and for editors that want to show what fits at
+the cursor. Nothing is constructed: every answer comes from the registered
+classes and the parameters given.
+
+    >>> from talkpipe import catalog
+    >>> catalog.signature_of("readFile").io.emits  # doctest: +SKIP
+    >>> for c in catalog.can_follow('INPUT FROM echo[data="a.pdf"] | readFile'):
+    ...     print(c.chatterlang(), "->", c.emits)  # doctest: +SKIP
+"""
+
+from __future__ import annotations
+
+import warnings
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from talkpipe.chatterlang import registry
+from talkpipe.pipe.core import effective_params
+from talkpipe.pipe.signature import (
+    IO,
+    UNKNOWN,
+    Assigns,
+    FieldRole,
+    Fit,
+    Input,
+    Params,
+    Record,
+    Requires,
+    Type,
+    Unknown,
+    as_type,
+    check,
+    describe,
+    fit,
+    substitute,
+    type_to_dict,
+)
+
+__all__ = [
+    "Candidate",
+    "ComponentSignature",
+    "can_follow",
+    "describe_candidates",
+    "emitted_type",
+    "segments",
+    "signature_of",
+    "sources",
+]
+
+Kind = Literal["source", "segment"]
+
+
+@dataclass(frozen=True)
+class ComponentSignature:
+    """A registered component's signature for one set of parameters.
+
+    ``shape_params`` are the parameters the signature depends on: changing
+    one of them can change what the component requires or emits.
+    ``declared`` is False when the component says nothing about its types.
+    """
+
+    name: str
+    kind: Kind
+    io: IO
+    params: dict[str, Any] = field(default_factory=dict)
+    shape_params: tuple[str, ...] = ()
+    declared: bool = True
+
+    def requires_text(self) -> str:
+        """What the component needs of its input, in words."""
+        parts = []
+        for requirement in self.io.requires:
+            if isinstance(requirement, Assigns):
+                parts.append(f"an item that can take the field '{requirement.name}'")
+            elif requirement.path is not None:
+                wanted = (
+                    "a value"
+                    if isinstance(requirement.type, Unknown)
+                    else describe(requirement.type)
+                )
+                parts.append(f"{wanted} in the field '{requirement.path}'")
+            elif not isinstance(requirement.type, Unknown):
+                parts.append(describe(requirement.type))
+        return "; ".join(parts) or "anything"
+
+    def emits_text(self) -> str:
+        """What the component emits, in words."""
+        return describe(self.io.emits)
+
+    def to_dict(self) -> dict[str, Any]:
+        """A JSON-serialisable form, for APIs and agent tools."""
+        return {
+            "name": self.name,
+            "kind": self.kind,
+            "declared": self.declared,
+            "shape_params": list(self.shape_params),
+            "input": [_requirement_to_dict(r) for r in self.io.requires],
+            "output": type_to_dict(self.io.emits),
+        }
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A segment that can be piped after some upstream.
+
+    ``params`` are the parameters suggested to make it fit (often
+    ``field``, pointed at the upstream's primary content). ``emits`` is what
+    the pipeline would emit with the segment added. ``fit`` is ``"yes"``,
+    ``"possible"`` (it depends on which kind of item turns up) or
+    ``"unknown"`` (the segment, or the upstream, declares nothing).
+    """
+
+    name: str
+    emits: Type
+    fit: Literal["yes", "possible", "unknown"]
+    params: dict[str, Any] = field(default_factory=dict)
+    aliases: tuple[str, ...] = ()
+    note: str = ""
+
+    def chatterlang(self) -> str:
+        """The segment as it would be written in a script."""
+        if not self.params:
+            return self.name
+        inner = ", ".join(f"{k}={_literal(v)}" for k, v in self.params.items())
+        return f"{self.name}[{inner}]"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "aliases": list(self.aliases),
+            "fit": self.fit,
+            "params": dict(self.params),
+            "chatterlang": self.chatterlang(),
+            "output": type_to_dict(self.emits),
+            "note": self.note,
+        }
+
+
+def _literal(value: Any) -> str:
+    if isinstance(value, str):
+        return '"' + value.replace('"', '\\"') + '"'
+    return str(value)
+
+
+def _requirement_to_dict(requirement: Requires | Assigns) -> dict[str, Any]:
+    if isinstance(requirement, Assigns):
+        return {
+            "kind": "assigns",
+            "field": requirement.name,
+            "param": requirement.param,
+        }
+    return {
+        "kind": "requires",
+        "path": requirement.path,
+        "param": requirement.param,
+        "type": type_to_dict(requirement.type),
+    }
+
+
+def _signature(cls: Any, params: dict[str, Any]) -> tuple[IO, tuple[str, ...]]:
+    """``cls``'s signature for ``params`` and the parameters it read."""
+    describe_io = getattr(cls, "io_signature", None)
+    if describe_io is None:
+        return IO(), ()
+    try:
+        given = Params(effective_params(cls, (), params))
+        result = describe_io(given)
+    except Exception:
+        return IO(), ()
+    if not isinstance(result, IO):
+        return IO(), ()
+    return result, tuple(sorted(given.read))
+
+
+def _registry(kind: Kind) -> Any:
+    return registry.input_registry if kind == "source" else registry.segment_registry
+
+
+def signature_of(
+    name: str, kind: Kind | None = None, **params: Any
+) -> ComponentSignature:
+    """The signature of the registered component ``name`` with ``params``.
+
+    ``kind`` picks between a source and a segment of the same name; left
+    out, segments are looked up first. Raises ``KeyError`` for an unknown
+    name.
+    """
+    kinds: tuple[Kind, ...] = (kind,) if kind else ("segment", "source")
+    for candidate_kind in kinds:
+        try:
+            with warnings.catch_warnings():
+                # looking a deprecated alias up is not using it
+                warnings.simplefilter("ignore", DeprecationWarning)
+                cls = _registry(candidate_kind).get(name)
+        except Exception:  # not registered under this kind
+            continue
+        signature, read = _signature(cls, params)
+        return ComponentSignature(
+            name,
+            candidate_kind,
+            signature,
+            dict(params),
+            read,
+            declared=not signature.is_unknown,
+        )
+    raise KeyError(f"No registered {kind or 'component'} named '{name}'")
+
+
+def _all(kind: Kind) -> list[ComponentSignature]:
+    out = []
+    for name, cls in sorted(_registry(kind).all.items()):
+        if name in registry.DEPRECATED_ALIASES:
+            continue
+        signature, read = _signature(cls, {})
+        out.append(
+            ComponentSignature(
+                name, kind, signature, {}, read, declared=not signature.is_unknown
+            )
+        )
+    return out
+
+
+def sources() -> list[ComponentSignature]:
+    """Every registered source with its default signature."""
+    return _all("source")
+
+
+def segments() -> list[ComponentSignature]:
+    """Every registered segment with its default signature."""
+    return _all("segment")
+
+
+def emitted_type(upstream: Any) -> Type:
+    """The type of the items ``upstream`` emits.
+
+    ``upstream`` may be a type from :mod:`talkpipe.pipe.signature`, a Python
+    annotation (``str``, a pydantic model, a TypedDict), a signature, a
+    constructed source, segment or pipeline, or a ChatterLang script.
+    """
+    if isinstance(upstream, Type):
+        return upstream
+    if isinstance(upstream, ComponentSignature):
+        return substitute(upstream.io.emits, UNKNOWN)
+    if isinstance(upstream, IO):
+        return substitute(upstream.emits, UNKNOWN)
+    if isinstance(upstream, str):
+        return _script_output(upstream)
+    describe_io = getattr(upstream, "describe_io", None)
+    if callable(describe_io) and not isinstance(upstream, type):
+        return substitute(describe_io().emits, UNKNOWN)
+    return as_type(upstream)
+
+
+def _script_output(script: str) -> Type:
+    # imported here: the compiler imports half of talkpipe
+    from talkpipe.chatterlang.compiler import remove_comments
+    from talkpipe.chatterlang.inference import infer_script
+    from talkpipe.chatterlang.parsers import script_parser
+
+    try:
+        return infer_script(script_parser.parse(remove_comments(script))).output
+    except Exception:
+        return UNKNOWN
+
+
+_ROLE_ORDER = {FieldRole.CONTENT: 1, None: 2, FieldRole.METADATA: 3}
+
+
+def _best_path(
+    upstream: Type, wanted: Type, taken: Iterable[str] = ()
+) -> tuple[str, bool] | None:
+    """The field of ``upstream`` best suited to a need for ``wanted``, and
+    whether it is a metadata field.
+
+    The primary content field first, then other content, then unmarked
+    fields, then metadata; among equals a definite fit before a possible
+    one, and the most recently added field first. When nothing is known
+    about what is wanted, only the primary content field is offered.
+    """
+    if not isinstance(upstream, Record):
+        return None
+    anything = isinstance(wanted, Unknown)
+    used = set(taken)
+    ranked = []
+    for index, (name, spec) in enumerate(upstream.fields.items()):
+        if spec.role is FieldRole.INTERNAL or name.startswith("_") or name in used:
+            continue
+        if anything and not spec.primary:
+            continue
+        verdict = fit(spec.type, wanted)
+        if verdict is Fit.NO:
+            continue
+        rank = 0 if spec.primary else _ROLE_ORDER.get(spec.role, 2)
+        ranked.append((rank, -int(verdict), -index, name))
+    if not ranked:
+        return None
+    name = min(ranked)[3]
+    return name, upstream.fields[name].role is FieldRole.METADATA
+
+
+def _suggest_params(cls: Any, upstream: Type) -> tuple[dict[str, Any], str]:
+    """Parameters that point ``cls`` at the right part of ``upstream``, and
+    a note when the best that could be found is a metadata field.
+
+    A parameter is suggested when the component does not fit as it stands,
+    or when it transforms whatever it is given and the upstream has a
+    primary content field to give it. Filters and other pass-through
+    segments that already fit are left alone.
+    """
+    signature, _ = _signature(cls, {})
+    passes_through = isinstance(signature.emits, Input)
+    suggested: dict[str, Any] = {}
+    note = ""
+    for requirement in signature.requires:
+        if not isinstance(requirement, Requires) or not requirement.param:
+            continue
+        fits_as_is = not check(upstream, IO((requirement,), UNKNOWN))
+        open_ended = requirement.path is None and isinstance(requirement.type, Unknown)
+        if fits_as_is and (passes_through or not open_ended):
+            continue
+        best = _best_path(upstream, requirement.type, suggested.values())
+        if best is None or best[0] == requirement.path:
+            continue
+        suggested[requirement.param] = best[0]
+        if best[1]:
+            note = f"reads the metadata field '{best[0]}'"
+    return suggested, note
+
+
+def can_follow(
+    upstream: Any,
+    *,
+    include_unknown: bool = True,
+    names: Iterable[str] | None = None,
+) -> list[Candidate]:
+    """The segments that can be piped after ``upstream``.
+
+    ``upstream`` is anything :func:`emitted_type` accepts. Each candidate
+    carries the parameters that make it fit and what the pipeline would then
+    emit. Segments that definitely cannot work with the upstream's items are
+    left out. Segments that declare nothing are included with
+    ``fit="unknown"`` unless ``include_unknown`` is False. ``names`` limits
+    the answer to those segments.
+
+    Candidates that fit come first, then possible ones, then unknown ones.
+    """
+    incoming = emitted_type(upstream)
+    wanted = set(names) if names is not None else None
+    by_class: dict[int, tuple[Any, list[str]]] = {}
+    # registration order, so a component's first name leads and its aliases follow
+    for name, cls in registry.segment_registry.all.items():
+        if name in registry.DEPRECATED_ALIASES:
+            continue
+        if wanted is not None and name not in wanted:
+            continue
+        by_class.setdefault(id(cls), (cls, []))[1].append(name)
+
+    found = []
+    for cls, cls_names in by_class.values():
+        name, aliases = cls_names[0], tuple(cls_names[1:])
+        signature, _ = _signature(cls, {})
+        if signature.is_unknown:
+            if include_unknown:
+                found.append(
+                    Candidate(
+                        name,
+                        UNKNOWN,
+                        "unknown",
+                        aliases=aliases,
+                        note="declares no input or output types",
+                    )
+                )
+            continue
+        params, note = _suggest_params(cls, incoming)
+        if params:
+            signature, _ = _signature(cls, params)
+        diagnostics = check(incoming, signature, name)
+        if any(d.severity == "mismatch" for d in diagnostics):
+            continue
+        verdict: Literal["yes", "possible", "unknown"] = "yes"
+        if isinstance(incoming, Unknown):
+            verdict, note = "unknown", "nothing is known about the incoming items"
+        elif diagnostics:
+            verdict, note = "possible", diagnostics[0].message
+        elif note:
+            verdict = "possible"
+        found.append(
+            Candidate(
+                name,
+                substitute(signature.emits, incoming),
+                verdict,
+                params,
+                aliases,
+                note,
+            )
+        )
+    order = {"yes": 0, "possible": 1, "unknown": 2}
+    return sorted(found, key=lambda c: (order[c.fit], c.name.lower()))
+
+
+def describe_candidates(candidates: Iterable[Candidate]) -> str:
+    """One line per candidate: how to write it and what it then emits."""
+    return "\n".join(
+        f"{c.chatterlang()} -> {describe(c.emits)}"
+        + (f"  ({c.fit})" if c.fit != "yes" else "")
+        for c in candidates
+    )

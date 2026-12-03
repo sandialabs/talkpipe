@@ -18,12 +18,13 @@ import logging
 import re
 import threading
 from collections.abc import Iterable, Iterator
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter
 from parsy import ParseError
 from pydantic import BaseModel
 
+from talkpipe import catalog
 from talkpipe.app import chatterlang_reference_generator
 from talkpipe.chatterlang import compiler as chatterlang_compiler
 from talkpipe.chatterlang import registry
@@ -32,6 +33,7 @@ from talkpipe.chatterlang.compiler import (
     parse_error_location,
     remove_comments,
 )
+from talkpipe.chatterlang.inference import infer_script
 from talkpipe.chatterlang.parsers import (
     ForkNode,
     ParsedLoop,
@@ -41,6 +43,7 @@ from talkpipe.chatterlang.parsers import (
     UnknownConfigKeyError,
     script_parser,
 )
+from talkpipe.pipe.core import type_check_mode
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +77,24 @@ def _component_type(item: chatterlang_reference_generator.AnalyzedItem) -> str:
     return "segment"
 
 
+def _io_entry(name: str, kind: Literal["source", "segment"]) -> dict[str, Any]:
+    """What the component requires and emits with its default parameters.
+
+    ``input`` lists its requirements, ``output`` describes the items it
+    emits (with each field's role for a fielded item), ``shape_params``
+    names the parameters that change either, and ``declared`` is False for
+    a component that says nothing about its types.
+    """
+    try:
+        described = catalog.signature_of(name, kind).to_dict()
+    except Exception as e:
+        logger.debug(f"No signature for {kind} '{name}': {e}")
+        return {}
+    return {
+        key: described[key] for key in ("input", "output", "shape_params", "declared")
+    }
+
+
 def _build_reference() -> dict[str, Any]:
     items = chatterlang_reference_generator.analyze_registered_items()
     components: list[dict[str, Any]] = []
@@ -101,6 +122,7 @@ def _build_reference() -> dict[str, Any]:
                         }
                         for p in item.parameters
                     ],
+                    **_io_entry(name, "source" if item.is_source else "segment"),
                 }
             )
 
@@ -382,7 +404,28 @@ def _parse_mode_diagnostics(script: str) -> list[dict[str, Any]]:
                         "bad_param",
                     )
                 )
+    diagnostics.extend(_type_diagnostics(parsed))
     return diagnostics
+
+
+def _type_diagnostics(parsed: ParsedScript) -> list[dict[str, Any]]:
+    """Segments that cannot work with the items that reach them.
+
+    Inferred from the components' declared signatures; nothing is
+    constructed. Only definite mismatches are reported, and a component
+    that declares nothing never is.
+    """
+    if type_check_mode() == "off":
+        return []
+    try:
+        mismatches = infer_script(parsed).mismatches
+    except Exception as e:
+        logger.debug(f"Type inference skipped during lint: {e}")
+        return []
+    return [
+        _diag(issue.line or 1, issue.column or 1, "warning", issue.message, "type")
+        for issue in mismatches
+    ]
 
 
 def _full_mode_diagnostics(script: str) -> list[dict[str, Any]]:
@@ -415,6 +458,7 @@ _COMPILE_ERROR_KINDS = {
     "syntax": "syntax",
     "unknown_name": "unknown_name",
     "bad_param": "bad_param",
+    "type": "type",
 }
 
 

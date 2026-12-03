@@ -1,0 +1,131 @@
+"""Discovery: signatures of registered components and what can follow what."""
+
+import json
+
+import pytest
+
+from talkpipe import catalog
+from talkpipe.data.extraction import ExtractionResult
+from talkpipe.pipe.io import echo
+from talkpipe.pipe.signature import FLOAT, STR, UNKNOWN, ListOf, describe
+
+READ_FILE = 'INPUT FROM echo[data="a.pdf"] | readFile'
+SEARCH = (
+    'INPUT FROM echo[data="q"] | llmEmbed | searchLanceDB[path="x", table_name="t"]'
+)
+
+
+def by_name(candidates):
+    return {c.name: c for c in candidates}
+
+
+class TestSignatureOf:
+    def test_default_parameters(self):
+        sig = catalog.signature_of("llmPrompt")
+        assert (sig.kind, sig.declared) == ("segment", True)
+        assert sig.io.emits == STR
+        assert {"field", "set_as", "output_format"} <= set(sig.shape_params)
+
+    def test_parameters_change_the_shape(self):
+        stored = catalog.signature_of("llmPrompt", field="q", set_as="a")
+        assert describe(stored.io.emits) == "the input item with 'a': str"
+
+    def test_source(self):
+        assert catalog.signature_of("echo").kind == "source"
+        assert catalog.signature_of("echo", kind="source").io.emits == STR
+
+    def test_undeclared_component(self):
+        assert catalog.signature_of("lambda").declared is False
+
+    def test_unknown_name(self):
+        with pytest.raises(KeyError, match="nope"):
+            catalog.signature_of("nope")
+
+    def test_to_dict_is_json_and_carries_field_roles(self):
+        described = catalog.signature_of("readFile").to_dict()
+        json.dumps(described)
+        fields = {f["name"]: f for f in described["output"]["fields"]}
+        assert fields["content"]["role"] == "content"
+        assert fields["content"]["primary"] is True
+        assert fields["source"]["role"] == "metadata"
+        assert described["input"][0]["param"] == "field"
+
+    def test_listings(self):
+        assert "echo" in {s.name for s in catalog.sources()}
+        assert "llmPrompt" in {s.name for s in catalog.segments()}
+
+
+class TestEmittedType:
+    def test_script(self):
+        assert describe(catalog.emitted_type(READ_FILE)).startswith("ExtractionResult")
+
+    def test_annotation_instance_and_type(self):
+        assert catalog.emitted_type(str) == STR
+        assert catalog.emitted_type(echo(data="a")) == STR
+        assert catalog.emitted_type(ListOf(FLOAT)) == ListOf(FLOAT)
+        assert catalog.emitted_type(catalog.signature_of("echo")) == STR
+
+    def test_unparseable_script_is_unknown(self):
+        assert catalog.emitted_type("INPUT FROM [") == UNKNOWN
+
+
+class TestCanFollow:
+    def test_points_a_segment_at_the_primary_content(self):
+        prompt = by_name(catalog.can_follow(READ_FILE))["llmPrompt"]
+        assert prompt.params == {"field": "content"}
+        assert prompt.chatterlang() == 'llmPrompt[field="content"]'
+        assert (prompt.fit, prompt.emits) == ("yes", STR)
+
+    def test_same_answer_from_an_annotation(self):
+        prompt = by_name(catalog.can_follow(ExtractionResult))["llmPrompt"]
+        assert prompt.params == {"field": "content"}
+
+    def test_excludes_what_cannot_take_the_items(self):
+        after_text = by_name(catalog.can_follow('INPUT FROM echo[data="a"]'))
+        assert "addToLanceDB" not in after_text
+        assert "scale" not in after_text
+        assert after_text["llmPrompt"].params == {}
+
+    def test_filters_are_left_unparameterised(self):
+        candidates = by_name(catalog.can_follow(READ_FILE))
+        assert candidates["firstN"].params == {}
+        assert candidates["isTrue"].params == {}
+        assert describe(candidates["firstN"].emits).startswith("ExtractionResult")
+
+    def test_picks_the_field_of_the_right_type(self):
+        script = (
+            'INPUT FROM echo[data="a"] | toDict[field_list="_:text"] '
+            '| llmEmbed[field="text", set_as="vector"]'
+        )
+        search = by_name(catalog.can_follow(script))["searchLanceDB"]
+        assert search.params == {"field": "vector"}
+        assert search.aliases == ()  # the deprecated spelling is not offered
+
+    def test_a_metadata_field_is_only_a_possible_fit(self):
+        chunk = by_name(catalog.can_follow(SEARCH))["shingleText"]
+        assert (chunk.fit, chunk.params) == ("possible", {"field": "doc_id"})
+        assert "metadata" in chunk.note
+
+    def test_undeclared_segments_are_marked_and_can_be_left_out(self):
+        assert by_name(catalog.can_follow(READ_FILE))["lambda"].fit == "unknown"
+        declared = catalog.can_follow(READ_FILE, include_unknown=False)
+        assert "lambda" not in by_name(declared)
+
+    def test_unknown_upstream_excludes_nothing(self):
+        candidates = catalog.can_follow(UNKNOWN)
+        assert {c.fit for c in candidates} == {"unknown"}
+        assert "addToLanceDB" in by_name(candidates)
+
+    def test_ordered_by_fit(self):
+        fits = [c.fit for c in catalog.can_follow(SEARCH)]
+        order = {"yes": 0, "possible": 1, "unknown": 2}
+        assert fits == sorted(fits, key=order.__getitem__)
+
+    def test_names_limits_the_answer(self):
+        only = catalog.can_follow(READ_FILE, names=["llmPrompt", "scale"])
+        assert [c.name for c in only] == ["llmPrompt"]
+
+    def test_serialisable(self):
+        json.dumps([c.to_dict() for c in catalog.can_follow(READ_FILE)])
+        text = catalog.describe_candidates(catalog.can_follow(READ_FILE))
+        assert 'llmPrompt[field="content"] -> str' in text

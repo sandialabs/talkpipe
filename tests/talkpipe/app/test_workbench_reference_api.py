@@ -42,6 +42,42 @@ def test_reference_contains_known_components(client):
     assert llm_prompt["summary"]
 
 
+def test_reference_describes_input_and_output(client):
+    components = {
+        c["name"]: c for c in client.get("/api/reference").json()["components"]
+    }
+    read_file = components["readFile"]
+    assert read_file["declared"] is True
+    assert read_file["output"]["kind"] == "record"
+    fields = {f["name"]: f for f in read_file["output"]["fields"]}
+    assert fields["content"]["role"] == "content"
+    assert fields["content"]["primary"] is True
+    assert fields["source"]["role"] == "metadata"
+    assert read_file["input"][0]["param"] == "field"
+    assert "set_as" in components["llmPrompt"]["shape_params"]
+    assert components["echo"]["output"]["text"] == "str"
+    assert components["lambda"]["declared"] is False
+
+
+def test_lint_reports_a_type_mismatch_where_it_is(client):
+    script = 'INPUT FROM echo[data="a"]\n| llmPrompt[set_as="answer"]'
+    for mode in ("parse", "full"):
+        response = client.post("/api/lint", json={"script": script, "mode": mode})
+        typed = [d for d in response.json()["diagnostics"] if d["kind"] == "type"]
+        if mode == "parse":
+            assert len(typed) == 1
+        assert typed, mode
+        assert (typed[0]["line"], typed[0]["column"]) == (2, 3)
+        assert typed[0]["severity"] == "warning"
+        assert "set_as" in typed[0]["message"]
+
+
+def test_lint_says_nothing_about_undeclared_components(client):
+    script = 'INPUT FROM echo[data="a"] | lambda[expression="item"] | scale'
+    response = client.post("/api/lint", json={"script": script, "mode": "parse"})
+    assert [d for d in response.json()["diagnostics"] if d["kind"] == "type"] == []
+
+
 def test_reference_is_cached(client, monkeypatch):
     client.get("/api/reference")
 

@@ -530,3 +530,45 @@ def test_builtin_records_have_shape():
     for record in records:
         assert record["name"]
         assert record["script"]
+
+
+# --- type fit ---------------------------------------------------------------
+
+
+def _at_end(script):
+    return script, len(script), suggest.classify_cursor(script, len(script))
+
+
+def test_fitting_segments_follow_the_items_at_the_cursor():
+    _incoming, fitting = suggest.fitting_segments(
+        *_at_end('INPUT FROM echo[data="a"] | ')
+    )
+    names = {c.name for c in fitting}
+    assert "llmPrompt" in names
+    assert "lambda" in names  # declares nothing, so it is never ruled out
+    assert "addToLanceDB" not in names
+
+
+def test_fitting_segments_unknown_when_nothing_can_be_said():
+    assert suggest.fitting_segments(*_at_end("INPUT FROM ")) is None
+    assert suggest.fitting_segments(*_at_end("| lambda | ")) is None
+
+
+def test_prompt_names_the_items_and_what_accepts_them():
+    script = 'INPUT FROM echo[data="a.pdf"] | readFile | '
+    prompt = suggest.build_prompt(script, len(script), {"components": []}, [], 3)
+    assert "The items reaching the cursor are: ExtractionResult" in prompt
+    assert 'llmPrompt[field="content"]' in prompt
+
+
+def test_parse_suggestions_drops_segments_that_do_not_fit():
+    raw = json.dumps(
+        [
+            {"segment": "addToLanceDB", "params_hint": "", "rationale": ""},
+            {"segment": "print", "params_hint": "", "rationale": ""},
+        ]
+    )
+    context = {"context": "pipe_stage", "enclosing": None, "prev": "echo"}
+    kept = suggest.parse_suggestions(raw, 4, context, fitting={"print"})
+    assert [s["segment"] for s in kept] == ["print"]
+    assert len(suggest.parse_suggestions(raw, 4, context)) == 2

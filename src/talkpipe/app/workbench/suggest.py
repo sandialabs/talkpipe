@@ -19,12 +19,14 @@ import threading
 import time
 from typing import Any
 
+from talkpipe import catalog
 from talkpipe.chatterlang import registry
 from talkpipe.llm.config import getPromptAdapter
 
 # Explicit re-export: suggest_api reads (and tests monkeypatch) this through
 # the suggest module.
 from talkpipe.llm.config import getPromptSources as getPromptSources
+from talkpipe.pipe.signature import Type, Unknown, describe
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import (
     TALKPIPE_MODEL_NAME,
@@ -303,6 +305,46 @@ _CONTEXT_INSTRUCTIONS = {
 }
 
 
+def fitting_segments(
+    script: str, cursor_offset: int, context_info: dict[str, Any]
+) -> tuple[Type, list[catalog.Candidate]] | None:
+    """The type of the items reaching the cursor and the segments whose
+    declared types accept them.
+
+    ``None`` when that cannot be narrowed down: the cursor is not at a pipe
+    stage, the script before it does not parse, or nothing is known about
+    the items there. Segments that declare nothing are always included.
+    """
+    if context_info["context"] not in ("pipe_stage", "after_stage"):
+        return None
+    before = _drop_partial_word(script[: max(0, min(cursor_offset, len(script)))])
+    incoming = catalog.emitted_type(before.rstrip().removesuffix("|"))
+    if isinstance(incoming, Unknown):
+        return None
+    return incoming, catalog.can_follow(incoming)
+
+
+def _fit_note(incoming: Type, fitting: list[catalog.Candidate], limit: int = 60) -> str:
+    """Prompt text: what reaches the cursor and which segments accept it."""
+    typed = [c for c in fitting if c.fit != "unknown"]
+    # those that had to be pointed at a field say the most; keep them first
+    typed = sorted(typed, key=lambda c: not c.params)[:limit]
+    return (
+        f"The items reaching the cursor are: {describe(incoming)}. Segments "
+        "whose input type accepts them, written with the parameters that "
+        "make them fit (suggest only segments that can take these items):\n"
+        + ", ".join(c.chatterlang() for c in typed)
+    )
+
+
+def _fitting_names(
+    fitting: tuple[Type, list[catalog.Candidate]] | None,
+) -> set[str] | None:
+    if fitting is None:
+        return None
+    return {name for c in fitting[1] for name in (c.name, *c.aliases)}
+
+
 def _valid_types_for(context: str) -> set[str]:
     if context == "source_position":
         return {"source"}
@@ -446,6 +488,7 @@ def _candidate_signatures(
     context_info: dict[str, Any],
     stats: dict[str, Any] | None,
     limit: int = 8,
+    fitting: set[str] | None = None,
 ) -> list[str]:
     """Full signatures for the components most plausible at the cursor.
 
@@ -483,6 +526,8 @@ def _candidate_signatures(
         comp_type = "source" if comp["type"] == "source" else "segment"
         if comp_type not in valid_types:
             continue
+        if fitting is not None and name not in fitting:
+            continue
         lines.append(_signature_line(comp))
         if len(lines) >= limit:
             break
@@ -512,7 +557,12 @@ def build_prompt(
         _component_lines(reference),
     ]
 
-    signatures = _candidate_signatures(reference, context_info, stats)
+    fitting = fitting_segments(script, cursor_offset, context_info)
+    signatures = _candidate_signatures(
+        reference, context_info, stats, fitting=_fitting_names(fitting)
+    )
+    if fitting is not None:
+        parts.append(_fit_note(*fitting))
     if signatures:
         parts.append(
             "Most likely candidates at this position, with their full "
@@ -556,7 +606,10 @@ def build_prompt(
 
 
 def parse_suggestions(
-    raw: str, max_suggestions: int, context_info: dict[str, Any] | None = None
+    raw: str,
+    max_suggestions: int,
+    context_info: dict[str, Any] | None = None,
+    fitting: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Extract and validate the JSON array from the model output.
 
@@ -598,6 +651,9 @@ def parse_suggestions(
                 f"Dropping {comp_type} {segment!r}: invalid in "
                 f"{context_info['context']} context"
             )
+            continue
+        elif fitting is not None and segment not in fitting:
+            logger.info(f"Dropping {segment!r}: its input type does not fit here")
             continue
         params_hint = str(entry.get("params_hint", "") or "")
         suggestions.append(
@@ -679,7 +735,12 @@ def suggest(
             ),
         }
     try:
-        suggestions = parse_suggestions(raw, max_suggestions, context_info)
+        suggestions = parse_suggestions(
+            raw,
+            max_suggestions,
+            context_info,
+            _fitting_names(fitting_segments(script, cursor_offset, context_info)),
+        )
     except (ValueError, json.JSONDecodeError) as e:
         logger.info(f"Unparseable suggestion output: {e}")
         return {

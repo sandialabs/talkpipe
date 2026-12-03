@@ -387,3 +387,18 @@ class TestMainFunctions:
         with pytest.raises(SystemExit):
             go()
         mock_main.assert_not_called()
+
+
+def test_reference_shows_what_components_require_and_emit(tmp_path):
+    from talkpipe.app import chatterlang_reference_generator as generator
+
+    items = generator.analyze_registered_items()
+    text_file, html_file = tmp_path / "ref.txt", tmp_path / "ref.html"
+    generator.generate_text(items, str(text_file))
+    generator.generate_html(items, str(html_file))
+    text = text_file.read_text(encoding="utf-8")
+    assert "  Requires: list[float] in the field 'vector'" in text  # addToLanceDB
+    assert "  Emits: ExtractionResult {content: str" in text  # readFile
+    assert '<p class="io"><strong>Emits:</strong> str</p>' in html_file.read_text(
+        encoding="utf-8"
+    )

@@ -3,6 +3,7 @@ import html
 from dataclasses import dataclass, field
 from typing import Any
 
+from talkpipe import catalog
 from talkpipe.chatterlang.registry import input_registry, segment_registry
 from talkpipe.util.doc_extraction import (
     ComponentInfo,
@@ -190,6 +191,24 @@ def _visible_params(item: AnalyzedItem, skip: list[str]) -> list[ParamSpec]:
     return [p for p in item.parameters if p.name not in skip]
 
 
+def _io_summary(item: AnalyzedItem) -> list[tuple[str, str]]:
+    """``("Requires", ...)`` and ``("Emits", ...)`` for a component with its
+    default parameters; empty when it declares nothing about its types."""
+    name = (item.chatterlang_name or item.name).split(",")[0].strip()
+    try:
+        signature = catalog.signature_of(
+            name, "source" if item.is_source else "segment"
+        )
+    except Exception:
+        return []
+    if not signature.declared:
+        return []
+    emits = ("Emits", signature.emits_text())
+    if item.is_source:
+        return [emits]
+    return [("Requires", signature.requires_text()), emits]
+
+
 def generate_html(analyzed_items: list[AnalyzedItem], output_file: str) -> None:
     """
     Generate a styled HTML file with a table of contents, raw HTML docstrings,
@@ -367,6 +386,12 @@ def generate_html(analyzed_items: list[AnalyzedItem], output_file: str) -> None:
                     f"  <div><pre>{html.escape(item.docstring)}</pre></div>\n"
                 )
 
+            for label, text in _io_summary(item):
+                html_content += (
+                    f'  <p class="io"><strong>{label}:</strong> '
+                    f"{html.escape(text)}</p>\n"
+                )
+
             # Process parameters - skip 'self' and the data parameter names
             filtered_params = _visible_params(item, ["self", "items", "item"])
 
@@ -437,6 +462,8 @@ def generate_text(analyzed_items: list[AnalyzedItem], output_file: str) -> None:
                 )
             else:
                 lines.append("  Docstring: (none)")
+
+            lines.extend(f"  {label}: {text}" for label, text in _io_summary(item))
 
             filtered_params = _visible_params(item, ["self"])
 
