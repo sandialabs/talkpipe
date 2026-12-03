@@ -582,6 +582,39 @@ def test_parse_error_without_missing_separator_has_no_separator_hint():
     assert "separated by `;`" not in str(excinfo.value)
 
 
+@pytest.mark.parametrize(
+    ("script", "column", "expected"),
+    [
+        (
+            'INPUT FROM echo[data="a"] | | print',
+            29,
+            "@, a segment name, fork, whitespace",
+        ),
+        ('INPUT FROM echo[data="a"] | print[', 35, "], a parameter name, whitespace"),
+        (
+            "INPUT FROM echo[data=] | print",
+            22,
+            (
+                "$, @, [, a constant name, a number, a quoted string, "
+                "true or false, whitespace"
+            ),
+        ),
+        ("INPUT FROM | print", 12, "$, @, a quoted string, a source name, whitespace"),
+    ],
+)
+def test_parse_error_names_what_was_expected(script, column, expected):
+    """Tokens are named in words, not by regular expression, and the
+    position is where it always was, counted from one."""
+    with pytest.raises(compiler.CompileError) as excinfo:
+        compiler.compile(script)
+    assert (excinfo.value.line, excinfo.value.column) == (1, column)
+    first_line = str(excinfo.value).splitlines()[0]
+    assert first_line == (
+        f"Syntax error in ChatterLang script at line 1, column {column}. "
+        f"Expected one of: {expected}."
+    )
+
+
 def test_unknown_config_key_is_a_clear_compile_error():
     """An unset $key names the key and how to set it; it is still a KeyError."""
     with pytest.raises(compiler.CompileError) as excinfo:

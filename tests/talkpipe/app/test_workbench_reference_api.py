@@ -123,9 +123,12 @@ def test_lint_empty_script(client):
     assert response.json()["diagnostics"] == []
 
 
-def test_lint_syntax_error_has_position(client):
+def test_lint_syntax_error_has_position(client, caplog):
     script = 'INPUT FROM echo[data="hi"] |\n| print'
-    response = client.post("/api/lint", json={"script": script})
+    with caplog.at_level("INFO", logger=reference_api.logger.name):
+        response = client.post("/api/lint", json={"script": script})
+    # The server log has the one-based position and the named tokens.
+    assert "at line 2, column 1. Expected one of: @, a segment name" in caplog.text
     diagnostics = response.json()["diagnostics"]
     assert len(diagnostics) == 1
     d = diagnostics[0]

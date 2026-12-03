@@ -314,7 +314,8 @@ def _syntax_error_diagnostic(preprocessed: str, e: ParseError) -> dict[str, Any]
     only. The parser's full message still reaches the user when they run the
     script (the /compile error text) and is written to the server log here.
     """
-    logger.info(f"Parse failed during lint: {e}")
+    located = chatterlang_compiler._format_parse_error(preprocessed, e)
+    logger.info(f"Parse failed during lint: {located}")
     line, column = parse_error_location(preprocessed, e)
     index = getattr(e, "index", None)
     before = preprocessed[:index] if isinstance(index, int) else preprocessed

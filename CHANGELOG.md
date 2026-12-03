@@ -120,6 +120,11 @@
   A parameter annotated `Annotated[T, "..."]` in a module with postponed
   annotations is shown as `T` with its description instead of the raw
   annotation text (`llmVisionPrompt`, `downloadImageURL`).
+- A ChatterLang syntax error names what was expected in words (`a segment
+  name`, `a quoted string`, `whitespace`) instead of by regular expression
+  (`[a-zA-Z][a-zA-Z0-9_]*`, `\s+`). The workbench's log line for a failed
+  lint gives the same located message, counted from one, rather than the
+  parser's zero-based position.
 - `chatterlang_script`, `chatterlang_serve` and `chatterlang_workbench` show
   a type mismatch once, as the log line, instead of also printing the
   `PipeTypeWarning` with a file path and source line. Library code still

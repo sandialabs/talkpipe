@@ -10,13 +10,20 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from parsy import generate as _parsy_generate
-from parsy import line_info, regex, seq, string, whitespace
+from parsy import line_info, regex, seq, string
+from parsy import whitespace as _parsy_whitespace
 
 from talkpipe.util.config import get_config
 
 # parsy ships no type information; give its @generate decorator an explicit
 # signature so the parser functions below are not "untyped" to mypy.
 generate: Callable[[Callable[..., Any]], Any] = _parsy_generate
+
+# The token parsers below carry a description (``.desc``): a syntax error
+# lists what was expected by these names rather than by regular expression.
+# Only single tokens are described. Describing a composite parser would
+# report a failure at the composite's start instead of where it went wrong.
+whitespace = _parsy_whitespace.desc("whitespace")
 
 
 @dataclass(frozen=True)
@@ -174,20 +181,26 @@ def lexeme(s: str) -> Any:
     return whitespace_wrap(string(s))
 
 
-whitespace_or_newline = regex(r"[ \t\n\r]+")
+whitespace_or_newline = regex(r"[ \t\n\r]+").desc("whitespace")
 
 
 def fork_whitespace(p: Any) -> Any:
     return whitespace_or_newline.many() >> p << whitespace_or_newline.many()
 
 
-bool_value = (regex(r"true|false|TRUE|FALSE|True|False")).map(
-    lambda s: s.lower() == "true"
+bool_value = (
+    regex(r"true|false|TRUE|FALSE|True|False")
+    .desc("true or false")
+    .map(lambda s: s.lower() == "true")
 )
 """A parser for boolean values."""
-identifier = regex(r"[a-zA-Z][a-zA-Z0-9_]*").map(lambda s: Identifier(name=s))
+identifier = (
+    regex(r"[a-zA-Z][a-zA-Z0-9_]*").desc("a name").map(lambda s: Identifier(name=s))
+)
 """A parser for identifiers.  Identifiers are used for operation names, variable names, etc."""
-variable = (string("@") >> identifier).map(lambda x: VariableName(name=x.name))
+variable = (string("@") >> identifier.desc("a variable name")).map(
+    lambda x: VariableName(name=x.name)
+)
 """A parser for variable names.  Variables are used to store and retrieve data in the pipeline."""
 
 
@@ -219,17 +232,29 @@ def _one_based(pos: tuple[int, int]) -> tuple[int, int]:
     return (pos[0] + 1, pos[1] + 1)
 
 
-environmentVariable = (string("$") >> identifier).map(_config_value)
+environmentVariable = (string("$") >> identifier.desc("a configuration key")).map(
+    _config_value
+)
 # quoted_string supports both double and single quotes with escaping
-quoted_string = regex(r'"(?:[^"]|"")*"').map(
-    lambda s: s[1:-1].replace('""', '"')
-) | regex(r"'(?:[^']|'')*'").map(lambda s: s[1:-1].replace("''", "'"))
+quoted_string = (
+    regex(r'"(?:[^"]|"")*"').map(lambda s: s[1:-1].replace('""', '"'))
+    | regex(r"'(?:[^']|'')*'").map(lambda s: s[1:-1].replace("''", "'"))
+).desc("a quoted string")
 """A parser for quoted strings. Supports both double quotes ("...") and single quotes ('...')."""
-number = regex(r"-?\d+(\.\d+)?").map(lambda s: int(s) if "." not in s else float(s))
+number = (
+    regex(r"-?\d+(\.\d+)?")
+    .desc("a number")
+    .map(lambda s: int(s) if "." not in s else float(s))
+)
 """A parser for numbers.  Returns both ints and floats."""
 
 atomic_parameter = (
-    quoted_string | bool_value | number | identifier | variable | environmentVariable
+    quoted_string
+    | bool_value
+    | number
+    | identifier.desc("a constant name")
+    | variable
+    | environmentVariable
 )
 """A parser for atomic (non-array) parameters."""
 
@@ -250,9 +275,9 @@ def array_parameter() -> Any:
 parameter = atomic_parameter | array_parameter
 """A parser for parameters.  Parameters can be strings, booleans, numbers, identifiers, arrays, or variables."""
 
-key_value = seq(key=identifier << lexeme("="), value=parameter).map(
-    lambda x: (x["key"].name, x["value"])
-)
+key_value = seq(
+    key=identifier.desc("a parameter name") << lexeme("="), value=parameter
+).map(lambda x: (x["key"].name, x["value"]))
 """A parser for key=value pairs.  Used for parameters in brackets."""
 
 # Square bracket parser that handles key=value pairs
@@ -273,7 +298,7 @@ bracket_parser = (
 @generate
 def constant_definition() -> Any:
     yield (lexeme("CONST") | lexeme("SET"))
-    const_name = yield identifier
+    const_name = yield identifier.desc("a constant name")
     yield lexeme("=")
     const_value = yield parameter
     return (const_name.name, const_value)
@@ -291,14 +316,23 @@ source = (
         pos=line_info,
         # A $key used as the input is emitted as text: its configured value
         # may be a number or boolean (TOML and command-line values are typed).
-        source=(variable | identifier | quoted_string | environmentVariable.map(str)),
+        source=(
+            variable
+            | identifier.desc("a source name")
+            | quoted_string
+            | environmentVariable.map(str)
+        ),
         bracket_content=bracket_parser,
     )
 ).map(lambda x: InputNode(x["source"], x["bracket_content"], pos=_one_based(x["pos"])))
 """A parser for the input section of a pipeline.  'INPUT FROM', 'NEW FROM', and 'NEW' are all valid equivalent syntax."""
 
 # Transform section parser
-segment = seq(pos=line_info, operation=identifier, bracket_content=bracket_parser).map(
+segment = seq(
+    pos=line_info,
+    operation=identifier.desc("a segment name"),
+    bracket_content=bracket_parser,
+).map(
     lambda x: SegmentNode(
         x["operation"], x["bracket_content"], pos=_one_based(x["pos"])
     )
@@ -431,11 +465,15 @@ def transforms_after_source() -> Any:
 
 
 # Parser for arrow fork target: -> identifier
-arrow_fork_target = (lexeme("->") >> identifier).map(lambda x: x.name)
+arrow_fork_target = (lexeme("->") >> identifier.desc("a fork name")).map(
+    lambda x: x.name
+)
 """A parser for arrow fork target syntax: -> fork_name"""
 
 # Parser for arrow fork source: identifier ->
-arrow_fork_source = (identifier << lexeme("->")).map(lambda x: x.name)
+arrow_fork_source = (identifier.desc("a fork name") << lexeme("->")).map(
+    lambda x: x.name
+)
 """A parser for arrow fork source syntax: fork_name ->"""
 
 
