@@ -19,6 +19,7 @@ import networkx as nx
 from parsy import ParseError
 
 from talkpipe.chatterlang import registry
+from talkpipe.chatterlang.inference import infer_script
 from talkpipe.chatterlang.parsers import (
     ForkNode,
     Identifier,
@@ -36,8 +37,12 @@ from talkpipe.pipe.core import (
     AbstractSegment,
     AbstractSource,
     Loop,
+    PipeTypeWarning,
     RuntimeComponent,
     Script,
+    suspend_type_checks,
+    type_check_mode,
+    type_checks_suspended,
 )
 from talkpipe.pipe.fork import ForkMode, ForkSegment
 from talkpipe.pipe.signature import declare_io, same
@@ -52,7 +57,8 @@ class CompileError(Exception):
     location/context attributes (all default to None) so tooling such as the
     workbench lint endpoint can consume errors without re-parsing the text:
     ``line``/``column`` (1-indexed), ``kind`` ("syntax" | "unknown_name" |
-    "bad_param"), and ``bad_name`` (the offending segment/source name).
+    "bad_param" | "type"), and ``bad_name`` (the offending segment/source
+    name).
     """
 
     def __init__(
@@ -257,6 +263,41 @@ def warn_deprecated_syntax(script: ParsedScript) -> None:
         logger.warning(located)
 
 
+def report_type_issues(script: ParsedScript, runtime: RuntimeComponent) -> None:
+    """Report segments that cannot work with the items that reach them.
+
+    Types are inferred from the components' declared signatures, without
+    constructing anything. Only definite mismatches are reported: as a
+    ``PipeTypeWarning`` that is also logged (the default), or as a
+    ``CompileError`` of kind ``"type"`` when ``type_check`` is ``"error"``.
+    Components that declare nothing are never reported.
+    """
+    mode = type_check_mode()
+    if mode == "off":
+        return
+    try:
+        mismatches = infer_script(script, constants=runtime.const_store).mismatches
+    except Exception as e:  # a faulty declaration must not stop a compile
+        logger.debug(f"Type inference skipped: {e}")
+        return
+    for issue in mismatches:
+        located = issue.message
+        if issue.line is not None:
+            located = (
+                f"ChatterLang, line {issue.line}, column {issue.column}: {located}"
+            )
+        if mode == "error":
+            raise CompileError(
+                located,
+                line=issue.line,
+                column=issue.column,
+                kind="type",
+                bad_name=issue.component,
+            )
+        warnings.warn(located, PipeTypeWarning, stacklevel=2)
+        logger.warning(located)
+
+
 def parse_error_location(
     script: str, error: ParseError
 ) -> tuple[int, int] | tuple[None, None]:
@@ -332,9 +373,16 @@ def compile(
         v_store (VariableStore): The variable store to use
     """
     logger.debug(f"Compiling script with {len(script.pipelines)} pipelines")
+    runtime = runtime or RuntimeComponent()
+    if isinstance(script, ParsedScript) and not type_checks_suspended():
+        # Check the whole script before anything is constructed, then build
+        # it with the per-``|`` check off so nothing is reported twice.
+        runtime.add_constants(script.constants, override=False)
+        report_type_issues(script, runtime)
+        with suspend_type_checks():
+            return compile(script, runtime)
     if isinstance(script, ParsedScript):
         warn_deprecated_syntax(script)
-    runtime = runtime or RuntimeComponent()
     # Add script constants without overriding existing runtime constants
     runtime.add_constants(script.constants, override=False)
     logger.debug(f"Initialized runtime with {len(runtime.const_store)} constants")

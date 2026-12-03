@@ -1,0 +1,179 @@
+"""Type checking when a pipeline is put together: ChatterLang and ``|``.
+
+A definite mismatch between declared components warns by default, raises
+with ``type_check = error`` and is silent with ``off``. Anything undeclared
+is never reported.
+"""
+
+import warnings
+from collections.abc import Iterable
+from typing import Annotated, Any
+
+import pytest
+
+from talkpipe.chatterlang import compiler, registry
+from talkpipe.pipe import core
+from talkpipe.pipe.core import PipeTypeError, PipeTypeWarning, type_check_mode
+from talkpipe.pipe.io import echo
+from talkpipe.pipe.math import arange, scale
+from talkpipe.util.config import reset_config
+
+SET_AS_ON_STRING = 'INPUT FROM echo[data="a,b"]\n| llmPrompt[set_as="answer"]'
+
+
+@pytest.fixture
+def mode(monkeypatch):
+    def set_mode(value):
+        if value is None:
+            monkeypatch.delenv("TALKPIPE_type_check", raising=False)
+        else:
+            monkeypatch.setenv("TALKPIPE_type_check", value)
+        reset_config()
+
+    set_mode(None)
+    yield set_mode
+    monkeypatch.undo()
+    reset_config()
+
+
+@registry.register_segment("tcUndeclared")
+@core.segment()
+def tc_undeclared(items: Iterable[Any]) -> Iterable[Any]:
+    yield from items
+
+
+@registry.register_segment("tcNeedsNumber")
+@core.segment()
+def tc_needs_number(items: Annotated[Iterable[int], "numbers"]) -> Iterable[Any]:
+    yield from items
+
+
+class TestMode:
+    def test_default_is_warn(self, mode):
+        assert type_check_mode() == "warn"
+
+    @pytest.mark.parametrize("value", ["error", "off", "warn", "ERROR"])
+    def test_configured(self, mode, value):
+        mode(value)
+        assert type_check_mode() == value.lower()
+
+    def test_unrecognised_value_falls_back_to_warn(self, mode):
+        mode("strict")
+        assert type_check_mode() == "warn"
+
+
+class TestChatterLang:
+    def test_mismatch_warns_and_still_compiles(self, mode):
+        with pytest.warns(PipeTypeWarning, match=r"line 2, column 3: tcNeedsNumber"):
+            compiled = compiler.compile('INPUT FROM echo[data="a,b"]\n| tcNeedsNumber')
+        assert list(compiled()) == ["a", "b"]
+
+    def test_mismatch_is_reported_once(self, mode):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            compiler.compile('INPUT FROM echo[data="a,b"] | tcNeedsNumber | print')
+        assert len([w for w in caught if w.category is PipeTypeWarning]) == 1
+
+    def test_error_mode_raises_located_compile_error(self, mode):
+        mode("error")
+        with pytest.raises(compiler.CompileError) as excinfo:
+            compiler.compile(SET_AS_ON_STRING)
+        error = excinfo.value
+        assert (error.kind, error.line, error.column) == ("type", 2, 3)
+        assert error.bad_name == "llmPrompt"
+        assert "set_as" in str(error)
+
+    def test_error_mode_raises_before_anything_is_constructed(self, mode):
+        mode("error")
+        built = []
+
+        @registry.register_segment("tcCountsBuilds")
+        class CountsBuilds(core.AbstractSegment[Any, Any]):
+            def __init__(self):
+                super().__init__()
+                built.append(1)
+
+            def transform(self, input_iter):
+                yield from input_iter
+
+        with pytest.raises(compiler.CompileError):
+            compiler.compile(
+                'INPUT FROM echo[data="a"] | tcNeedsNumber | tcCountsBuilds'
+            )
+        assert built == []
+
+    def test_set_as_onto_a_closed_model(self, mode):
+        mode("error")
+        with pytest.raises(compiler.CompileError, match="set_as"):
+            compiler.compile(
+                'INPUT FROM echo[data="q"] | llmEmbed '
+                '| searchLanceDB[path="tmp://x", table_name="t"] '
+                '| llmPrompt[set_as="answer"]'
+            )
+
+    def test_missing_field_on_a_closed_record(self, mode):
+        mode("error")
+        with pytest.raises(compiler.CompileError, match="nope"):
+            compiler.compile(
+                'INPUT FROM echo[data="q"] | llmEmbed '
+                '| searchLanceDB[path="tmp://x", table_name="t"] '
+                '| llmPrompt[field="nope"]'
+            )
+
+    def test_off_is_silent(self, mode):
+        mode("off")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", PipeTypeWarning)
+            compiler.compile('INPUT FROM echo[data="a,b"] | tcNeedsNumber')
+
+    @pytest.mark.parametrize(
+        "script",
+        [
+            'INPUT FROM echo[data="a"] | tcUndeclared | tcNeedsNumber',
+            'INPUT FROM echo[data="a"] | lambda[expression="item"] | tcNeedsNumber',
+            'INPUT FROM echo[data="a"] | toDict[field_list="_:text"] | hash[field_list="text", set_as="h"]',
+            "INPUT FROM range[lower=0, upper=3] | scale[multiplier=2]",
+        ],
+    )
+    def test_unknown_or_fitting_pipelines_are_silent_in_error_mode(self, mode, script):
+        mode("error")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", PipeTypeWarning)
+            compiler.compile(script)
+
+
+class TestPipeApi:
+    def test_mismatch_warns_and_still_builds(self, mode):
+        with pytest.warns(PipeTypeWarning, match="tc_needs_number") as caught:
+            pipeline = echo(data="a,b") | tc_needs_number()
+        assert list(pipeline()) == ["a", "b"]
+        assert caught[0].filename == __file__
+        assert "TALKPIPE_type_check=off" in str(caught[0].message)
+
+    def test_error_mode_raises_type_error(self, mode):
+        mode("error")
+        with pytest.raises(PipeTypeError):
+            echo(data="a,b") | tc_needs_number()
+        assert issubclass(PipeTypeError, TypeError)
+
+    def test_pipeline_then_mismatch(self, mode):
+        mode("error")
+        left = echo(data="a") | tc_undeclared()
+        left | tc_needs_number()  # unknown upstream: nothing to say
+        with pytest.raises(PipeTypeError):
+            (arange(lower=0, upper=2) | scale(multiplier=2)) | _needs_text()
+
+    def test_off_is_silent(self, mode):
+        mode("off")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", PipeTypeWarning)
+            echo(data="a,b") | tc_needs_number()
+
+    def test_undeclared_is_silent(self, mode):
+        mode("error")
+        echo(data="a") | tc_undeclared() | tc_needs_number()
+
+
+@core.segment()
+def _needs_text(items: Iterable[str]) -> Iterable[str]:
+    yield from items

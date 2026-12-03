@@ -662,6 +662,9 @@ def fit(actual: Type, expected: Type) -> Fit:
         if isinstance(actual, Scalar):
             if _subclass(actual.py, expected.py):
                 return Fit.YES
+            if actual.py is float and expected.py is int:
+                # an ``int`` annotation is routinely fed floats and works
+                return Fit.MAYBE
             both = _is_primitive(actual) and _is_primitive(expected)
             return Fit.NO if both else Fit.MAYBE
         if (

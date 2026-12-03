@@ -76,6 +76,11 @@ RECIPIENT_EMAIL = "recipient_email"
 MONGO_CONNECTION_STRING = "mongo_connection_string"
 
 # chatterlang_workbench (talkpipe.app.chatterlang_workbench and talkpipe.app.workbench)
+# Pipeline type checking: "warn" (default), "error" or "off"
+TYPE_CHECK = "type_check"
+# Test-run switch: check every emitted item against its component's declaration
+CHECK_SIGNATURES = "CHECK_SIGNATURES"
+
 WORKBENCH_WORKSPACE = "workbench_workspace"
 WORKBENCH_LOAD_MODULES = "workbench_load_modules"
 WORKBENCH_API_KEY = "workbench_api_key"

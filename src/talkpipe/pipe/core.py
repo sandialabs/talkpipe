@@ -5,6 +5,8 @@ This includes the abstract base classes for creating input generators
 and operations, as well as the Pipeline class for chaining operations together.
 """
 
+import contextlib
+import contextvars
 import copy
 import functools
 import inspect
@@ -37,6 +39,7 @@ from talkpipe.pipe.signature import (
     Requires,
     Type,
     Unknown,
+    check,
     conforms,
     describe,
     field_io,
@@ -46,6 +49,8 @@ from talkpipe.pipe.signature import (
     substitute,
 )
 from talkpipe.util import data_manipulation
+from talkpipe.util.config import get_config
+from talkpipe.util.constants import CHECK_SIGNATURES, TYPE_CHECK
 from talkpipe.util.iterators import bypass
 
 logger = logging.getLogger(__name__)
@@ -452,7 +457,7 @@ class SignatureConformanceError(AssertionError):
 
 
 # Read once at import: this is a switch for test runs, not a runtime setting.
-_check_conformance = os.environ.get("TALKPIPE_CHECK_SIGNATURES", "") == "1"
+_check_conformance = os.environ.get(f"TALKPIPE_{CHECK_SIGNATURES}", "") == "1"
 
 
 def _conforming(component: Any, stream: Iterator[Any]) -> Iterator[Any]:
@@ -483,6 +488,90 @@ def _conforming(component: Any, stream: Iterator[Any]) -> Iterator[Any]:
 def _instance_io(component: Any) -> IO:
     args, kwargs = component.__dict__.get("_init_params", ((), {}))
     return component_io(type(component), kwargs, args)
+
+
+class PipeTypeWarning(UserWarning):
+    """A segment was piped after something whose items it cannot work with."""
+
+
+class PipeTypeError(TypeError):
+    """Raised instead of :class:`PipeTypeWarning` when ``type_check`` is
+    ``"error"``."""
+
+
+_TYPE_CHECK_MODES = ("warn", "error", "off")
+_type_checks_suspended: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "talkpipe_type_checks_suspended", default=False
+)
+
+
+def type_check_mode() -> str:
+    """How a definite type mismatch between components is handled.
+
+    ``"warn"`` (the default), ``"error"`` or ``"off"``, from the
+    ``type_check`` configuration value (``TALKPIPE_type_check`` in the
+    environment, ``type_check = ...`` in ``~/.talkpipe.toml``).
+    """
+    try:
+        value = str(get_config().get(TYPE_CHECK, "warn")).strip().lower()
+    except Exception:
+        return "warn"
+    return value if value in _TYPE_CHECK_MODES else "warn"
+
+
+def type_checks_suspended() -> bool:
+    """True while something else (the ChatterLang compiler) is doing the
+    checking and ``|`` should stay quiet."""
+    return _type_checks_suspended.get()
+
+
+@contextlib.contextmanager
+def suspend_type_checks() -> Iterator[None]:
+    """Build pipelines without the ``|`` type check, within this context."""
+    token = _type_checks_suspended.set(True)
+    try:
+        yield
+    finally:
+        _type_checks_suspended.reset(token)
+
+
+_SILENCE_HINT = (
+    " (Type check: if the component's declared types are wrong, fix them with "
+    "@declare_io; to turn the check off set TALKPIPE_type_check=off.)"
+)
+
+
+def _component_label(component: Any) -> str:
+    func = getattr(component, "_original_func", None)
+    return str(getattr(func, "__name__", type(component).__name__))
+
+
+def _check_pipe(left: Any, right: Any) -> None:
+    """Check ``left | right``: can ``right`` work with what ``left`` emits?
+
+    Only a definite mismatch is reported, as a warning or an error according
+    to :func:`type_check_mode`. An undeclared component on either side is
+    unknown and never reported.
+    """
+    if _type_checks_suspended.get() or isinstance(right, AbstractSource):
+        return
+    mode = type_check_mode()
+    if mode == "off":
+        return
+    try:
+        upstream = substitute(left.describe_io().emits, UNKNOWN)
+        found = check(upstream, right.describe_io(), _component_label(right))
+    except Exception as e:  # a faulty declaration must not break a pipeline
+        logger.debug(f"Type check skipped: {e}")
+        return
+    mismatches = [d for d in found if d.severity == "mismatch"]
+    if not mismatches:
+        return
+    message = mismatches[0].message + _SILENCE_HINT
+    if mode == "error":
+        raise PipeTypeError(message)
+    # stacklevel 3: _check_pipe <- __or__ <- the line that wrote ``a | b``
+    warnings.warn(message, PipeTypeWarning, stacklevel=3)
 
 
 class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
@@ -615,6 +704,7 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
     def __or__(self, other: "AbstractSegment[U, Any]") -> "Pipeline":
         """Allows chaining operations using the | (or) operator."""
         _reject_uncalled(other)
+        _check_pipe(self, other)
         self.registerDownstream(other)
         other.registerUpstream(self)
         return Pipeline(self, other)
@@ -802,6 +892,7 @@ class AbstractSource(ABC, HasRuntimeComponent, Generic[U]):
     def __or__(self, other: "AbstractSegment[U, Any]") -> "Pipeline":
         """Allows chaining operations using the | (or) operator."""
         _reject_uncalled(other)
+        _check_pipe(self, other)
         self.registerDownstream(other)
         other.registerUpstream(self)
         return Pipeline(self, other)
@@ -1445,6 +1536,7 @@ class Pipeline(AbstractSegment[Any, Any]):
             A new Pipeline with the additional operation appended
         """
         _reject_uncalled(other)
+        _check_pipe(self, other)
         return Pipeline(*self.operations, other)
 
     def describe_io(self) -> IO:

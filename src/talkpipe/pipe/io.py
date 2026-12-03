@@ -18,6 +18,7 @@ from talkpipe.pipe.core import (
     AbstractSegment,
     AbstractSource,
     Pipeline,
+    _check_pipe,
     _reject_uncalled,
     field_segment,
     segment,
@@ -79,6 +80,7 @@ class ErrorResilientPromptPipeline(Pipeline):
     ) -> "ErrorResilientPromptPipeline":
         """Support chaining additional operations to the error-resilient pipeline."""
         _reject_uncalled(other)
+        _check_pipe(self, other)
         # Add the new operation to our operations list
         return ErrorResilientPromptPipeline(
             self.prompt_source, *self.operations[1:], other
@@ -206,6 +208,7 @@ class Prompt(AbstractSource[str]):
         """Override to add error handling when chaining with other segments."""
         _reject_uncalled(other)
         if self.error_resilient:
+            _check_pipe(self, other)
             # Register the downstream relationship
             self.registerDownstream(other)
             other.registerUpstream(self)
