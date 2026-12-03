@@ -840,3 +840,50 @@ class TestDeprecatedMissingPipe:
         assert [
             (line, col) for line, col, _ in compiler.iter_deprecated_syntax(parsed)
         ] == [(2, 27)]
+
+
+def _fork_output(options: str) -> list[int]:
+    script = (
+        "INPUT FROM range[lower=0, upper=4] "
+        f"| fork({options} scale[multiplier=10], scale[multiplier=100])"
+    )
+    return sorted(compiler.compile(script)())
+
+
+def test_fork_without_options_broadcasts():
+    assert _fork_output("") == [0, 0, 10, 20, 30, 100, 200, 300]
+
+
+def test_fork_mode_is_honoured():
+    assert _fork_output('[mode="broadcast"]') == [0, 0, 10, 20, 30, 100, 200, 300]
+    dealt = _fork_output('[mode="round_robin"]')
+    assert len(dealt) == 4  # each item went down one branch
+    assert dealt == [0, 20, 100, 300]
+
+
+def test_fork_mode_from_a_constant_and_other_options():
+    script = (
+        'CONST HOW = "ROUND_ROBIN"; INPUT FROM range[lower=0, upper=4] '
+        "| fork([mode=HOW, max_queue_size=2, num_threads=1] "
+        "scale[multiplier=10], scale[multiplier=100])"
+    )
+    assert len(list(compiler.compile(script)())) == 4
+
+
+@pytest.mark.parametrize(
+    ("options", "said"),
+    [
+        ('[mode="sideways"]', "mode must be one of"),
+        ("[max_queue_size=0]", "max_queue_size must be a whole number"),
+        ('[num_threads="two"]', "num_threads must be a whole number"),
+    ],
+)
+def test_fork_bad_option_is_a_compile_error(options, said):
+    with pytest.raises(compiler.CompileError, match=said):
+        _fork_output(options)
+
+
+def test_fork_unknown_option_is_ignored_with_a_warning(caplog):
+    with caplog.at_level("WARNING"):
+        assert len(_fork_output("[colour=1]")) == 8
+    assert "unknown option 'colour'" in caplog.text

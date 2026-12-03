@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Fixed: the options of an inline `fork(...)` were parsed and then
+  ignored.** `fork([mode="round_robin"] a, b)` broadcast every item to every
+  branch whatever was written. `mode`, `max_queue_size` and `num_threads`
+  are now passed to the fork. A fork with no options broadcasts as before.
+  A script that wrote `mode="round_robin"` now gets round-robin, which is
+  what it asked for but not what it was getting; an invalid mode or size is
+  a compile error, and an unknown option name is ignored with a warning.
+  The options are now documented in the ChatterLang guide.
+
 ## 1.4.0 (2026-12-02)
 
 - **Security: raised dependency floors** to clear advisories:

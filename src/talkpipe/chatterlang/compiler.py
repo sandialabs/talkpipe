@@ -39,7 +39,7 @@ from talkpipe.pipe.core import (
     RuntimeComponent,
     Script,
 )
-from talkpipe.pipe.fork import ForkSegment
+from talkpipe.pipe.fork import ForkMode, ForkSegment
 
 logger = logging.getLogger(__name__)
 
@@ -695,7 +695,46 @@ def _(fork: ForkNode, runtime: RuntimeComponent) -> ForkSegment:
         compile(pipeline, runtime) for pipeline in fork.branches
     ]
     logger.debug("Completed fork compilation")
-    return ForkSegment(pipelines)
+    return ForkSegment(pipelines, **_fork_options(fork, runtime))
+
+
+_FORK_OPTIONS = ("mode", "max_queue_size", "num_threads")
+
+
+def _fork_options(fork: ForkNode, runtime: RuntimeComponent) -> dict[str, Any]:
+    """The options written in ``fork([mode="round_robin"] a, b)``.
+
+    With none written the fork broadcasts, as it always has. A name that is
+    not an option is ignored with a warning rather than refused: such a fork
+    compiled before these options were honoured.
+    """
+    given = _resolve_params(fork.params, runtime, kind="Segment", name="fork")
+    options: dict[str, Any] = {}
+    for key, value in given.items():
+        if key not in _FORK_OPTIONS:
+            logger.warning(
+                f"fork: ignoring unknown option '{key}'. "
+                f"Options: {', '.join(_FORK_OPTIONS)}."
+            )
+        elif key == "mode":
+            try:
+                options[key] = ForkMode(str(value).lower())
+            except ValueError:
+                modes = ", ".join(f'"{m.value}"' for m in ForkMode)
+                raise CompileError(
+                    f"fork: mode must be one of {modes}, not {value!r}.",
+                    kind="bad_param",
+                    bad_name="fork",
+                ) from None
+        elif isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise CompileError(
+                f"fork: {key} must be a whole number of at least 1, not {value!r}.",
+                kind="bad_param",
+                bad_name="fork",
+            )
+        else:
+            options[key] = value
+    return options
 
 
 @compile.register(ParsedLoop)

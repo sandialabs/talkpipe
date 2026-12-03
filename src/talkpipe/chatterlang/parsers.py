@@ -98,9 +98,10 @@ class ForkNode:
     branches: list["ParsedPipeline"]
     """The branches of the fork, each a pipeline of segments (no input node)."""
     mode: str = "round_robin"
-    """The distribution mode for the fork (round_robin or broadcast)."""
+    """Unused, and kept only so existing code that builds a ``ForkNode`` keeps
+    working. The mode comes from ``params``; without one a fork broadcasts."""
     params: dict[Identifier, Any] = field(default_factory=dict)
-    """Additional parameters for the fork."""
+    """The options in brackets: ``mode``, ``max_queue_size``, ``num_threads``."""
 
 
 @dataclass

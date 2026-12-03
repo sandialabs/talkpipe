@@ -217,6 +217,22 @@ INPUT FROM range[lower=1, upper=3]
 
 This prints `10`, `20`, `200`, and `400`. The branches run concurrently, so the order in which their results interleave is not guaranteed.
 
+Options go in brackets straight after the opening parenthesis, before the first branch:
+
+```chatterlang
+INPUT FROM range[lower=0, upper=4]
+| fork([mode="round_robin"] scale[multiplier=10], scale[multiplier=100])
+| print
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `mode` | `"broadcast"` sends every item to every branch; `"round_robin"` deals the items out, one branch each in turn | `"broadcast"` |
+| `max_queue_size` | How many items may wait in front of a branch before the fork holds back its input | `100` |
+| `num_threads` | Worker threads running the branches | one per branch |
+
+With `mode="round_robin"` the example prints `0`, `100`, `20`, and `300` (in some order): each item went to one branch. In Python the same options are keyword arguments of `ForkSegment`; note that the `fork(...)` helper in `talkpipe.pipe.fork` defaults to round-robin, unlike ChatterLang and `ForkSegment` itself.
+
 A *named* fork joins separate pipelines instead: `-> name` at the end of a pipeline feeds a fork, and `name ->` at the start of another reads from it.
 
 ```chatterlang
