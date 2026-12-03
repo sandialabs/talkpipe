@@ -8,6 +8,16 @@ from typing import Annotated, Any
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractSegment
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    Assigns,
+    Params,
+    With,
+    declare_io,
+    need,
+)
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
 from .config import getPromptAdapter, getPromptSources, resolve_source_and_model
@@ -16,7 +26,17 @@ from .content import DEFAULT_VISION_PROMPT, user_turn_from_fields
 logger = logging.getLogger(__name__)
 
 
+def _vision_io(p: Params) -> IO:
+    """Reads the image from ``image_field``; emits the answer or stores it."""
+    image = need(p, "image_field")
+    target = p["set_as"]
+    if target:
+        return IO((image, Assigns(target, "set_as")), With(INPUT, target, STR))
+    return IO((image,), STR)
+
+
 @register_segment("llmVisionPrompt")
+@declare_io(_vision_io)
 class LLMVisionPrompt(AbstractSegment[Any, Any]):
     """Send a multimodal prompt (text plus image) to a vision-capable LLM.
 

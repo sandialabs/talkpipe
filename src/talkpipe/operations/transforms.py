@@ -5,10 +5,31 @@ from typing import Annotated, Any
 from talkpipe import AbstractSegment, register_segment
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    ListOf,
+    Params,
+    PathOf,
+    Requires,
+    declare_io,
+    need,
+    same,
+)
 from talkpipe.util.data_manipulation import extract_property
 
 
+def _regex_replace_io(p: Params) -> IO:
+    """On the whole item it emits the new string; on a field it updates the
+    item in place."""
+    if p["field"] in (None, "", "_"):
+        return IO((Requires(STR),), STR)
+    return IO((need(p, "field", STR),), INPUT)
+
+
 @registry.register_segment("regexReplace")
+@declare_io(_regex_replace_io)
 @core.segment()
 def regex_replace(
     items: Annotated[Iterable[Any], "Input items to transform"],
@@ -62,6 +83,7 @@ def regex_replace(
 
 
 @registry.register_segment("fillNull")
+@declare_io(same())
 @core.segment()
 def fill_null(
     items: Annotated[Iterable[Any], "An iterable of dictionaries to process"],
@@ -110,6 +132,7 @@ def fill_null(
 
 
 @register_segment("makeLists")
+@declare_io(lambda p: IO(emits=ListOf(PathOf(INPUT, p["field"]))))
 class MakeLists(AbstractSegment[Any, Any]):
     """Collect items (or one field of each item) into lists.
 

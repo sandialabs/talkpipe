@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.signature import declare_io, same
 
 
 class QueueConsumer:
@@ -207,6 +208,7 @@ class ThreadedQueue:
 
 
 @registry.register_segment(name="threaded")
+@declare_io(same())
 @core.segment()
 def threadedSegment(
     items: Annotated[Iterable[Any], "Input stream to link to threaded queue system"],

@@ -16,7 +16,17 @@ from pydantic import BaseModel
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractSegment
-from talkpipe.pipe.signature import Content
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    UNKNOWN,
+    Content,
+    Params,
+    PathOf,
+    field_io,
+    from_annotation,
+)
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
 from .config import getPromptAdapter, getPromptSources, resolve_source_and_model
@@ -234,6 +244,21 @@ class LLMPrompt(AbstractSegment[Any, Any]):
             return set(adapter_kwargs)
         return {name for name in adapter_kwargs if name in signature.parameters}
 
+    @classmethod
+    def _answer_type(cls, params: Params) -> Any:
+        """The type of one answer: text, or the requested output format."""
+        output_format = params["output_format"]
+        return output_format if isinstance(output_format, type) else STR
+
+    @classmethod
+    def io_signature(cls, params: Params) -> IO:
+        """The prompt is the item or its ``field``; the answer is emitted, or
+        stored under ``set_as``. ``pass_prompts`` emits each prompt as well."""
+        signature = field_io(params, UNKNOWN, from_annotation(cls._answer_type(params)))
+        if params["pass_prompts"]:
+            return signature.also_emits(PathOf(INPUT, params["field"]))
+        return signature
+
     def transform(self, input_iter: Iterable[Any]) -> Iterator[Any]:
         for item in input_iter:
             logger.debug(f"Processing input item: {item}")
@@ -278,6 +303,10 @@ class AbstractLLMGuidedGeneration(LLMPrompt):
     @abstractmethod
     def get_output_format() -> type[BaseModel]:
         """Returns the output format for the segment. Must be implemented by subclasses."""
+
+    @classmethod
+    def _answer_type(cls, params: Params) -> Any:
+        return cls.get_output_format()
 
     def __init__(
         self,

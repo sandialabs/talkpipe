@@ -9,6 +9,7 @@ import numpy as np
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractFieldSegment, is_metadata
+from talkpipe.pipe.signature import FLOAT, UNKNOWN, ListOf, declare_io, field_io
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import (
     TALKPIPE_EMBEDDING_MODEL_NAME,
@@ -79,6 +80,7 @@ class EmbeddingTokenOverflowError(RuntimeError):
 
 
 @register_segment("llmEmbed")
+@declare_io(lambda p: field_io(p, UNKNOWN, ListOf(FLOAT)))
 class LLMEmbed(AbstractFieldSegment[Any, Any]):
     """Create embeddings from text using an embedding model.
 

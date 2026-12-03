@@ -53,7 +53,15 @@ jobs:
         # in pyproject.toml fail this step; xml/html are for Codecov and
         # local inspection.
         pytest --cov=src --cov-report=term --cov-report=xml --cov-report=html
-    
+
+    - name: Run tests with declared signatures enforced
+      # Every item a source or segment emits is checked against the output it
+      # declares, so a declaration cannot drift from what the code does.
+      env:
+        TALKPIPE_CHECK_SIGNATURES: "1"
+      run: |
+        pytest -q -p no:cacheprovider
+
     - name: Upload coverage to Codecov
       # the action uploads to codecov.io on behalf of a GitHub repo; there is
       # no equivalent when this runs on Gitea

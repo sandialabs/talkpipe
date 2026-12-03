@@ -166,6 +166,7 @@ def progressTicks(
 
 
 @registry.register_segment(name="describe")
+@declare_io(emits=list | str)
 class DescribeData(AbstractSegment[Any, Any]):
     """Returns a dictionary of all attributes of the input data.
 

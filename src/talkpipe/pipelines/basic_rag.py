@@ -8,6 +8,20 @@ from typing import Annotated, Any
 from talkpipe import AbstractSegment, register_segment
 from talkpipe.llm.chat import LlmBinaryAnswer, LLMPrompt, LlmScore
 from talkpipe.pipe.debug import DiagPrint
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    Assigns,
+    Params,
+    Requires,
+    Type,
+    With,
+    declare_io,
+    from_annotation,
+    need,
+    union,
+)
 from talkpipe.pipelines.vector_databases import SearchVectorDatabaseSegment
 from talkpipe.search.abstract import SearchResult
 from talkpipe.util.data_manipulation import assign_property, extract_property
@@ -72,7 +86,38 @@ def construct_background(
     return "Background:\n" + "\n\n".join(ans)
 
 
+def _stored_or_emitted(
+    p: Params, result: Type, *requires: Requires, otherwise: Type | None = None
+) -> IO:
+    """``result`` stored under ``set_as`` on the item, or emitted by itself."""
+    target = p["set_as"]
+    if target:
+        return IO((*requires, Assigns(target, "set_as")), With(INPUT, target, result))
+    return IO(requires, otherwise if otherwise is not None else result)
+
+
+def _rag_prompt_io(p: Params) -> IO:
+    return _stored_or_emitted(
+        p, STR, need(p, "content_field"), need(p, "background_field")
+    )
+
+
+def _rag_sources_io(p: Params) -> IO:
+    # an item with no answer in partial_answer_field is passed through as is
+    return _stored_or_emitted(p, STR, otherwise=union(STR, INPUT))
+
+
+def _rag_answer_io(answer: Any) -> Any:
+    """Signature of a RAG pipeline that answers with ``answer``."""
+
+    def signature(p: Params) -> IO:
+        return _stored_or_emitted(p, from_annotation(answer), need(p, "content_field"))
+
+    return signature
+
+
 @register_segment("constructRagPrompt")
+@declare_io(_rag_prompt_io)
 class ConstructRAGPrompt(AbstractSegment[Any, Any]):
     """Build a RAG prompt from each item's content and its retrieved background.
 
@@ -110,6 +155,7 @@ class ConstructRAGPrompt(AbstractSegment[Any, Any]):
 
 
 @register_segment("appendRagSources")
+@declare_io(_rag_sources_io)
 class AppendRAGSources(AbstractSegment[Any, Any]):
     """Appends source file paths from _background to the RAG response in _rag_response, storing the result in set_as while preserving the item structure."""
 
@@ -328,6 +374,7 @@ class AbstractRAGPipeline(AbstractSegment[Any, Any]):
 
 
 @register_segment("ragToText")
+@declare_io(_rag_answer_io(str))
 class RAGToText(AbstractRAGPipeline):
     """RAG pipeline that outputs text completions from LLM.
 
@@ -456,6 +503,7 @@ class RAGToText(AbstractRAGPipeline):
 
 
 @register_segment("ragToBinaryAnswer")
+@declare_io(_rag_answer_io(LlmBinaryAnswer.Answer))
 class RAGToBinaryAnswer(AbstractRAGPipeline):
     """RAG pipeline that outputs binary answers from LLM.
 
@@ -571,6 +619,7 @@ class RAGToBinaryAnswer(AbstractRAGPipeline):
 
 
 @register_segment("ragToScore")
+@declare_io(_rag_answer_io(LlmScore.Score))
 class RAGToScore(AbstractRAGPipeline):
     """RAG pipeline that outputs scores from LLM.
 

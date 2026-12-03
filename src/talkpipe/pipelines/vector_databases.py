@@ -2,7 +2,7 @@ import logging
 import os
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from talkpipe import AbstractSegment, register_segment, segment
 from talkpipe.data.extraction import ReadFile, listFiles
@@ -12,6 +12,23 @@ from talkpipe.llm.embedding import LLMEmbed
 from talkpipe.pipe.debug import progressTicks
 from talkpipe.pipe.fields import ToDict, setAs
 from talkpipe.pipe.io import Log, Print
+from talkpipe.pipe.signature import (
+    FLOAT,
+    INPUT,
+    IO,
+    STR,
+    Assigns,
+    Content,
+    ListOf,
+    Meta,
+    Params,
+    Requires,
+    With,
+    declare_io,
+    from_annotation,
+    need,
+)
+from talkpipe.search.abstract import SearchResult
 from talkpipe.search.lancedb import (
     LanceDBDocumentStore,
     add_to_lancedb,
@@ -31,7 +48,47 @@ _OVERFLOW_ERROR: Literal["error"] = "error"
 _OVERFLOW_TRUNCATE: Literal["truncate"] = "truncate"
 
 
+class DocumentChunk(TypedDict):
+    """One chunk of a document, as ``processDocuments`` emits it (a dictionary)."""
+
+    content: Annotated[str, "The chunk's text", Content(primary=True)]
+    source: Annotated[str, "Path of the file the chunk came from", Meta()]
+    id: Annotated[str, "Identifier of the extracted document", Meta()]
+    title: Annotated[str, "Title of the extracted document", Meta()]
+    shingle_text: Annotated[
+        str, "The chunk with its neighbours, for embedding", Content()
+    ]
+
+
+_VECTOR = ListOf(FLOAT)
+
+
+def _make_vector_database_io(p: Params) -> IO:
+    """Items pass through with their embedding stored under ``vector``."""
+    return IO(
+        (need(p, "embedding_field"), Assigns("vector")),
+        With(INPUT, "vector", _VECTOR),
+    )
+
+
+def _search_vector_database_io(p: Params) -> IO:
+    """A query string, or an item holding one in ``query_field``; one list
+    of results per query, emitted or stored under ``set_as``."""
+    hits = ListOf(from_annotation(SearchResult))
+    if not p["query_field"]:
+        return IO((Requires(STR),), hits)
+    query = need(p, "query_field")
+    target = p["set_as"]
+    if target:
+        return IO(
+            (query, Assigns("vector"), Assigns(target, "set_as")),
+            With(With(INPUT, "vector", _VECTOR), target, hits),
+        )
+    return IO((query,), hits)
+
+
 @register_segment("processDocuments")
+@declare_io(accepts=str, emits=DocumentChunk)
 class ProcessDocumentsSegment(AbstractSegment[Any, Any]):
     """Segment to read files, split, shingle, and prepare documents for vector DB ingestion."""
 
@@ -99,6 +156,7 @@ class ProcessDocumentsSegment(AbstractSegment[Any, Any]):
 
 
 @register_segment("makeVectorDatabase")
+@declare_io(_make_vector_database_io)
 class MakeVectorDatabaseSegment(AbstractSegment[Any, Any]):
     """Segment to create a vector database in LanceDB.
 
@@ -186,6 +244,7 @@ class MakeVectorDatabaseSegment(AbstractSegment[Any, Any]):
 
 
 @register_segment("searchVectorDatabase")
+@declare_io(_search_vector_database_io)
 class SearchVectorDatabaseSegment(AbstractSegment[Any, Any]):
     """Segment to search a vector database in LanceDB.
 
