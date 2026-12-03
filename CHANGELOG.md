@@ -9,8 +9,10 @@
   exhaustion; a transitive dependency of `fastapi[standard]`, floored here
   because nothing above it sets one), and in the `dev` extra
   `platformdirs>=4.14.0` (six advisories; it arrives through `virtualenv`).
-  An environment that pins an older `pydantic` or `websockets` has to move
-  up to install this release.
+  Two existing floors moved up one step because advisories now cover the
+  old floor itself: `pymongo>=4.18.3` and, in the `dev` extra,
+  `virtualenv>=21.14.13`. An environment that pins an older `pydantic`,
+  `websockets` or `pymongo` has to move up to install this release.
 
 - **`INPUT FROM $name` no longer crashes on a number or boolean value.** A
   configuration value given as `--name 42` on the command line (or `name = 42`

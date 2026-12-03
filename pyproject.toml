@@ -46,7 +46,7 @@ dependencies = [
     'lxml>=6.1.0',
     'lxml_html_clean>=0.4.5',
     'fastapi[standard]>=0.109.1',
-    'pymongo>=4.18.2',  # security floor: <4.18.2 has GridFS delete, connection-string host injection, BSON overflow advisories
+    'pymongo>=4.18.3',  # security floor: <=4.18.2 has known advisories (GridFS delete, connection-string host injection, BSON overflow, and one that still covers 4.18.2)
     'scikit-learn>=1.5.0',
     'uvicorn>=0.12.3',
     'whoosh',
@@ -86,8 +86,8 @@ dev = [
     "pre-commit>=4.0",
     # Security overrides: virtualenv and filelock arrive through pre-commit,
     # floored here because it sets no floor that clears their advisories
-    # (<21.14.9 and <4.2.1 respectively have known advisories).
-    "virtualenv>=21.14.9",
+    # (<21.14.13 and <4.2.1 respectively have known advisories).
+    "virtualenv>=21.14.13",
     "filelock>=4.2.1",
     # Security override: platformdirs arrives through virtualenv, which sets
     # no floor that clears its advisories (<4.14.0 has six known advisories).
