@@ -12,6 +12,9 @@ would open databases or resolve models when built.
 
 from __future__ import annotations
 
+import functools
+import types
+import typing
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -180,6 +183,80 @@ def _issues(
     ]
 
 
+@functools.cache
+def _simple_param_types(cls: Any) -> dict[str, type]:
+    """The parameters of ``cls`` annotated ``int``, ``float``, ``bool`` or
+    ``str``, alone or with ``| None``. Anything else is left out."""
+    target = getattr(cls, "_original_func", None) or getattr(cls, "__init__", None)
+    try:
+        hints = typing.get_type_hints(target)
+    except Exception:  # an annotation that cannot be evaluated here
+        return {}
+    simple: dict[str, type] = {}
+    for name, hint in hints.items():
+        members = [hint]
+        if typing.get_origin(hint) in (typing.Union, types.UnionType):
+            members = [m for m in typing.get_args(hint) if m is not type(None)]
+        if len(members) == 1 and members[0] in (int, float, bool, str):
+            simple[name] = members[0]
+    return simple
+
+
+_BOOL_WORDS = frozenset({"true", "false", "yes", "no", "on", "off", "1", "0"})
+
+
+def _literal_fits(value: Any, expected: type) -> bool:
+    """False only for a quoted string that cannot be the number or boolean
+    its parameter is declared as.
+
+    Everything else passes. A number where text is declared, or text that
+    reads as a number, may well be converted by the component, and a
+    configured ``$key`` has become its value by now and is often text.
+    """
+    if not isinstance(value, str) or expected is str:
+        return True
+    text = value.strip().lower()
+    if expected is bool:
+        return text in _BOOL_WORDS
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _param_issues(
+    cls: Any, raw: Mapping[Any, Any], name: str, pos: tuple[int, int] | None
+) -> list[TypeIssue]:
+    """Literal parameter values that cannot be what the parameter declares.
+
+    Only the values written in the script are looked at: a constant, a
+    ``@variable``, a list and an unconfigured ``$key`` are not literals.
+    """
+    try:
+        declared = _simple_param_types(cls)
+    except TypeError:  # an unhashable component
+        return []
+    line, column = pos if pos else (None, None)
+    found = []
+    for key, value in raw.items():
+        expected = declared.get(str(key))
+        if expected is None or _literal_fits(value, expected):
+            continue
+        found.append(
+            TypeIssue(
+                "mismatch",
+                f"{name}: parameter {key} expects {expected.__name__}, "
+                f'but got "{value}".',
+                name,
+                str(key),
+                line,
+                column,
+            )
+        )
+    return found
+
+
 class _Walker:
     def __init__(self, constants: dict[str, Any], env: dict[str, Type]) -> None:
         self.constants = constants
@@ -314,6 +391,8 @@ class _Walker:
         signature = (
             IO() if cls is None else component_io(cls, self._params(node.params))
         )
+        if cls is not None:
+            self.issues.extend(_param_issues(cls, node.params, name, node.pos))
         emitted = substitute(signature.emits, UNKNOWN)
         self._add(StageType(name, "source", emitted, signature, line, column))
         return emitted
@@ -328,6 +407,7 @@ class _Walker:
         params = self._params(node.params)
         signature = component_io(cls, params)
         self.issues.extend(_issues(current, signature, name, node.pos))
+        self.issues.extend(_param_issues(cls, node.params, name, node.pos))
         emitted = substitute(signature.emits, current)
         self._note_variable(cls, params, emitted)
         self._add(StageType(name, "segment", emitted, signature, line, column))

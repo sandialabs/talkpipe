@@ -202,7 +202,12 @@ Only a **definite** mismatch between two declared components is reported:
 - a segment needs one type and receives another (`echo | scale`: a number
   wanted, text supplied);
 - a segment reads a field the incoming item cannot have;
-- `set_as` on an item that cannot take a new field, such as a plain string.
+- `set_as` on an item that cannot take a new field, such as a plain string;
+- in ChatterLang, a quoted value that cannot be the number or boolean its
+  parameter is declared as (`firstN[n="two"]`, `llmPrompt[temperature="hot"]`).
+  Only parameters annotated `int`, `float`, `bool` or `str` (alone or with
+  `| None`) are looked at, and only literals written in the script: text that
+  reads as a number, a constant, a `@variable` and a `$key` are left alone.
 
 Anything uncertain is left alone: an unknown component on either side, a
 union where only some members fit, an open model that may or may not have the

@@ -86,6 +86,14 @@
   logged once instead of being ignored silently. The guide covers setting
   the mode from Python, filtering the warning, and replacing the declaration
   of a component you do not own.
+- **Parameter literals are checked too.** A quoted value that cannot be the
+  number or boolean its parameter is annotated as, such as `firstN[n="two"]`
+  or `llmPrompt[temperature="hot"]`, is reported by the same check at the
+  component's line and column (`firstN: parameter n expects int, but got
+  "two".`) instead of failing at run time with an unrelated message. It
+  follows `type_check` like any other mismatch and is deliberately narrow:
+  text that reads as a number, constants, `@variables`, `$keys`, lists and
+  parameters with any other annotation are left alone.
 - **`talkpipe.catalog`**: `signature_of`, `sources`, `segments` and
   `can_follow`, which lists the segments that can be piped after an upstream
   with the parameters that make each fit and what the pipeline would then

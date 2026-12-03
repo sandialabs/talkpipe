@@ -12,6 +12,8 @@ from typing import Annotated, Any
 import pytest
 
 from talkpipe.chatterlang import compiler, registry
+from talkpipe.chatterlang.inference import infer_script
+from talkpipe.chatterlang.parsers import parse_for_analysis
 from talkpipe.pipe import core
 from talkpipe.pipe.core import PipeTypeError, PipeTypeWarning, type_check_mode
 from talkpipe.pipe.io import echo
@@ -46,6 +48,29 @@ def tc_undeclared(items: Iterable[Any]) -> Iterable[Any]:
 @core.segment()
 def tc_needs_number(items: Annotated[Iterable[int], "numbers"]) -> Iterable[Any]:
     yield from items
+
+
+@registry.register_segment("tcTyped")
+@core.segment()
+def tc_typed(
+    items: Iterable[Any],
+    count: Annotated[int, "how many"] = 1,
+    ratio: float | None = None,
+    flag: bool = False,
+    label: str = "",
+    anything: Any = None,
+    either: int | str = 0,
+) -> Iterable[Any]:
+    yield from items
+
+
+@registry.register_source("tcTypedSource")
+class TcTypedSource(core.AbstractSource[Any]):
+    def __init__(self, count: int = 1):
+        super().__init__()
+
+    def generate(self):
+        yield from ()
 
 
 class TestMode:
@@ -197,6 +222,69 @@ class TestChatterLang:
         with warnings.catch_warnings():
             warnings.simplefilter("error", PipeTypeWarning)
             compiler.compile(script)
+
+
+class TestParameterLiterals:
+    """A quoted string that cannot be the number or boolean a parameter is
+    declared as is reported like any other mismatch."""
+
+    @pytest.mark.parametrize(
+        ("params", "said"),
+        [
+            ('count="two"', 'tcTyped: parameter count expects int, but got "two".'),
+            ('ratio="hot"', 'tcTyped: parameter ratio expects float, but got "hot".'),
+            ('flag="maybe"', 'tcTyped: parameter flag expects bool, but got "maybe".'),
+        ],
+    )
+    def test_reported_in_each_mode(self, mode, params, said):
+        script = f'INPUT FROM echo[data="a"]\n| tcTyped[{params}]'
+        with pytest.warns(PipeTypeWarning, match="line 2, column 3: " + said):
+            compiler.compile(script)
+        mode("error")
+        with pytest.raises(compiler.CompileError, match=said) as excinfo:
+            compiler.compile(script)
+        error = excinfo.value
+        assert (error.kind, error.line, error.column) == ("type", 2, 3)
+        mode("off")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", PipeTypeWarning)
+            compiler.compile(script)
+
+    def test_a_source_parameter_is_checked_too(self, mode):
+        mode("error")
+        with pytest.raises(compiler.CompileError, match="tcTypedSource: parameter"):
+            compiler.compile('INPUT FROM tcTypedSource[count="many"] | print')
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            # the declared type, and an int where a float is declared
+            'count=2, ratio=1, flag=true, label="x"',
+            "ratio=0.5, flag=FALSE",
+            # text a component may convert: left alone
+            'count="2", ratio="0.5", flag="true", count=" 3 "',
+            # other literals for a declared type: uncertain, left alone
+            "count=2.5, flag=1, label=5, label=true",
+            # not simple annotations
+            'anything="x", either="x"',
+            # not literals: a constant, a variable, a list, a configured value
+            "count=N, ratio=@v, count=[1], count=$tc_count, ratio=$tc_ratio",
+            # not a parameter at all is somebody else's finding
+            'nonesuch="x"',
+        ],
+    )
+    def test_everything_else_is_left_alone(self, mode, monkeypatch, params):
+        monkeypatch.setenv("TALKPIPE_tc_count", "3")
+        mode("error")  # also reloads the configuration
+        for param in params.split(", "):
+            script = f'CONST N = "two"; INPUT FROM echo[data="a"] | tcTyped[{param}]'
+            assert infer_script(parse_for_analysis(script)).mismatches == []
+
+    def test_lint_reports_it_where_the_segment_is(self, mode):
+        parsed = parse_for_analysis('| print | tcTyped[count="two"]')
+        (issue,) = infer_script(parsed).mismatches
+        assert (issue.component, issue.param) == ("tcTyped", "count")
+        assert (issue.line, issue.column) == (1, 11)
 
 
 class TestPipeApi:
