@@ -1,0 +1,24 @@
+"""Shared setup for the composer's tests: Qt runs without a display.
+
+The composer needs PySide6, which only the ``composer`` extra installs;
+without it these tests are not collected.
+"""
+
+import importlib.util
+import os
+import tempfile
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+if importlib.util.find_spec("PySide6") is None:
+    collect_ignore_glob = ["test_composer_*.py"]
+else:
+    from PySide6.QtCore import QSettings
+
+    # The composer's remembered settings go to a scratch directory, never to
+    # the real ones of whoever runs the tests.
+    QSettings.setPath(
+        QSettings.Format.IniFormat,
+        QSettings.Scope.UserScope,
+        tempfile.mkdtemp(prefix="talkpipe-composer-tests-"),
+    )

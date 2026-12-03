@@ -1,0 +1,90 @@
+"""Colours and wording shared by the palette, the canvas and the inspector."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+
+from talkpipe.app.composer.components import FitStatus
+
+FIT_COLOURS: dict[str, str] = {
+    "yes": "#1f9d55",
+    "possible": "#d98e04",
+    "unknown": "#8b93a1",
+    "no": "#d64545",
+}
+FIT_LABELS: dict[str, str] = {
+    "yes": "Fits",
+    "possible": "May fit",
+    "unknown": "Cannot tell",
+    "no": "Does not fit",
+}
+FIT_HELP: dict[str, str] = {
+    "yes": "Its input type accepts what the selected step emits.",
+    "possible": "It depends on which kind of item turns up, or it would read a metadata field.",
+    "unknown": (
+        "Nothing rules it out: either this component does not declare its "
+        "types, or what the selected step emits is not known."
+    ),
+    "no": "It cannot work with the items the selected step emits.",
+}
+FIT_ORDER: dict[str, int] = {"yes": 0, "possible": 1, "unknown": 2, "no": 3}
+
+SOURCE_COLOUR = "#0f7b8a"
+SEGMENT_COLOUR = "#4453b8"
+VARIABLE_COLOUR = "#9a3f8c"
+FORK_COLOUR = "#b0561a"
+LOOP_COLOUR = "#2f7d5b"
+KIND_COLOURS: dict[str, str] = {
+    "source": SOURCE_COLOUR,
+    "segment": SEGMENT_COLOUR,
+    "variable": VARIABLE_COLOUR,
+    "fork": FORK_COLOUR,
+    "loop": LOOP_COLOUR,
+}
+SELECTION_COLOUR = "#1a73e8"
+NEUTRAL_COLOUR = "#c3c8d1"
+CANVAS_COLOUR = "#f5f6f8"
+GRID_COLOUR = "#e4e7ec"
+TEXT_COLOUR = "#1f2430"
+MUTED_COLOUR = "#6b7280"
+
+STYLE = """
+QMainWindow, QDockWidget { background: #eef0f3; }
+QDockWidget::title { padding: 6px 8px; background: #e3e6eb; font-weight: 600; }
+QTreeWidget, QPlainTextEdit, QListWidget, QLineEdit, QComboBox {
+    background: #ffffff; border: 1px solid #cfd4dc; border-radius: 4px;
+}
+QLineEdit, QComboBox { padding: 3px 6px; }
+QLabel#stray { color: #9b1c1c; }
+QTreeWidget::item { padding: 3px 2px; }
+QToolBar { spacing: 6px; padding: 4px; background: #e3e6eb; border: none; }
+QToolButton { padding: 4px 10px; border-radius: 4px; }
+QToolButton:hover { background: #d3d8e0; }
+QLabel#title { font-size: 15px; font-weight: 600; }
+QLabel#muted { color: #6b7280; }
+QLabel#issue { color: #9b1c1c; background: #fdecec; border: 1px solid #f5b5b5;
+    border-radius: 4px; padding: 6px; }
+QLabel#banner { color: #7a4b00; background: #fff4d6; border-bottom: 1px solid #ecd28a;
+    padding: 6px 10px; }
+QPushButton#suggest { color: #14532d; background: #dcfce7; border: 1px solid #86d9a5;
+    border-radius: 4px; padding: 5px 8px; text-align: left; }
+"""
+
+
+def fit_colour(status: FitStatus | str | None) -> QColor:
+    return QColor(FIT_COLOURS.get(status or "", NEUTRAL_COLOUR))
+
+
+def dot_icon(colour: str | QColor, hollow: bool = False, size: int = 14) -> QIcon:
+    """A small filled (or outlined) circle, used as a status marker."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    tone = QColor(colour)
+    painter.setPen(tone)
+    painter.setBrush(Qt.BrushStyle.NoBrush if hollow else tone)
+    painter.drawEllipse(2, 2, size - 5, size - 5)
+    painter.end()
+    return QIcon(pixmap)

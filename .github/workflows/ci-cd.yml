@@ -37,6 +37,15 @@ jobs:
         restore-keys: |
           ${{ runner.os }}-pip-
     
+    - name: Install the system libraries Qt needs
+      # The composer's tests build real Qt widgets (offscreen); PySide6's
+      # wheels link against these and a bare runner image lacks them.
+      run: |
+        if command -v sudo >/dev/null 2>&1; then SUDO=sudo; else SUDO=; fi
+        $SUDO apt-get update
+        $SUDO apt-get install -y --no-install-recommends \
+          libgl1 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0
+
     - name: Install dependencies
       run: |
         # Install into a project venv rather than the interpreter itself. On a
@@ -45,7 +54,7 @@ jobs:
         python -m venv .venv
         echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
         .venv/bin/python -m pip install --upgrade pip
-        .venv/bin/pip install -e ".[dev,all]"
+        .venv/bin/pip install -e ".[dev,all,composer]"
     
     - name: Run tests with coverage
       run: |
@@ -91,7 +100,7 @@ jobs:
         python -m venv .venv
         echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
         .venv/bin/python -m pip install --upgrade pip
-        .venv/bin/pip install -e ".[dev,all]"
+        .venv/bin/pip install -e ".[dev,all,composer]"
 
     - name: Ruff lint
       run: ruff check --output-format=github .
@@ -147,6 +156,16 @@ jobs:
         # __init__.py history, and prove the version metadata resolves.
         .smoke/bin/python -c "import talkpipe, talkpipe.search.lancedb, talkpipe.data.text.cleaning; print(talkpipe.__version__)"
         .smoke/bin/chatterlang_script --help
+        # The composer's packages come only with the `composer` extra: a plain
+        # install must not have PySide6, and the command must say what to do.
+        if .smoke/bin/python -c "import PySide6" 2>/dev/null; then
+          echo "PySide6 was installed without the composer extra"; exit 1
+        fi
+        .smoke/bin/chatterlang_composer --version
+        if .smoke/bin/chatterlang_composer 2> composer.err; then
+          echo "chatterlang_composer started without PySide6"; exit 1
+        fi
+        grep -q 'talkpipe\[composer\]' composer.err
         # Every declared entry point must resolve in the installed wheel.
         .smoke/bin/python - <<'PY'
         from importlib.metadata import entry_points
@@ -205,7 +224,7 @@ jobs:
         # both: a stale bundled setuptools fails the scan on an advisory
         # unrelated to anything this project declares or installs.
         .venv/bin/python -m pip install --upgrade pip setuptools
-        .venv/bin/pip install -e ".[dev,all]"
+        .venv/bin/pip install -e ".[dev,all,composer]"
         # The scanners get a venv of their own, outside the workspace, so the
         # scan covers what the project installs and not the scanners' own
         # dependencies (safety brings in nltk, which nothing here depends on).

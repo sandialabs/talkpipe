@@ -58,7 +58,12 @@ For the full story, see **[Architecture](docs/architecture/)**.
 
 Entry points for different usage scenarios, from interactive development to production deployment:
 
-- **[chatterlang_workbench](docs/api-reference/chatterlang-workbench.md)**
+- **[chatterlang_composer](docs/api-reference/chatterlang-composer.md)**
+  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, and the workflow runs or is served from the same window. The ChatterLang script is always shown. Install it with `pip install "talkpipe[composer]"`; its desktop toolkit is not part of `talkpipe[all]`.
+
+<center><img src="docs/api-reference/images/chatterlang-composer.png" width=700 alt="ChatterLang Composer: two pipelines on a canvas, the component list marking which segments fit after the selected step"></center>
+
+- **[chatterlang_workbench](docs/api-reference/chatterlang-workbench.md)** *(deprecated; use chatterlang_composer)*
   A browser-based IDE for writing, testing, and running ChatterLang scripts: editor with autocomplete and live error checking, real-time execution, pipeline save/load, next-component suggestions, logging, and documentation lookup.
 
 <center><img src="docs/chatterlang_workbench_screenshot.png" width=700 alt="ChatterLang Workbench: pipeline editor with autocomplete, next-component suggestions, and pipeline output"></center>
@@ -88,7 +93,7 @@ Entry points for different usage scenarios, from interactive development to prod
   |---|---|---|
   | [TalkPipe Vault](https://github.com/sandialabs/talkpipe-vault) — chat with your own documents | `uv tool install talkpipe-vault` | `vault-server` |
   | [TalkPipe Writing Assistant](https://github.com/sandialabs/talkpipe-writing-assistant) — multi-user writing assistant | `uv tool install talkpipe-writing-assistant` | `writing-assistant` |
-  | ChatterLang Workbench and the other TalkPipe commands | `uv tool install "talkpipe[all]"` | `chatterlang_workbench` |
+  | ChatterLang Composer and the other TalkPipe commands | `uv tool install "talkpipe[all,composer]"` | `chatterlang_composer` |
 
   `uv tool upgrade <package>` upgrades one, `uv tool uninstall <package>` removes it, and `uv tool update-shell` puts the commands on your `PATH` if they are not found. For a pre-release, add `--prerelease allow` to the install; to go back to the latest release afterwards, reinstall with `--reinstall` (`uv tool install --upgrade` never moves a package backwards).
 

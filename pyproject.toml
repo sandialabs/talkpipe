@@ -120,12 +120,24 @@ model2vec = [
     # no floor that clears its advisories (<4.2.1 has known advisories).
     'filelock>=4.2.1',
 ]
+# The desktop workflow builder (chatterlang_composer). Its packages are
+# deliberately NOT part of `all`: PySide6 is a few hundred megabytes of Qt
+# that a server or container install has no use for, so it arrives only when
+# this extra is asked for by name. PySide6 6.12.0 on Python 3.11 drops a
+# reference to None on every bound call and aborts the interpreter after a
+# few thousand of them (3.12+ makes None immortal and is unaffected), so
+# 3.11 stays on 6.11.
+composer = [
+    "PySide6>=6.8,<6.12; python_version < '3.12'",
+    "PySide6>=6.8; python_version >= '3.12'",
+]
 all = [
     'talkpipe[openai,ollama,anthropic,pypdf,pillow,model2vec]'
 ]
 
 [project.scripts]
 chatterlang_workbench = "talkpipe.app.chatterlang_workbench:main"
+chatterlang_composer = "talkpipe.app.composer.app:main"
 chatterlang_script = "talkpipe.app.chatterlang_script:main"
 chatterlang_reference_generator = "talkpipe.app.chatterlang_reference_generator:go"
 chatterlang_serve = "talkpipe.app.chatterlang_serve:go"

@@ -1,0 +1,337 @@
+# ChatterLang Composer
+
+**`chatterlang_composer`** - A desktop application for building TalkPipe
+workflows by drag and drop. You place sources and segments on a canvas, link
+them into pipelines (with forks, loops and variables where you need them),
+set their parameters in a form, and run the result or
+serve it, without writing ChatterLang by hand. The script is always shown,
+so the app also works as a way to learn the language.
+
+![The composer with a two-pipeline retrieval workflow: one pipeline indexes documents, the other answers typed questions. The component list marks which search segments fit after the selected embedding step.](images/chatterlang-composer.png)
+
+*An indexing pipeline and a question-answering pipeline. `llmEmbed` is
+selected, so the component list shows which segments can take the vector it
+emits (green) and which cannot (red, struck through); the pane under the list
+explains the highlighted component before it is used.*
+
+What makes it more than a diagram editor: talkpipe components declare what
+they require and what they emit, and the composer uses that to show **what
+can validly come next**.
+
+## What you see
+
+- **Components** (left): every source and segment registered with your
+  talkpipe, plugins included, and under **Flow** ChatterLang's own
+  constructs: Variable, Fork and Loop (see
+  [Loops, forks and variables](#loops-forks-and-variables)). Select a step on the canvas and each segment is
+  marked for that position:
+
+  | Marker | Meaning |
+  |--------|---------|
+  | green, bold | fits: its input type accepts what the selected step emits |
+  | amber | may fit: it depends on which kind of item turns up |
+  | grey | cannot tell: the segment does not declare its types, or what the selected step emits is not known, so nothing rules it out |
+  | red, struck through | does not fit what the selected step emits |
+
+  Fitting segments are listed first, and "Hide what does not fit" removes the
+  red ones. **Click a component to read about it before using it**: the pane
+  under the list shows what it does, what it needs and emits, how it fits
+  here, and every parameter with its type, default and description. Hovering
+  shows the short version. Dragging adds it where you drop it;
+  double-clicking it, or pressing Enter on it, adds it right after the
+  selected step.
+- **Canvas** (centre): drag a source in to start a pipeline. Drag a segment
+  onto or next to a step to add it after that step; dropped between two
+  linked steps it goes in between. While you drag, the step it would attach
+  to is outlined in the colour of the fit, so a bad match shows red before
+  you let go. You can also drag from a step's right-hand dot to another step
+  to link them, and select a link or a step and press Delete. Deleting a
+  step from the middle of a pipeline links its neighbours to each other.
+  Outside a fork a step has one input and one output, so linking a step
+  that already had a link replaces it (the status bar says which). Edit ▸
+  Undo (Ctrl+Z) takes back a change to the workflow, moving a step
+  included. Ctrl+wheel
+  zooms; **Fit** (Ctrl+9) shows the whole workflow.
+
+  Every step shows what it emits. A step that cannot work with what it
+  receives is outlined in red, as is the link into it.
+- **Selected step** (right): what the step receives, needs and emits, any
+  problem with it, and a form for its parameters (for a variable its name,
+  for a loop frame how many times it runs). Leave a field empty to
+  keep the component's default. `@name` and `$name` are written as
+  ChatterLang variables and configuration values rather than as text. A
+  parameter the component does not take (a misspelling in a pasted script,
+  say) is shown in red and listed as a problem; clear its field to remove
+  it.
+
+  A parameter the step cannot run without is labelled "(required)", and a
+  step missing one is outlined and listed under Problems until it has a
+  value.
+
+  The script, the fit marks and the problem list follow each keystroke;
+  there is nothing to confirm. A run of typing in one field is undone as one
+  change. Parameters that usually hold several lines (prompts, templates)
+  get a taller box, and the ⤢ button beside any text field opens it in a
+  large window; a value may span lines.
+
+  When a segment is attached, the composer fills in the parameter that
+  points it at the right part of its input: after `readFile`, `llmPrompt`
+  gets `field="content"`, the primary content field. If you clear it, a
+  button offers it again.
+- **Workflow** (bottom): the generated ChatterLang script, the list of
+  problems (click one to go to the step), and the output of a run.
+
+On a small screen, the View menu hides and shows each panel (Ctrl+1
+Components, Ctrl+2 Selected step, Ctrl+3 Workflow) to give the canvas the
+room; a panel's close button does the same.
+
+Nothing is ever blocked. A link the types say is wrong is drawn red and
+listed as a problem, but you can still make it and run it: a declaration can
+be wrong, and undeclared components can do anything.
+
+## A first pipeline
+
+1. Drag **echo** from Sources onto the canvas. It is the simplest source:
+   it emits the text you give it, split at commas.
+2. With the step selected, type `hello,world` into **data** on the right.
+3. Drag **print** from Segments onto the echo step (or double-click it).
+   A link joins the two, and the script at the bottom now reads
+   `INPUT FROM echo[data="hello,world"]` and `| print`.
+4. Press **Run** (F5). The Output tab shows `hello` and `world`.
+
+Only a `print` step shows items, so a pipeline without one runs silently.
+From here, select a step and look at the component list: it shows what can
+follow it.
+
+### Without a mouse
+
+Tab moves between the panels. In the component list, type in Search and
+press Enter or Down to reach the matches, then Enter to add the highlighted
+one after the selected step. On the canvas the arrow keys move the
+selection along a pipeline (Left, Right) and between pipelines (Up, Down),
+and Delete removes the selected step. Run is F5, Serve F6, Stop Shift+F5,
+Paste Script Ctrl+Shift+V, Tidy Ctrl+L, Fit Ctrl+9, Undo Ctrl+Z.
+
+## Loops, forks and variables
+
+The **Flow** group at the top of the component list holds three things that
+are part of ChatterLang itself. They are added like any component.
+
+**Variable** (`@name`, drawn as a capsule). Linked after a step it keeps the
+items that pass through it and passes them on: `| @name`. As the first step
+of a pipeline it emits what the variable holds: `INPUT FROM @name`. Its name
+is set in the Selected step panel. Variables are how one pipeline hands its
+items to a later one.
+
+**Fork** (drawn with cut corners). Every link out of a fork starts a
+*branch*, and every item the fork receives goes down each branch. Drag from
+the fork's right-hand dot to a step for each branch, or select the fork and
+double-click a component: after a fork, a new step starts a new branch.
+The branches either end, or *rejoin*: link the last step of each branch to
+one common step, and the pipeline carries on from there with what all the
+branches emit (in the order it arrives, which is not fixed, because the
+branches run side by side). It is written inline, one step per line:
+
+```
+INPUT FROM echo[data="1,2,3"]
+| cast[cast_type="int"]
+| fork(
+  scale[multiplier=10],
+  firstN[n=1]
+)
+| toList
+| print
+```
+
+Branches are written from the top of the canvas down. Forks can be put
+inside a branch of another fork. What keeps the picture writable:
+
+- Only a fork has several links out, and only the step where a fork's
+  branches rejoin has several links in. A link that would give some other
+  step a second input or output replaces the old link, as before.
+- A link from outside a fork into the step where its branches rejoin is
+  refused, and so is one straight from the fork to that step (a branch
+  needs a step), a second step for the same fork's branches to rejoin at,
+  and a link that would lead a step's output back to itself. The status bar
+  says why.
+- ChatterLang sends *everything* the branches emit to the step after the
+  fork. A branch drawn as ending while others rejoin still feeds that step,
+  so it is listed under Problems until you link it too.
+- Deleting the step where branches rejoin makes them rejoin at the step
+  after it. Deleting a fork with several branches leaves each branch as a
+  pipeline of its own (the step where they rejoined stays linked to the
+  topmost); a fork with one branch is taken out like any other step. A fork
+  with no branches yet is left out of the script and listed under Problems.
+
+A fork sends each item down every branch unless its `mode` is set to
+`round_robin`, which deals the items out one branch at a time. The fork's
+panel also offers `max_queue_size` and `num_threads`; they are written as
+`fork([mode="round_robin"] a, b)`.
+
+**Loop** (a titled frame, `LOOP 3 TIMES`). The pipelines whose *first step*
+lies inside the frame are the loop's body and run that many times, in order.
+Drag the title to move the frame together with what is in it, the
+bottom-right corner to resize it; click the title or the border to select
+it and set the count in the Selected step panel. With a frame selected,
+double-clicking a component puts it inside the frame. Deleting a frame
+leaves its pipelines on the canvas, where they run once. Frames can be
+nested. Items do not pass from one pass of a loop to the next by
+themselves, which is what variables are for:
+
+```
+INPUT FROM echo[data="1"]
+| cast[cast_type="int"]
+| @x;
+LOOP 3 TIMES {
+  INPUT FROM @x
+  | scale[multiplier=2]
+  | @x
+};
+INPUT FROM @x
+| print
+```
+
+This prints `8`. The types follow all three: a branch is checked against
+what its fork receives, the step after a fork against what all its branches
+emit, and a pipeline that reads a variable against what the pipelines before
+it stored there. After a loop that changes a variable, what it holds is
+shown as unknown.
+
+## Starting from a script
+
+**Paste Script** (Ctrl+Shift+V, also on the toolbar) takes ChatterLang text,
+from the clipboard or typed, and puts its pipelines on the canvas as rows of
+linked steps (a fork's branches stacked between the fork and the step where
+they rejoin, a loop as a frame around its pipelines), either replacing what
+is there or adding to it. File ▸ Import
+Script does the same from a file. Comments are dropped, `CONST` values are
+filled in where they are used, and `@variable` and `$config` parameter
+values are kept as written.
+
+Paste the script alone: not the `chatterlang_script --script '...'` command
+around it, and not the quotes of a Python string.
+
+A script that uses something the canvas cannot draw is refused with a message
+saying which, and the canvas is left alone. That is a *named* fork
+(`-> name` at the end of a pipeline, `name ->` at the start of others) and a
+fork branch that has a source of its own (`fork(INPUT FROM ...)`).
+
+The script the composer writes back has the same structure as the one it
+read, with one exception: after a fork with a single branch, the steps that
+follow are drawn (and written) as part of that branch, `fork(a) | b` as
+`fork(a | b)`, which does the same.
+
+## Running and serving
+
+- **Run** (F5) executes the workflow with talkpipe's `chatterlang_script` in
+  a separate process and streams its output. A workflow that starts with a
+  segment instead of a source takes its input from the box under the output,
+  one item per line. An empty box means no items.
+
+  A workflow that starts with the **`prompt`** source is interactive: after
+  Run, type in the line under the output and press Enter. Each line goes
+  through the pipeline and its result appears above. "End input" tells the
+  source you are done, so the workflow can finish; Stop also ends it.
+- **Serve** (F6) hands the workflow to talkpipe's `chatterlang_serve` on the
+  chosen port: a web form and a JSON endpoint that feed each submission to
+  the pipeline. A served workflow must be a single pipeline that starts with
+  a segment, because the submitted data is its input. "Open in Browser"
+  opens the page. A fork is fine in a served pipeline; a loop frame is not.
+  The port cannot be changed while the server runs, and the
+  server keeps the workflow it was started with: after changing the canvas,
+  Stop and Serve again.
+
+  Each submission arrives as one item with a value per form field, and the
+  first step reads a field by name. The form is chosen like this:
+
+  1. **Serve Settings** (the drop-down beside Serve, or the Run menu) lists
+     the fields yourself: name, label, type (text, textarea, number, select,
+     checkbox, date, email), whether it is required, a placeholder, and the
+     options of a select. It also sets the page title and which field the
+     page shows as the user's message. These settings are saved with the
+     workflow.
+  2. With no fields listed there, the form gets the fields the first step
+     reads: `llmPrompt[field="query"]` is served a `query` field.
+  3. Otherwise it is talkpipe's own form, a single `prompt` field.
+
+  The output says which fields the form has each time you serve.
+- **Stop** (Shift+F5) ends either.
+
+With several pipelines on the canvas, Run executes all of them, one after
+another, from the top of the canvas down (then left to right); the Script
+tab shows the order. A loop frame takes its turn where the frame's top edge
+is, and its own pipelines run in the same order inside it. Only the first
+pipeline can take typed input, and not when it is inside a loop.
+
+### Components of your own
+
+A Python file that registers its own sources and segments (what
+`chatterlang_script --load-module` takes) can be used in two ways:
+
+- **Run with Config** (the drop-down beside Run, Ctrl+F5) names the module
+  files *this workflow* needs and runs it. The list is saved with the
+  workflow, and plain Run and Serve use it from then on.
+- **Edit ▸ Settings** names module files for *every* workflow.
+
+Either way the components appear in the component list with their help and
+parameters, and the files are passed to Run and Serve. A module is code and
+runs on your computer: opening a saved workflow that names modules asks
+before loading them. A module that fails to load is listed under Problems.
+
+File ▸ Export Script saves the ChatterLang for use outside the app
+(`chatterlang_script --script workflow.script`). Workflows themselves are
+saved as `.tpflow` files (JSON: the steps, their parameters, positions and
+links, and the loop frames). A workflow that uses a fork, a variable step or
+a loop is saved in a newer format that earlier versions of the composer
+decline to open; one of straight pipelines is saved as before. File ▸ Open and the command line take `.tpflow` files only; a
+ChatterLang script comes in through Import Script or Paste Script.
+
+## Install
+
+The composer ships inside talkpipe but its desktop toolkit (PySide6) does
+not come with a plain install. Ask for it by name with the `composer` extra:
+
+```bash
+pip install "talkpipe[composer]"
+chatterlang_composer            # or: chatterlang_composer my.tpflow
+```
+
+`talkpipe[all]` does **not** include it: a server or container install has
+no use for a few hundred megabytes of Qt. Combine the extras when you want
+both (`pip install "talkpipe[all,composer]"`). Without the extra the
+`chatterlang_composer` command is still installed and tells you which
+command installs what it needs.
+
+The components offered are whatever the talkpipe in the same environment has
+registered, so install the extras and plugins you use alongside it.
+
+Steps that call a language model, such as `llmPrompt`, need to know which
+model and which provider. Set the step's `model` and `source` parameters, or
+give talkpipe its defaults once (`default_model_name` and
+`default_model_source` in `~/.talkpipe.toml`, or the environment variables
+`TALKPIPE_default_model_name` and `TALKPIPE_default_model_source`). Each
+provider's client library is a talkpipe extra, for example
+`pip install 'talkpipe[ollama]'`; a run that lacks one says which to install.
+
+## Limits
+
+- Named forks (`-> name`) and a fork branch with its own source are not
+  drawn; a script that uses them is refused.
+- A loop frame is selected with the mouse; the arrow keys move between
+  steps only.
+- `CONST` values are filled in where they are used when a script is
+  imported; the constants themselves are not kept.
+- Parameters are edited as text or true/false; there is no chooser for
+  parameters that take one of a fixed list of values.
+- Run and Serve use the Python environment the composer itself runs in.
+
+## Development
+
+The code is `talkpipe.app.composer`; nothing else in talkpipe imports it.
+Its tests are in `tests/talkpipe/app/composer` and build real Qt widgets
+with `QT_QPA_PLATFORM=offscreen`, so they need no display. They are not
+collected when PySide6 is not installed: use `uv sync --all-extras`, or
+`pip install -e ".[dev,all,composer]"`.
+
+Regenerate the screenshot with
+`python docs/api-reference/images/make_composer_screenshot.py`.

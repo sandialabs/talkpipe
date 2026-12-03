@@ -1,0 +1,393 @@
+"""The panel for the selected step: what it takes and emits, and its settings."""
+
+from __future__ import annotations
+
+import html
+from typing import Any
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from talkpipe.app.composer.components import HIDDEN_PARAMS, Component, Param
+from talkpipe.app.composer.model import Node
+from talkpipe.app.composer.script import parse_value, value_text
+from talkpipe.app.composer.ui.dialogs import TextDialog
+from talkpipe.app.composer.ui.palette import suggestion_text
+
+
+def _is_bool(param: Param) -> bool:
+    kinds = {part.strip() for part in param.annotation.split("|")}
+    return "bool" in kinds and not kinds & {"str", "int", "float"}
+
+
+#: Parameters that usually hold several lines get a taller editor.
+_LONG_NAMES = ("prompt", "template", "instructions", "message", "expression")
+
+
+def _is_long(param: Param) -> bool:
+    return any(word in param.name.lower() for word in _LONG_NAMES)
+
+
+class ParamText(QWidget):
+    """A text parameter: one line or several, with a button to edit it large.
+
+    ``changed`` fires on every keystroke, ``finished`` when the field is left
+    or Enter is pressed in a one-line field.
+    """
+
+    changed = Signal()
+    finished = Signal()
+
+    def __init__(self, name: str, text: str, placeholder: str, long: bool) -> None:
+        super().__init__()
+        self.name = name
+        self.edit: QLineEdit | QPlainTextEdit
+        if long or "\n" in text:
+            box = QPlainTextEdit()
+            box.setPlainText(text)
+            box.setTabChangesFocus(True)
+            box.setFixedHeight(84)
+            box.textChanged.connect(self.changed)
+            self.edit = box
+        else:
+            line = QLineEdit(text)
+            line.textChanged.connect(lambda _text: self.changed.emit())
+            line.editingFinished.connect(self.finished)
+            self.edit = line
+        self.edit.setPlaceholderText(placeholder)
+        self.expand = QToolButton()
+        self.expand.setText("⤢")
+        self.expand.setToolTip("Edit this value in a large window")
+        self.expand.clicked.connect(self.edit_large)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        row.addWidget(self.edit, 1)
+        row.addWidget(self.expand, 0, Qt.AlignmentFlag.AlignTop)
+        self.setFocusProxy(self.edit)
+
+    def text(self) -> str:
+        if isinstance(self.edit, QPlainTextEdit):
+            return self.edit.toPlainText()
+        return self.edit.text()
+
+    def setText(self, text: str) -> None:
+        if isinstance(self.edit, QPlainTextEdit):
+            self.edit.setPlainText(text)
+        else:
+            # a one-line field cannot show line breaks: keep them anyway
+            self.edit.setText(text)
+
+    def edit_large(self) -> None:
+        dialog = TextDialog(self.name, self.text(), self.window())
+        self.dialog = dialog
+        dialog.accepted.connect(lambda: self._take(dialog.text()))
+        dialog.open()
+
+    def _take(self, text: str) -> None:
+        if "\n" in text and isinstance(self.edit, QLineEdit):
+            # the value outgrew its one-line field
+            self.grow.emit(text)
+            return
+        self.setText(text)
+        self.finished.emit()
+
+    #: A one-line field was given several lines: the form must rebuild it.
+    grow = Signal(str)
+
+
+class Inspector(QWidget):
+    """Shows one step or loop frame. Editing a field updates it and says so.
+
+    A variable's one field is its name and a loop's is its count; a fork has
+    the parameters the installed talkpipe acts on, if any.
+    """
+
+    #: A parameter of the shown node changed.
+    params_changed = Signal()
+    #: The field being typed in was left: the next change is a new edit.
+    editing_finished = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.node: Node | None = None
+        self.component: Component | None = None
+        self.editors: dict[str, QWidget] = {}
+        #: (step, parameter) being typed into when ``params_changed`` fires,
+        #: so a run of keystrokes can be undone as one change; else None.
+        self.typing: tuple[str, str] | None = None
+        self._annotations: dict[str, str] = {}
+        self._suggestion: dict[str, Any] = {}
+
+        self.title = QLabel()
+        self.title.setObjectName("title")
+        self.summary = QLabel()
+        self.summary.setWordWrap(True)
+        self.summary.setObjectName("muted")
+        self.types = QLabel()
+        self.types.setWordWrap(True)
+        self.types.setTextFormat(Qt.TextFormat.RichText)
+        self.types.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.issues = QLabel()
+        self.issues.setObjectName("issue")
+        self.issues.setWordWrap(True)
+        self.suggest = QPushButton()
+        self.suggest.setObjectName("suggest")
+        self.suggest.clicked.connect(self.apply_suggestion)
+
+        self.form_host = QWidget()
+        self.form = QFormLayout(self.form_host)
+        self.form.setContentsMargins(0, 0, 0, 0)
+        self.form.setFieldGrowthPolicy(
+            QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
+        )
+        # each field under its name: beside it, a long parameter name pushed
+        # the field past the edge of the panel, where it was cut off
+        self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+
+        inner = QWidget()
+        column = QVBoxLayout(inner)
+        column.setContentsMargins(8, 8, 8, 8)
+        for widget in (self.title, self.summary, self.types, self.issues, self.suggest):
+            column.addWidget(widget)
+        rule = QFrame()
+        rule.setFrameShape(QFrame.Shape.HLine)
+        column.addWidget(rule)
+        self.params_title = QLabel("<b>Parameters</b>")
+        column.addWidget(self.params_title)
+        column.addWidget(self.form_host)
+        column.addStretch(1)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(inner)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(scroll)
+        self.show_node(None, None)
+
+    # -- showing -----------------------------------------------------------
+
+    def show_node(self, node: Node | None, component: Component | None) -> None:
+        """Rebuild the form for ``node`` (or the empty state for None)."""
+        self.node, self.component = node, component
+        while self.form.rowCount():
+            self.form.removeRow(0)
+        self.editors = {}
+        self._annotations = {}
+        has_node = node is not None
+        for widget in (self.types, self.params_title, self.form_host):
+            widget.setVisible(has_node)
+        self.issues.setVisible(False)
+        self.suggest.setVisible(False)
+        if node is None:
+            self.title.setText("Nothing selected")
+            self.summary.setText(
+                "Click a step on the canvas to set its parameters and see "
+                "what it receives and emits."
+            )
+            return
+        self.title.setText(
+            {
+                "variable": f"@{node.name}  ·  variable",
+                "fork": "fork",
+                "loop": "Loop",
+            }.get(node.kind, f"{node.name}  ·  {node.kind}")
+        )
+        if component is None:
+            self.summary.setText(
+                "This component is not registered with the installed talkpipe. "
+                "The workflow will not run until it is installed or removed."
+            )
+            self.params_title.setVisible(False)
+            return
+        self.summary.setText(component.summary or "No description.")
+        # a parameter the step carries but the component does not take (a
+        # typo in a pasted script, say) gets a row too, so it can be cleared
+        strays = [
+            Param(name)
+            for name in node.params
+            if component.param(name) is None and name not in HIDDEN_PARAMS
+        ]
+        self.params_title.setVisible(bool(component.params or strays))
+        for param in (*component.params, *strays):
+            editor = self._editor_for(param, self._value(param.name))
+            label = QLabel(param.name)
+            tip = param.description or param.name
+            if param.annotation:
+                tip += f"\nType: {param.annotation}"
+            # a component that takes **kwargs accepts any name
+            if param.required:
+                label.setText(f"{param.name}  (required)")
+                tip += "\nRequired: the step cannot run without it."
+            if param in strays and not component.accepts_extra:
+                label.setText(f"{param.name}  (not a parameter of {node.name})")
+                label.setObjectName("stray")
+                tip = (
+                    f"{node.name} does not take a parameter called "
+                    f"{param.name}. Clear the field to remove it."
+                )
+            self._annotations[param.name] = param.annotation
+            label.setToolTip(tip)
+            editor.setToolTip(tip)
+            # a floor, so a long form scrolls instead of squeezing its rows
+            editor.setMinimumHeight(28)
+            self.form.addRow(label, editor)
+            self.editors[param.name] = editor
+
+    def _editor_for(self, param: Param, value: Any) -> QWidget:
+        default = param.default if param.default not in ("", "None") else ""
+        if _is_bool(param):
+            box = QComboBox()
+            box.addItem(f"default ({default})" if default else "default", None)
+            box.addItem("True", True)
+            box.addItem("False", False)
+            box.setCurrentIndex(0 if value is None else (1 if value else 2))
+            box.currentIndexChanged.connect(
+                lambda _i, name=param.name, b=box: self._store(name, b.currentData())
+            )
+            return box
+        field = ParamText(
+            param.name,
+            value_text(value),
+            f"default: {default}"
+            if default
+            else ("required" if param.required else "not set"),
+            _is_long(param),
+        )
+        field.changed.connect(lambda p=param, f=field: self._typed(p, f))
+        field.finished.connect(self.editing_finished)
+        field.grow.connect(lambda text, p=param: self._grow(p, text))
+        return field
+
+    def _typed(self, param: Param, field: ParamText) -> None:
+        """Every keystroke is stored, so the script follows what is typed."""
+        if self.node is None:
+            return
+        self.typing = (self.node.id, param.name)
+        try:
+            self._store(param.name, parse_value(field.text(), param.annotation))
+        finally:
+            self.typing = None
+
+    def _grow(self, param: Param, text: str) -> None:
+        self._store(param.name, parse_value(text, param.annotation))
+        self.show_node(self.node, self.component)
+        self.editing_finished.emit()
+
+    def _value(self, name: str) -> Any:
+        if self.node is None:
+            return None
+        if self.node.kind == "variable" and name == "name":
+            return self.node.name or None
+        return self.node.params.get(name)
+
+    def _store(self, name: str, value: Any) -> None:
+        if self.node is None:
+            return
+        if self.node.kind == "variable" and name == "name":
+            # typed with or without its @
+            written = "" if value is None else str(value).lstrip("@")
+            if written != self.node.name:
+                self.node.name = written
+                self.title.setText(f"@{written}  ·  variable")
+                self.params_changed.emit()
+            return
+        before = self.node.params.get(name)
+        if value is None:
+            self.node.params.pop(name, None)
+        else:
+            self.node.params[name] = value
+        if before != value or type(before) is not type(value):
+            self.params_changed.emit()
+
+    def commit(self) -> None:
+        """Store what has been typed but not yet confirmed.
+
+        A text field stores its value when it loses focus or Enter is
+        pressed; toolbar buttons and shortcuts do neither.
+        """
+        for name, editor in list(self.editors.items()):
+            if isinstance(editor, ParamText):
+                self._store(name, parse_value(editor.text(), self._annotations[name]))
+        self.editing_finished.emit()
+
+    def set_value(self, name: str, text: str) -> None:
+        """Type ``text`` into a parameter's editor, as a user would."""
+        editor = self.editors[name]
+        if isinstance(editor, QComboBox):
+            index = editor.findText(text)
+            editor.setCurrentIndex(max(index, 0))
+        elif isinstance(editor, ParamText):
+            editor.setText(text)
+            editor.finished.emit()
+
+    # -- types, problems and suggestions -----------------------------------
+
+    def show_types(
+        self,
+        receives: str,
+        emits: str,
+        issues: list[str],
+        suggestion: dict[str, Any] | None = None,
+    ) -> None:
+        """Fill in what flows in and out of the shown node."""
+        if self.node is None:
+            return
+        rows = []
+        kind = self.node.kind
+        # a variable that starts a pipeline receives nothing
+        if kind in ("segment", "fork") or (kind == "variable" and receives):
+            rows.append(("Receives", receives or "not known"))
+            if self.component is not None and self.component.declared:
+                rows.append(("Needs", self.component.requires))
+        if kind != "loop":
+            rows.append(("Emits", emits or "not known"))
+        self.types.setVisible(bool(rows))
+        self.types.setText(
+            "<table>"
+            + "".join(
+                f'<tr><td style="color:#6b7280;padding-right:8px">{label}</td>'
+                f"<td>{html.escape(text)}</td></tr>"
+                for label, text in rows
+            )
+            + "</table>"
+        )
+        self.issues.setVisible(bool(issues))
+        self.issues.setText("\n\n".join(issues))
+        pending = {
+            name: value
+            for name, value in (suggestion or {}).items()
+            if self.node.params.get(name) != value
+        }
+        self._suggestion = pending
+        self.suggest.setVisible(bool(pending))
+        if pending:
+            self.suggest.setText(f"Use {suggestion_text(pending)}")
+            self.suggest.setToolTip(
+                "talkpipe suggests this so the step reads the right part of "
+                "what it receives."
+            )
+
+    def apply_suggestion(self) -> None:
+        if self.node is None or not self._suggestion:
+            return
+        self.node.params.update(self._suggestion)
+        self._suggestion = {}
+        self.show_node(self.node, self.component)
+        self.params_changed.emit()

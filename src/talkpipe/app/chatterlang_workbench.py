@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import uuid
+import warnings
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -55,6 +56,12 @@ from talkpipe.util.constants import WORKBENCH_API_KEY, WORKBENCH_LOAD_MODULES
 __all__ = ["app", "is_loopback_host", "main"]
 
 logger = logging.getLogger(__name__)
+
+DEPRECATION_NOTICE = (
+    "chatterlang_workbench is deprecated and will be removed in a future "
+    "release. Use chatterlang_composer, the desktop workflow builder, "
+    'instead: pip install "talkpipe[composer]".'
+)
 
 
 def _load_configured_modules() -> None:
@@ -557,6 +564,10 @@ def _exit_without_waiting_for_requests() -> None:
 def main() -> None:
     configure_logging()
     log_type_warnings_only()
+    warnings.warn(DEPRECATION_NOTICE, DeprecationWarning, stacklevel=2)
+    # a DeprecationWarning is hidden by default outside __main__, and the
+    # person starting the command is who needs to read this
+    print(DEPRECATION_NOTICE, file=sys.stderr)
     parser = argparse.ArgumentParser(
         description="Start the ChatterLang Workbench, a browser-based IDE "
         "for developing and testing ChatterLang pipelines."

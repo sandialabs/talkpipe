@@ -53,3 +53,14 @@ TalkPipe is a Python toolkit for creating, testing, and deploying workflows that
 - When writing documentation for segments or sources, do not document the parameters.
 - When writing new sources or segments, use Annotated in the parameter lists to explain the type and purpose of each parameter.
 - Every source and segment declares its input and output types: annotate a decorated function's items (`Iterable[str]` -> `Iterator[int]`), or add `@declare_io` when the output depends on parameters such as `set_as`. Mark the fields of emitted models and TypedDicts `Content()` (one `primary=True`) or `Meta()`. Then run `TALKPIPE_CHECK_SIGNATURES=1 pytest`, which fails when a component emits something other than it declares. See [docs/architecture/types.md](docs/architecture/types.md).
+
+## The composer (`talkpipe.app.composer`)
+
+The desktop workflow builder behind `chatterlang_composer`. It needs PySide6,
+which only the `composer` extra installs and which is deliberately not part
+of `all`. Nothing outside `talkpipe.app.composer` may import it or PySide6,
+and its entry point must keep working (with an install hint) when PySide6 is
+absent. Its tests (`tests/talkpipe/app/composer`) are not collected without
+PySide6, so develop with `uv sync --all-extras` or
+`pip install -e ".[dev,all,composer]"`. `chatterlang_workbench` is deprecated
+in its favour: fix bugs there, add features to the composer.

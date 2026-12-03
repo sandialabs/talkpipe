@@ -29,7 +29,8 @@ Real-world usage examples and tutorials:
 ### 📚 [API Reference](api-reference/)
 Complete documentation for all TalkPipe commands and components:
 - [chatterlang_serve](api-reference/chatterlang-server.md) - Run a script as an API endpoint with a customizable web interface
-- [ChatterLang Workbench](api-reference/chatterlang-workbench.md) - Interactive web interface for writing and testing scripts interactively
+- [ChatterLang Composer](api-reference/chatterlang-composer.md) - Desktop application for building, running and serving pipelines by drag and drop (`talkpipe[composer]`)
+- [ChatterLang Workbench](api-reference/chatterlang-workbench.md) - Deprecated browser-based editor; use the Composer
 - [ChatterLang Script Runner](api-reference/chatterlang-script.md) - Run a script from the command line
 - [Documentation Generator](api-reference/talkpipe-ref.md) - Generate reference documentation for Segments and Sources
 - [Plugin Manager](api-reference/talkpipe-plugin-manager.md) - Manage and inspect TalkPipe plugins

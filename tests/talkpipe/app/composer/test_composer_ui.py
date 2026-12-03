@@ -1,0 +1,1466 @@
+"""The window, driven without a display."""
+
+import json
+
+import pytest
+from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from talkpipe.app.composer import components
+from talkpipe.app.composer.app import main
+from talkpipe.app.composer.model import Workflow, WorkflowError
+from talkpipe.app.composer.script import Reference
+from talkpipe.app.composer.ui.canvas import NODE_HEIGHT, NODE_WIDTH
+from talkpipe.app.composer.ui.main_window import MainWindow
+from talkpipe.app.composer.ui.palette import HELP_HINT
+
+
+@pytest.fixture(scope="session")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def window(app):
+    w = MainWindow()
+    w.confirm_discard = False
+    yield w
+    w.close()
+    w.deleteLater()
+
+
+def chain(window, *names):
+    """A source followed by segments, each added after the previous one."""
+    scene = window.scene
+    previous = scene.add_component("source", names[0])
+    nodes = [previous]
+    for name in names[1:]:
+        previous = scene.add_component("segment", name, None, previous.id)
+        nodes.append(previous)
+    return nodes
+
+
+def wait_for_runner(window, timeout_ms=60000):
+    loop = QEventLoop()
+    window.runner.finished.connect(lambda *_: loop.quit())
+    QTimer.singleShot(timeout_ms, loop.quit)
+    if window.runner.is_running():
+        loop.exec()
+
+
+def test_adding_steps_builds_the_script(window):
+    source, to_dict, out = chain(window, "echo", "toDict", "print")
+    source.params["data"] = "a,b"
+    to_dict.params["field_list"] = "_:text"
+    window.refresh()
+    assert window.script_view.toPlainText() == (
+        'INPUT FROM echo[data="a,b"]\n| toDict[field_list="_:text"]\n| print'
+    )
+    assert window.dirty
+    assert "*" in window.windowTitle()
+    assert window.scene.selected_node() is out
+
+
+def test_dropping_a_segment_near_a_step_attaches_it(window):
+    source = window.scene.add_component("source", "echo", QPointF(40, 40))
+    window.scene.drop_component("segment", "print", QPointF(40 + NODE_WIDTH + 60, 70))
+    (added,) = [n for n in window.workflow.nodes.values() if n.name == "print"]
+    assert window.workflow.upstream_of(added.id) == source.id
+    # far away: a pipeline of its own
+    window.scene.drop_component("segment", "firstN", QPointF(1500, 900))
+    (alone,) = [n for n in window.workflow.nodes.values() if n.name == "firstN"]
+    assert window.workflow.upstream_of(alone.id) is None
+    # a source never attaches
+    window.scene.drop_component("source", "echo", QPointF(60, 60))
+    assert len(window.workflow.chains()) == 3
+
+
+def test_dropping_between_two_steps_inserts(window):
+    source, out = chain(window, "echo", "print")
+    window.scene.add_component("segment", "firstN", None, source.id)
+    names = [n.name for n in window.workflow.chains()[0]]
+    assert names == ["echo", "firstN", "print"]
+    assert window.scene.items_by_id[out.id].pos().x() > 2 * NODE_WIDTH
+
+
+def test_links_can_be_made_and_refused(window):
+    source = window.scene.add_component("source", "echo")
+    other = window.scene.add_component("source", "echo")
+    seg = window.scene.add_component("segment", "print")
+    said = []
+    window.scene.message.connect(said.append)
+    assert window.scene.connect_nodes(source.id, seg.id)
+    assert not window.scene.connect_nodes(seg.id, other.id)
+    assert "source" in said[0]
+    window.scene.select(seg.id)
+    window.scene.delete_selection()
+    assert seg.id not in window.workflow.nodes
+    assert window.workflow.links == []
+
+
+def test_editing_a_parameter_updates_the_script(window):
+    (source,) = chain(window, "echo")
+    assert window.inspector.node is source
+    window.inspector.set_value("data", "x,y")
+    window.inspector.set_value("n", "2")
+    assert source.params == {"data": "x,y", "n": 2}
+    assert 'echo[data="x,y", n=2]' in window.script_view.toPlainText()
+    window.inspector.set_value("n", "")
+    assert "n" not in source.params
+
+
+def test_boolean_parameters_use_a_choice(window):
+    _, prompt = chain(window, "echo", "llmPrompt")
+    window.inspector.set_value("multi_turn", "False")
+    assert prompt.params["multi_turn"] is False
+    window.inspector.set_value("multi_turn", "nonsense")  # back to default
+    assert "multi_turn" not in prompt.params
+
+
+def test_nothing_selected_is_an_empty_inspector(window):
+    chain(window, "echo")
+    window.scene.clearSelection()
+    assert window.inspector.node is None
+    assert "Nothing selected" in window.inspector.title.text()
+
+
+def test_save_and_open_round_trip(window, tmp_path):
+    source, _ = chain(window, "echo", "print")
+    source.params["data"] = "a"
+    window.refresh()
+    before = window.script.text
+    target = tmp_path / "flow.tpflow"
+    window.save_to(target)
+    assert not window.dirty
+    assert json.loads(target.read_text())["format"] == 1
+    window.new_workflow()
+    assert window.script.text == ""
+    window.load(target)
+    assert window.script.text == before
+    assert "flow.tpflow" in window.windowTitle()
+    window.export_script(tmp_path / "flow.script")
+    assert (tmp_path / "flow.script").read_text().strip() == before
+    (tmp_path / "bad.tpflow").write_text("not json")
+    with pytest.raises(WorkflowError):
+        window.load(tmp_path / "bad.tpflow")
+
+
+def test_an_unknown_component_is_a_problem_not_a_crash(app):
+    w = Workflow()
+    w.add("noSuchSegment", "segment")
+    window = MainWindow(w)
+    window.confirm_discard = False
+    assert window.problems.count() == 1
+    assert "noSuchSegment" in window.problems.item(0).text()
+    window.problems.itemClicked.emit(window.problems.item(0))
+    assert window.scene.selected_node().name == "noSuchSegment"
+    window.close()
+
+
+def test_run_streams_the_output(window):
+    source, _ = chain(window, "echo", "print")
+    source.params["data"] = "alpha,beta"
+    window.refresh()
+    window.run()
+    assert not window.run_action.isEnabled()
+    wait_for_runner(window)
+    assert "alpha" in window.output.toPlainText()
+    assert "beta" in window.output.toPlainText()
+    assert window.run_action.isEnabled()
+
+
+def test_a_workflow_starting_with_a_segment_reads_the_input_box(window):
+    window.scene.add_component("segment", "print")
+    assert window.needs_input()
+    window.input_box.setPlainText("one\ntwo")
+    window.run()
+    wait_for_runner(window)
+    assert "one" in window.output.toPlainText()
+    assert "two" in window.output.toPlainText()
+
+
+def test_serving_needs_one_pipeline_that_starts_with_a_segment(window):
+    assert "nothing to serve" in window.serve_problem()
+    chain(window, "echo", "print")
+    assert "start with a segment" in window.serve_problem()
+    window.new_workflow()
+    window.scene.add_component("segment", "print")
+    assert window.serve_problem() is None
+    window.scene.add_component("segment", "firstN", QPointF(900, 900))
+    assert "single pipeline" in window.serve_problem()
+
+
+def test_tidy_lines_chains_up(window):
+    a, b = chain(window, "echo", "print")
+    window.scene.items_by_id[b.id].setPos(900, 700)
+    window.scene.tidy()
+    assert (a.y, b.y) == (40, 40)
+    assert b.x > a.x
+
+
+def test_palette_marks_what_fits_after_the_selected_step(window):
+    chain(window, "echo", "readFile")
+    picker = window.picker
+    assert picker.fit_of(window.library[("segment", "llmPrompt")]).status == "yes"
+    assert picker.fit_of(window.library[("segment", "scale")]).status == "no"
+    assert picker.fit_of(window.library[("segment", "lambda")]).status == "unknown"
+    assert "After <b>readFile</b>" in picker.context.text()
+    shown = picker.visible_names("segment")
+    assert shown.index("llmPrompt") < shown.index("scale")  # fitting first
+    picker.only_fitting.setChecked(True)
+    assert "scale" not in picker.visible_names("segment")
+    assert "llmPrompt" in picker.visible_names("segment")
+    picker.search.setText("prompt")
+    assert "print" not in picker.visible_names("segment")
+    window.scene.clearSelection()
+    assert picker.fit_of(window.library[("segment", "scale")]) is None
+
+
+def test_dragging_shows_the_fit_on_the_step_it_would_attach_to(window):
+    source = window.scene.add_component("source", "echo", QPointF(40, 40))
+    item = window.scene.items_by_id[source.id]
+    near = QPointF(40 + NODE_WIDTH + 30, 40 + NODE_HEIGHT / 2)
+    window.scene.drag_over("segment", "scale", near)
+    assert item.drop_hint == "no"
+    window.scene.drag_over("segment", "llmPrompt", near)
+    assert item.drop_hint == "yes"
+    window.scene.drag_over("segment", "llmPrompt", QPointF(2000, 2000))
+    assert item.drop_hint is None
+
+
+def test_an_attached_segment_is_pointed_at_the_content(window):
+    _, _, prompt = chain(window, "echo", "readFile", "llmPrompt")
+    assert prompt.params == {"field": "content"}
+    assert 'llmPrompt[field="content"]' in window.script.text
+    assert window.inspector.editors["field"].text() == "content"
+    assert not window.inspector.suggest.isVisibleTo(window.inspector)
+
+
+def test_a_mismatch_is_shown_on_the_step_and_listed(window):
+    source, prompt = chain(window, "echo", "llmPrompt")
+    source.params["data"] = "a"  # echo's required parameter: not the point here
+    window.inspector.set_value("set_as", "answer")
+    item = window.scene.items_by_id[prompt.id]
+    assert item.severity == "mismatch"
+    assert window.problems.count() == 1
+    assert "set_as" in window.inspector.issues.text()
+    assert "Problems (1)" in window.tabs.tabText(1)
+    window.inspector.set_value("set_as", "")
+    assert item.severity is None
+    assert window.problems.count() == 0
+
+
+def test_the_inspector_says_what_flows_in_and_out(window):
+    _, read = chain(window, "echo", "readFile")
+    text = window.inspector.types.text()
+    assert "Receives" in text
+    assert "ExtractionResult" in text
+    assert window.scene.items_by_id[read.id].emits.startswith("ExtractionResult")
+
+
+def test_a_cleared_suggestion_is_offered_again(window):
+    _, _, prompt = chain(window, "echo", "readFile", "llmPrompt")
+    window.inspector.set_value("field", "")
+    assert "field" not in prompt.params
+    assert window.inspector.suggest.isVisibleTo(window.inspector)
+    assert 'field="content"' in window.inspector.suggest.text()
+    window.inspector.suggest.click()
+    assert prompt.params == {"field": "content"}
+
+
+def test_clicking_a_component_shows_its_help_before_it_is_used(window):
+    picker = window.picker
+    # the hint is whole, not a placeholder Qt cuts off after one line
+    assert picker.help.toPlainText() == HELP_HINT
+    picker.show_component("segment", "llmPrompt")
+    text = picker.help.toPlainText()
+    assert "llmPrompt" in text
+    assert HELP_HINT not in text
+    # the docstring's opening line is the summary: it is shown once
+    assert text.count(window.library[("segment", "llmPrompt")].summary) == 1
+    assert "Parameters" in text
+    assert "system_prompt" in text
+    assert "temperature" in text
+    assert window.workflow.nodes == {}  # reading is not adding
+    picker.show_component("source", "echo")
+    assert "data" in picker.help.toPlainText()
+    assert "llmPrompt" not in picker.help.toPlainText()
+
+
+def test_a_pasted_script_becomes_steps(window):
+    window.import_script('INPUT FROM echo[data="a,b"] | firstN[n=1] | print')
+    assert [n.name for n in window.workflow.chains()[0]] == ["echo", "firstN", "print"]
+    assert len(window.scene.items_by_id) == 3
+    assert len(window.scene.links) == 2
+    assert window.dirty
+    assert window.scene.selected_node().name == "echo"
+    window.import_script("| print", replace=False)
+    assert len(window.workflow.chains()) == 2
+    window.import_script("| print")
+    assert len(window.workflow.chains()) == 1
+
+
+def test_the_paste_dialog_reports_what_it_cannot_draw(window, app):
+    window.paste_dialog("INPUT FROM echo -> later; later -> print")
+    dialog = window._paste_dialog
+    ok = dialog.buttons.button(dialog.buttons.StandardButton.Ok)
+    ok.click()
+    assert dialog.isVisible()
+    assert "named fork (-> later)" in dialog.problem.text()
+    assert window.workflow.nodes == {}
+    dialog.editor.setPlainText("INPUT FROM echo | print")
+    ok.click()
+    assert not dialog.isVisible()
+    assert len(window.workflow.nodes) == 2
+
+
+def test_the_prompt_source_takes_typed_lines(window, app):
+    chain(window, "prompt", "print")
+    assert window.has_prompt()
+    assert not window.prompt_row.isHidden()
+    assert window.input_box.isHidden()
+    assert not window.prompt_line.isEnabled()
+    window.run()
+    assert window.runner.interactive
+    assert window.prompt_line.isEnabled()
+    for line in ("first line", "second line"):
+        window.prompt_line.setText(line)
+        window.send_prompt_line()
+    window.end_prompt_input()
+    wait_for_runner(window)
+    lines = window.output.toPlainText().splitlines()
+    # each line is echoed as typed ("> ...") and then printed by the pipeline
+    assert lines.count("first line") == 1
+    assert lines.count("> second line") == 1
+    assert lines.count("second line") == 1
+    assert "\x1b" not in window.output.toPlainText()
+    assert not window.prompt_line.isEnabled()
+    assert window.run_action.isEnabled()
+
+
+def test_without_type_information_everything_still_works(app, monkeypatch):
+    """An older talkpipe: no fit marks, a notice, and a usable editor."""
+    from talkpipe.app.composer import components
+
+    monkeypatch.setattr(components, "_catalog", lambda: None)
+    components.clear_caches()
+    try:
+        window = MainWindow()
+        window.confirm_discard = False
+        _, out = chain(window, "echo", "print")
+        assert not window.typed
+        assert window.banner.isVisibleTo(window)
+        assert window.fits_after_node(out.id) is None
+        assert window.fit_status(out.id, "scale") is None
+        assert window.picker.fit_of(window.library[("segment", "scale")]) is None
+        assert "| print" in window.script.text
+        window.close()
+    finally:
+        monkeypatch.undo()
+        components.clear_caches()
+
+
+def test_a_configuration_key_in_a_script_is_not_reported_as_a_problem(window):
+    window.import_script("INPUT FROM echo[data=$a_key_nobody_set] | print")
+    assert window.problems.count() == 0
+    source = window.workflow.chains()[0][0]
+    assert window.scene.items_by_id[source.id].severity is None
+
+
+def test_a_script_that_does_not_parse_is_listed_once_and_blames_no_step(window):
+    (source,) = chain(window, "echo")
+    source.params["data"] = Reference("[")
+    window.refresh()
+    assert window.problems.count() == 1
+    assert window.scene.items_by_id[source.id].severity is None
+
+
+def test_opening_a_script_as_a_workflow_points_at_import(window, tmp_path):
+    (tmp_path / "flow.script").write_text("INPUT FROM echo | print")
+    with pytest.raises(WorkflowError, match="Import Script"):
+        window.load(tmp_path / "flow.script")
+    with pytest.raises(WorkflowError, match="No such file"):
+        window.load(tmp_path / "missing.tpflow")
+    (tmp_path / "damaged.tpflow").write_text('{"nodes": [{"id": "n1"}]}')
+    with pytest.raises(WorkflowError, match="not a talkpipe-composer workflow"):
+        window.load(tmp_path / "damaged.tpflow")
+
+
+def test_an_empty_input_box_is_no_items_and_says_so(window):
+    window.scene.add_component("segment", "print")
+    window.input_box.setPlainText("  ")
+    window.run()
+    wait_for_runner(window)
+    text = window.output.toPlainText()
+    assert "input box is empty" in text
+    assert text.strip().endswith("run again.")  # nothing was printed
+
+
+def test_stopping_is_not_reported_as_a_failure(window):
+    chain(window, "prompt", "print")
+    window.run()
+    window.stop()
+    assert window.output.toPlainText().endswith("[stopped]\n")
+    assert "exit code" not in window.output.toPlainText()
+    assert window.statusBar().currentMessage() == "Run stopped"
+    assert window.run_action.isEnabled()
+
+
+def test_the_port_cannot_change_under_a_running_server(window):
+    assert window.port.isEnabled()
+    window._on_started("serve")
+    assert not window.port.isEnabled()
+    window._on_finished("serve", 0)
+    assert window.port.isEnabled()
+
+
+def test_the_parameter_form_fits_the_panel(window, app):
+    chain(window, "echo", "llmPrompt")  # has long parameter names
+    window.show()
+    app.processEvents()
+    for editor in window.inspector.editors.values():
+        right = editor.mapTo(window.inspector, editor.rect().topRight()).x()
+        assert right <= window.inspector.width()
+
+
+def test_version_names_the_program(capsys):
+    with pytest.raises(SystemExit):
+        main(["--version"])
+    assert capsys.readouterr().out.startswith("chatterlang_composer ")
+
+
+def test_deleting_a_middle_step_links_its_neighbours(window):
+    _, first, second, out = chain(window, "echo", "firstN", "toList", "print")
+    window.scene.clearSelection()
+    for node in (first, second):
+        window.scene.items_by_id[node.id].setSelected(True)
+    window.scene.delete_selection()
+    assert [n.name for n in window.workflow.chains()[0]] == ["echo", "print"]
+    assert len(window.workflow.chains()) == 1
+    window.scene.select(out.id)
+    window.scene.delete_selection()
+    assert [n.name for n in window.workflow.chains()[0]] == ["echo"]
+
+
+def test_double_click_adds_after_the_selected_step(window):
+    source, _ = chain(window, "echo", "print")
+    window.scene.select(source.id)
+    window.picker.activated.emit("segment", "firstN")
+    assert [n.name for n in window.workflow.chains()[0]] == ["echo", "firstN", "print"]
+
+
+def test_a_later_pipeline_without_a_source_is_listed(window):
+    source, _ = chain(window, "echo", "print")
+    source.params["data"] = "a"
+    window.refresh()
+    assert window.problems.count() == 0
+    window.scene.add_component("segment", "firstN", QPointF(900, 900))
+    assert window.problems.count() == 1
+    assert "receives nothing" in window.problems.item(0).text()
+
+
+def test_a_new_step_never_pushes_the_others_out_of_view(window, app):
+    window.show()
+    app.processEvents()
+    nodes = chain(window, "echo", "firstN", "toList", "print", "print", "print")
+    app.processEvents()
+    shown = window.view.mapToScene(window.view.viewport().rect()).boundingRect()
+    for node in nodes:
+        assert shown.contains(window.scene.items_by_id[node.id].sceneBoundingRect())
+
+
+def test_typed_text_counts_without_leaving_the_field(window, tmp_path):
+    """Run, Save and Export are reached by buttons and shortcuts, which do
+    not take the focus away from the field being typed in."""
+    source, _ = chain(window, "echo", "print")
+    window.scene.select(source.id)
+    window.inspector.editors["data"].setText("typed")  # no Enter, no focus change
+    assert 'data="typed"' in window.script.text  # the script follows the typing
+    window.save_to(tmp_path / "flow.tpflow")
+    assert source.params == {"data": "typed"}
+    assert "typed" in (tmp_path / "flow.tpflow").read_text()
+    window.inspector.editors["data"].setText("again")
+    window.run()
+    wait_for_runner(window)
+    assert window.output.toPlainText().strip() == "again"
+    window.inspector.editors["data"].setText("exported")
+    window.export_script(tmp_path / "flow.script")
+    assert 'data="exported"' in (tmp_path / "flow.script").read_text()
+
+
+def test_the_keyboard_adds_components(window, app):
+    picker = window.picker
+    picker.search.setText("echo")
+    picker.focus_first_match()  # Enter or Down in the search box
+    assert picker.current_component().name == "echo"
+    QTest.keyClick(picker.tree, Qt.Key.Key_Return)
+    assert [n.name for n in window.workflow.nodes.values()] == ["echo"]
+    picker.search.setText("firstN")
+    picker.focus_first_match()
+    QTest.keyClick(picker.tree, Qt.Key.Key_Return)
+    assert [n.name for n in window.workflow.chains()[0]] == ["echo", "firstN"]
+
+
+def test_arrow_keys_move_the_selection(window):
+    a, b = chain(window, "echo", "print")
+    c, d = chain(window, "echo", "print")
+    scene = window.scene
+    scene.clearSelection()
+    scene.select_neighbour(1, 0)  # nothing selected: the first step
+    assert scene.selected_node() is a
+    scene.select_neighbour(1, 0)
+    assert scene.selected_node() is b
+    scene.select_neighbour(1, 0)  # stops at the end
+    assert scene.selected_node() is b
+    scene.select_neighbour(0, 1)
+    assert scene.selected_node() is d
+    scene.select_neighbour(-1, 0)
+    assert scene.selected_node() is c
+    scene.select_neighbour(0, -1)
+    assert scene.selected_node() is a
+    QTest.keyClick(window.view, Qt.Key.Key_Right)
+    assert scene.selected_node() is b
+
+
+def test_delete_is_a_shortcut_but_still_edits_text(window, app):
+    source, _ = chain(window, "echo", "print")
+    assert window.delete_action.shortcut().toString() == "Del"
+    window.show()
+    app.processEvents()
+    window.scene.select(source.id)
+    editor = window.inspector.editors["data"]
+    editor.setText("abc")
+    editor.setFocus()
+    editor.edit.setCursorPosition(0)
+    QTest.keyClick(editor.edit, Qt.Key.Key_Delete)
+    assert editor.text() == "bc"
+    assert source.id in window.workflow.nodes
+
+
+def test_undo_and_redo(window):
+    _, middle, _ = chain(window, "echo", "firstN", "print")
+    window.scene.select(middle.id)
+    window.inspector.set_value("n", "3")
+    before = window.script.text
+    window.scene.delete_selection()
+    assert "firstN" not in window.script.text
+    window.undo()
+    assert window.script.text == before  # the step, its value and its links
+    window.undo()
+    assert "n=3" not in window.script.text
+    window.redo()
+    window.redo()
+    assert "firstN" not in window.script.text
+    assert not window.redo_action.isEnabled()
+    window.undo()
+    # the form edits the restored step, not the one that was replaced
+    window.scene.select(window.workflow.chains()[0][1].id)
+    window.inspector.set_value("n", "5")
+    assert "firstN[n=5]" in window.script.text
+    # a replaced canvas comes back too
+    window.import_script("| print")
+    window.undo()
+    assert "firstN[n=5]" in window.script.text
+    window.new_workflow()
+    assert not window.undo_action.isEnabled()  # another workflow: no way back
+
+
+def test_unsaved_changes_can_be_saved_from_the_question(window, tmp_path, monkeypatch):
+    chain(window, "echo", "print")
+    window.path = tmp_path / "kept.tpflow"
+    window.confirm_discard = True
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Save
+    )
+    window.new_workflow()
+    assert "echo" in (tmp_path / "kept.tpflow").read_text()
+    assert window.workflow.nodes == {}
+    window.confirm_discard = False
+
+
+def test_a_file_that_cannot_be_written_is_reported(window, tmp_path, monkeypatch):
+    chain(window, "echo", "print")
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: said.append(a[2]))
+    window.path = tmp_path / "no-such-folder" / "flow.tpflow"
+    window.save()
+    assert "Could not write flow.tpflow" in said[0]
+    assert window.dirty
+
+
+def test_opening_fits_the_view_and_new_resets_it(window, app, tmp_path):
+    window.show()
+    app.processEvents()
+    nodes = chain(window, "echo", *["print"] * 7)
+    window.save_to(tmp_path / "long.tpflow")
+    window.new_workflow()
+    assert window.view.transform().m11() == 1.0
+    window.load(tmp_path / "long.tpflow")
+    app.processEvents()
+    assert window.view.transform().m11() < 1.0
+    shown = window.view.mapToScene(window.view.viewport().rect()).boundingRect()
+    for node in nodes:
+        assert shown.contains(window.scene.items_by_id[node.id].sceneBoundingRect())
+
+
+def test_a_link_that_replaces_another_says_so(window):
+    first, out = chain(window, "echo", "print")
+    other = window.scene.add_component("source", "echo")
+    said = []
+    window.scene.message.connect(said.append)
+    assert window.scene.connect_nodes(other.id, out.id)
+    assert "replaced the link from echo to print" in said[0]
+    assert window.workflow.downstream_of(first.id) is None
+    said.clear()
+    extra = window.scene.add_component("segment", "firstN")
+    window.scene.connect_nodes(out.id, extra.id)  # nothing replaced
+    assert said == []
+
+
+def test_a_parameter_the_component_does_not_take_can_be_cleared(window):
+    window.import_script('INPUT FROM echo[data="a"] | firstN[count=2] | print')
+    step = window.workflow.chains()[0][1]
+    window.scene.select(step.id)
+    assert "count" in window.inspector.editors
+    assert window.problems.count() == 1
+    assert "'count' is not a parameter of firstN" in window.problems.item(0).text()
+    window.inspector.set_value("count", "")
+    assert step.params == {}
+    assert window.problems.count() == 0
+
+
+def test_an_unknown_component_is_not_called_a_misfit(app):
+    w = Workflow()
+    w.add("noSuchSegment", "segment")
+    window = MainWindow(w)
+    window.confirm_discard = False
+    (item,) = window.scene.items_by_id.values()
+    assert item.severity == "error"  # drawn as "not known", not "does not fit"
+    window.close()
+
+
+def test_a_silent_run_says_why(window):
+    chain(window, "echo", "firstN")[0].params["data"] = "a"
+    window.scene.add_component("segment", "print", QPointF(900, 900))  # not linked
+    window.refresh()
+    window.run()
+    wait_for_runner(window)
+    text = window.output.toPlainText()
+    assert "without printing anything" in text
+    assert "Problems tab lists 1 thing" in text
+
+
+def test_the_component_panel_keeps_its_width(window, app):
+    window.show()
+    app.processEvents()
+    before = window.picker.width()
+    chain(window, "echo", "print")  # the legend appears with the selection
+    app.processEvents()
+    assert window.picker.legend.isVisibleTo(window)
+    assert window.picker.width() == before
+
+
+def test_the_link_dot_is_as_easy_to_catch_when_zoomed_out(window):
+    (source,) = chain(window, "echo")
+    item = window.scene.items_by_id[source.id]
+    near = item.out_port() + QPointF(20, 0)
+    assert not item.on_out_port(near)
+    assert item.on_out_port(near, zoom=0.4)  # 20 canvas units is 8 on screen
+
+
+def test_the_script_follows_each_keystroke_and_undo_takes_the_word(window, app):
+    source, _ = chain(window, "echo", "print")
+    window.scene.select(source.id)
+    window.show()
+    app.processEvents()
+    field = window.inspector.editors["data"]
+    field.setFocus()
+    before = len(window._undo)
+    seen = []
+    for letter in "abc":
+        QTest.keyClick(field.edit, letter)
+        seen.append(window.script.text.splitlines()[0])
+    assert seen == [
+        'INPUT FROM echo[data="a"]',
+        'INPUT FROM echo[data="ab"]',
+        'INPUT FROM echo[data="abc"]',
+    ]
+    assert field.text() == "abc"  # typing is never interrupted by a rebuild
+    assert len(window._undo) == before + 1  # three keystrokes, one change
+    window.undo()
+    assert "data" not in source_of(window).params
+    window.redo()
+    assert source_of(window).params == {"data": "abc"}
+
+
+def source_of(window):
+    return window.workflow.chains()[0][0]
+
+
+def test_a_prompt_gets_room_and_may_span_lines(window, app):
+    _, prompt, _ = chain(window, "echo", "llmPrompt", "print")
+    window.scene.select(prompt.id)
+    from PySide6.QtWidgets import QLineEdit, QPlainTextEdit
+
+    field = window.inspector.editors["system_prompt"]
+    assert isinstance(field.edit, QPlainTextEdit)
+    assert isinstance(window.inspector.editors["model"].edit, QLineEdit)
+    field.setText("You are terse.\nAnswer in one line.")
+    assert prompt.params["system_prompt"] == "You are terse.\nAnswer in one line."
+    # the step after a two-line value is still found on its own line
+    out = window.workflow.chains()[0][2]
+    line = window.script.line_of_node[out.id]
+    assert window.script.text.splitlines()[line - 1] == "| print"
+    assert window.script.node_at_line[line] == out.id
+
+
+def test_any_text_field_opens_large_and_grows_when_given_lines(window, app):
+    source, _ = chain(window, "echo", "print")
+    window.scene.select(source.id)
+    field = window.inspector.editors["data"]
+    field.expand.click()
+    field.dialog.editor.setPlainText("one\ntwo")
+    field.dialog.accept()
+    assert source.params["data"] == "one\ntwo"
+    from PySide6.QtWidgets import QPlainTextEdit
+
+    assert isinstance(window.inspector.editors["data"].edit, QPlainTextEdit)
+    assert window.inspector.editors["data"].text() == "one\ntwo"
+
+
+def test_a_multi_line_value_runs(window):
+    source, _ = chain(window, "echo", "print")
+    window.scene.select(source.id)
+    window.inspector.set_value("data", "first\nsecond")
+    window.run()
+    wait_for_runner(window)
+    assert window.output.toPlainText().strip() == "first\nsecond"
+
+
+MODULE = """
+from talkpipe.chatterlang import registry
+from talkpipe.pipe import core
+
+
+@registry.register_segment("{name}")
+@core.segment()
+def {name}(items, suffix: str = "!"):
+    \"\"\"Add a suffix to every item.\"\"\"
+    for item in items:
+        yield str(item) + suffix
+"""
+
+
+def module_file(tmp_path, name):
+    path = tmp_path / f"{name}_module.py"
+    path.write_text(MODULE.format(name=name))
+    return str(path)
+
+
+def test_run_with_config_names_modules_for_this_workflow(window, tmp_path):
+    path = module_file(tmp_path, "shoutOne")
+    assert ("segment", "shoutOne") not in window.library
+    source, _ = chain(window, "echo", "print")
+    source.params["data"] = "hi"
+    window.run_with_config()
+    dialog = window._run_config_dialog
+    dialog.modules.path_edit.setText(path)  # typed, Add not pressed
+    dialog.accept()
+    wait_for_runner(window)
+    assert window.workflow.modules == [path]
+    assert ("segment", "shoutOne") in window.library
+    assert "shoutOne" in window.picker.visible_names("segment")
+    window.scene.add_component("segment", "shoutOne", None, source.id)
+    assert window.problems.count() == 0
+    assert "suffix" in window.inspector.editors
+    window.run()  # plain Run keeps using what the workflow was given
+    wait_for_runner(window)
+    assert window.output.toPlainText().strip() == "hi!"
+    # and the list is saved with the workflow
+    window.save_to(tmp_path / "flow.tpflow")
+    saved = json.loads((tmp_path / "flow.tpflow").read_text())
+    assert saved["settings"]["modules"] == [path]
+
+
+def test_settings_modules_apply_to_every_workflow(window, tmp_path, app):
+    from talkpipe.app.composer import settings
+
+    path = module_file(tmp_path, "shoutTwo")
+    try:
+        window.settings_dialog()
+        window._settings_dialog.modules.add(path)
+        window._settings_dialog.accept()
+        assert settings.global_modules() == [path]
+        assert ("segment", "shoutTwo") in window.library
+        window.new_workflow()
+        assert window.all_modules() == [path]
+        other = MainWindow()
+        other.confirm_discard = False
+        assert ("segment", "shoutTwo") in other.library
+        other.close()
+    finally:
+        settings.set_global_modules([])
+
+
+def test_a_module_that_cannot_load_is_a_problem_not_a_crash(window, tmp_path):
+    broken = tmp_path / "broken.py"
+    broken.write_text("raise RuntimeError('no good')")
+    window.set_workflow_modules([str(broken), str(tmp_path / "missing.py")])
+    texts = [window.problems.item(i).text() for i in range(window.problems.count())]
+    assert any("no good" in t for t in texts)
+    assert any("does not exist" in t for t in texts)
+
+
+def test_an_opened_workflows_modules_are_only_loaded_when_agreed(
+    window, tmp_path, monkeypatch
+):
+    from PySide6.QtWidgets import QMessageBox
+
+    path = module_file(tmp_path, "shoutThree")
+    saved = tmp_path / "flow.tpflow"
+    saved.write_text(
+        json.dumps(
+            {
+                "format": 1,
+                "nodes": [{"id": "n1", "name": "shoutThree", "kind": "segment"}],
+                "links": [],
+                "settings": {"modules": [path]},
+            }
+        )
+    )
+    window.confirm_discard = True
+    asked = []
+
+    def decline(*args, **kwargs):
+        asked.append(args[2])
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(QMessageBox, "question", decline)
+    window.load(saved)
+    assert path in asked[0]
+    assert ("segment", "shoutThree") not in window.library
+    assert window.all_modules() == []  # not handed to Run either
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes
+    )
+    window.load(saved)
+    assert ("segment", "shoutThree") in window.library
+    assert window.all_modules() == [path]
+    window.confirm_discard = False
+
+
+def test_run_and_serve_have_drop_downs(window):
+    run = [a.text() for a in window.run_button.menu().actions()]
+    serve = [a.text() for a in window.serve_button.menu().actions()]
+    assert run == ["▶ Run", "Run with Config…"]
+    assert serve == ["⇄ Serve", "Serve Settings…"]
+    assert window.run_button.defaultAction() is window.run_action
+
+
+def test_the_served_form_follows_the_first_step_or_the_settings(window):
+    assert window.form_config() is None  # nothing to go on: talkpipe's own form
+    window.import_script('| llmPrompt[field="query"] | print')
+    assert window.suggested_form_fields() == ["query"]
+    assert [f["name"] for f in window.form_config()["fields"]] == ["query"]
+    window.serve_settings_dialog()
+    dialog = window._serve_dialog
+    dialog.title.setText("Ask the handbook")
+    dialog.use_suggested()
+    dialog.add_field({"name": "tone", "type": "select"})
+    dialog.accept()
+    assert dialog.isVisible()  # a select needs options
+    assert "options" in dialog.problem.text()
+    dialog.table.cellWidget(1, 5).setText("brief, detailed")
+    dialog.accept()
+    assert not dialog.isVisible()
+    config = window.form_config()
+    assert config["title"] == "Ask the handbook"
+    assert [f["name"] for f in config["fields"]] == ["query", "tone"]
+    assert config["fields"][1]["options"] == ["brief", "detailed"]
+    assert window.dirty
+    window.undo()
+    assert window.workflow.serve_settings == {}
+
+
+def test_serving_uses_the_form(window, tmp_path):
+    import urllib.request
+
+    window.import_script('| toDict[field_list="question:q"] | print')
+    window.set_serve_settings(
+        {
+            "title": "Composer test form",
+            "fields": [{"name": "question", "type": "textarea", "required": True}],
+        }
+    )
+    window.port.setValue(28733)
+    window.serve()
+    try:
+        page = ""
+        for _ in range(60):
+            loop = QEventLoop()
+            QTimer.singleShot(250, loop.quit)
+            loop.exec()
+            try:
+                with urllib.request.urlopen(
+                    "http://localhost:28733/stream", timeout=2
+                ) as response:
+                    page = response.read().decode()
+                break
+            except OSError:
+                continue
+        assert "Composer test form" in page
+        assert "question" in window.output.toPlainText()
+    finally:
+        window.stop()
+
+
+def test_panels_can_be_hidden_to_make_room(window, app):
+    window.show()
+    app.processEvents()
+    assert list(window.docks) == ["Components", "Selected step", "Workflow"]
+    toggle = window.docks["Components"].toggleViewAction()
+    assert toggle.shortcut().toString() == "Ctrl+1"
+    width = window.view.width()
+    toggle.trigger()
+    app.processEvents()
+    assert window.docks["Components"].isHidden()
+    assert window.view.width() > width
+    toggle.trigger()
+    app.processEvents()
+    assert not window.docks["Components"].isHidden()
+
+
+needs_required = pytest.mark.skipif(
+    not any(p.required for c in components.load_components() for p in c.params),
+    reason="the installed talkpipe does not say which parameters are required",
+)
+
+
+@needs_required
+def test_a_required_parameter_is_marked_and_missed(window):
+    source, _ = chain(window, "echo", "print")
+    window.scene.select(source.id)
+    texts = [window.problems.item(i).text() for i in range(window.problems.count())]
+    assert texts == [
+        "echo: echo needs a value for 'data'. Set it in the step's parameters."
+    ]
+    assert window.scene.items_by_id[source.id].severity == "possible"
+    field = window.inspector.editors["data"]
+    assert field.edit.placeholderText() == "required"
+    labels = [
+        window.inspector.form.itemAt(i).widget().text()
+        for i in range(window.inspector.form.count())
+        if hasattr(window.inspector.form.itemAt(i).widget(), "text")
+    ]
+    assert "data  (required)" in labels
+    assert "n  (required)" not in labels
+    window.picker.show_component("source", "echo")
+    assert "required" in window.picker.help.toPlainText()
+    field.setText("x")
+    assert window.problems.count() == 0
+    assert window.scene.items_by_id[source.id].severity is None
+
+
+def test_a_component_that_takes_anything_has_no_stray_parameters(window):
+    takes_any = [c for c in window.library.values() if c.accepts_extra]
+    if not takes_any:
+        pytest.skip("no component here takes extra parameters")
+    component = takes_any[0]
+    assert component.param("kwargs") is None  # never offered as a field
+    node = window.scene.add_component(component.kind, component.name)
+    node.params["anything_at_all"] = 1
+    window.refresh()
+    texts = [window.problems.item(i).text() for i in range(window.problems.count())]
+    assert not any("anything_at_all" in t for t in texts)
+
+
+# -- loops, forks and variables --------------------------------------------
+
+
+def problems(window):
+    return [window.problems.item(i).text() for i in range(window.problems.count())]
+
+
+def forked(window):
+    """echo -> fork -> (scale | firstN) -> toList, built as a user would."""
+    scene = window.scene
+    source = scene.add_component("source", "echo")
+    source.params["data"] = "1,2"
+    window._on_palette_activated("fork", "Fork")  # after the selected step
+    fork = scene.selected_node()
+    top = scene.add_component("segment", "scale", None, fork.id)
+    scene.select(fork.id)
+    window._on_palette_activated("segment", "firstN")  # a second branch
+    low = scene.selected_node()
+    join = scene.add_component("segment", "toList", None, top.id)
+    assert scene.connect_nodes(low.id, join.id)
+    return source, fork, top, low, join
+
+
+def test_the_component_list_offers_flow_constructs(window):
+    picker = window.picker
+    assert picker.tree.topLevelItem(0).text(0) == "Flow"
+    assert picker.visible_names("fork") == ["Variable", "Fork", "Loop"]
+    picker.search.setText("loop")
+    assert "Loop" in picker.visible_names("loop")
+    picker.show_component("loop", "Loop")
+    assert "LOOP 3 TIMES" in picker.help.toPlainText()
+    picker.show_component("fork", "Fork")
+    assert "declare" not in picker.help.toPlainText()  # that is about components
+    # a search still goes to the first match that is a component
+    picker.search.setText("echo")
+    picker.focus_first_match()
+    assert picker.current_component().name == "echo"
+
+
+def test_a_fork_is_built_by_linking_branches(window):
+    source, fork, top, low, join = forked(window)
+    assert fork.kind == "fork"
+    assert window.workflow.upstream_of(fork.id) == source.id
+    # the second branch was put under the first
+    assert (low.x, low.y > top.y) == (top.x, True)
+    assert window.script_view.toPlainText() == (
+        'INPUT FROM echo[data="1,2"]\n| fork(\n  scale,\n  firstN\n)\n| toList'
+    )
+    assert sorted(window.workflow.inputs_of(join.id)) == sorted([top.id, low.id])
+    assert len(window.scene.links) == 5
+    assert window.scene.items_by_id[fork.id].detail() == "2 branches"
+    # a step dropped on the fork starts a third branch; one added after a
+    # branch's last step goes in before the branches rejoin
+    third = window.scene.drop_component(
+        "variable", "Variable", QPointF(fork.x + 100, fork.y + 40)
+    )
+    assert (third.kind, third.name) == ("variable", "x")
+    assert window.workflow.inputs_of(third.id) == [fork.id]
+    extra = window.scene.add_component("segment", "cast", None, low.id)
+    assert window.workflow.inputs_of(join.id).count(extra.id) == 1
+    assert low.id not in window.workflow.inputs_of(join.id)
+    assert "  firstN\n  | cast,\n  @x\n)" in window.script_view.toPlainText()
+
+
+def test_links_the_script_could_not_say_are_refused_with_the_reason(window):
+    _source, fork, _top, _low, join = forked(window)
+    scene = window.scene
+    other = scene.add_component("source", "echo")
+    stray = scene.add_component("segment", "firstN", None, other.id)
+    said = []
+    scene.message.connect(said.append)
+    before = list(window.workflow.links)
+    assert not scene.connect_nodes(stray.id, join.id)
+    assert "Only another branch of the same fork" in said[-1]
+    assert not scene.connect_nodes(fork.id, join.id)
+    assert "at least one step" in said[-1]
+    assert not scene.connect_nodes(join.id, fork.id)
+    assert "Loop frame" in said[-1]
+    assert window.workflow.links == before
+    # a link that takes a branch away says what went with it
+    assert scene.connect_nodes(other.id, _low.id)
+    assert "replaced the link from fork to firstN" in said[-1]
+    assert "from echo to firstN" in said[-1]
+    assert "from firstN to toList" in said[-1]  # it no longer rejoins
+
+
+def test_a_branch_that_does_not_rejoin_is_listed(window):
+    _source, fork, *_ = forked(window)
+    loose = window.scene.add_component("segment", "print", None, fork.id)
+    assert any(
+        t.startswith("print: this branch ends here") and "reach toList too" in t
+        for t in problems(window)
+    )
+    assert window.scene.items_by_id[loose.id].severity == "possible"
+    lone = window.scene.add_component("fork", "Fork")
+    assert any("fork: this fork has no branches yet" in t for t in problems(window))
+    assert window.scene.items_by_id[lone.id].detail().startswith("no branches yet")
+    assert "fork(\n  scale,\n  firstN,\n  print\n)" in window.script_view.toPlainText()
+
+
+def test_deleting_a_fork_or_the_step_where_its_branches_rejoin(window):
+    _source, fork, top, low, join = forked(window)
+    scene = window.scene
+    out = scene.add_component("segment", "print", None, join.id)
+    scene.select(join.id)
+    scene.delete_selection()
+    # the branches now rejoin at the step that followed
+    assert sorted(window.workflow.inputs_of(out.id)) == sorted([top.id, low.id])
+    assert window.script_view.toPlainText().endswith("  firstN\n)\n| print")
+    scene.select(low.id)
+    scene.delete_selection()  # a whole branch: it just goes
+    assert window.workflow.outputs_of(fork.id) == [top.id]
+    window.undo()
+    scene.select(fork.id)
+    scene.delete_selection()
+    # its branches are pipelines of their own; one stays linked onwards
+    assert [[n.name for n in c] for c in window.workflow.chains()] == [
+        ["echo"],
+        ["scale", "print"],
+        ["firstN"],
+    ]
+    window.undo()
+    assert len(window.workflow.inputs_of(out.id)) == 2
+    assert fork.id in window.workflow.nodes
+
+
+def test_the_panel_edits_a_variable_a_fork_and_a_loop(window):
+    scene = window.scene
+    source, fork, _top, _low, join = forked(window)
+    kept = scene.add_component("variable", "Variable", None, join.id)
+    assert window.inspector.title.text() == "@x  ·  variable"
+    assert list(window.inspector.editors) == ["name"]
+    window.inspector.set_value("name", "@totals")  # with or without the @
+    assert kept.name == "totals"
+    assert window.script_view.toPlainText().endswith("| toList\n| @totals")
+    assert scene.items_by_id[kept.id].title() == "@totals"
+    window.inspector.set_value("name", "2 many")
+    assert any("@2 many: a variable needs a name" in t for t in problems(window))
+    window.inspector.set_value("name", "totals")
+    window.undo()
+    assert window.workflow.nodes[kept.id].name == "2 many"
+    window.redo()
+
+    fork = window.workflow.nodes[fork.id]  # undo put a copy in its place
+    scene.select(fork.id)
+    assert window.inspector.title.text() == "fork"
+    assert list(window.inspector.editors) == ["mode", "max_queue_size", "num_threads"]
+    window.inspector.set_value("mode", "round_robin")
+    assert '| fork([mode="round_robin"]\n' in window.script_view.toPlainText()
+    assert not any("mode" in t for t in problems(window))
+    window.inspector.set_value("mode", "")
+    assert "| fork(\n" in window.script_view.toPlainText()
+
+    loop = scene.add_component("loop", "Loop")
+    assert scene.selected_node() is loop
+    assert window.inspector.title.text() == "Loop"
+    assert window.inspector.types.isHidden()
+    window.inspector.set_value("times", "7")
+    assert loop.times == 7
+    assert "LOOP 7 TIMES {" in window.script_view.toPlainText()
+    assert scene.frames[loop.id].title() == "LOOP 7 TIMES"
+    window.inspector.set_value("times", "often")
+    assert any(t.startswith("LOOP: the number of times") for t in problems(window))
+    assert "LOOP 1 TIMES {" in window.script_view.toPlainText()
+    assert any("LOOP: this loop is empty" in t for t in problems(window))
+    window.problems.setCurrentRow(window.problems.count() - 1)
+    window._on_problem_clicked(window.problems.currentItem())
+    assert scene.selected_node() is loop
+    assert source.id in window.workflow.nodes
+
+
+def test_types_flow_through_forks_variables_and_loops(window):
+    window.import_script(
+        'INPUT FROM echo[data="1"] | cast[cast_type="int"] '
+        "| fork(scale[multiplier=2] | toList, firstN) | @x; "
+        "LOOP 2 TIMES { INPUT FROM @x | toList | @x }; INPUT FROM @x | print"
+    )
+    flow = window.workflow
+    first, body, last = flow.chains()
+    _echo, cast, fork, _scale, to_list, first_n, kept = first
+    assert window.problems.count() == 0
+    emits = {n.id: window.emits_of(n.id) for n in flow.nodes.values()}
+    assert emits[fork.id] == emits[kept.id] == "list[int | float] | int"
+    assert emits[to_list.id] == "list[int | float]"
+    # the loop changes what the variable holds, so after it nobody knows
+    assert emits[body[0].id] == "list[int | float] | int"
+    assert emits[last[0].id] == emits[last[1].id] == "unknown"
+    assert window.scene.items_by_id[kept.id].emits == emits[kept.id]
+
+    window.scene.select(first_n.id)  # a branch receives what the fork does
+    assert "<td>int</td>" in window.inspector.types.text()
+    window.scene.select(kept.id)  # after the fork: what all branches emit
+    assert "Receives" in window.inspector.types.text()
+    assert "list[int | float] | int" in window.inspector.types.text()
+    window.scene.select(body[0].id)  # a variable that starts a pipeline
+    assert "Receives" not in window.inspector.types.text()
+
+    # what fits is asked for the place the new step would take
+    assert window.fit_status(cast.id, "scale") == "yes"
+    assert window.fit_status(fork.id, "scale") == "yes"  # a new branch
+    assert window.fit_status(to_list.id, "scale") == "no"  # inside a branch
+    assert window.fit_status(kept.id, "scale") == "possible"  # after the fork
+    assert window.fit_status(body[1].id, "print") == "yes"
+    # a step attached after the fork's branches gets its field from all of it
+    window.scene.select(kept.id)
+    assert "After <b>@x</b>" in window.picker.context.text()
+    window.scene.select(next(iter(flow.loops)))
+    assert window.picker.context.text().startswith("Drag a source")
+
+
+def test_a_loop_frame_holds_the_pipelines_that_start_in_it(window, app):
+    scene = window.scene
+    outside = scene.add_component("source", "echo")
+    loop = scene.add_component("loop", "Loop")
+    # with the frame selected, what is added goes inside it
+    window._on_palette_activated("variable", "Variable")
+    read = scene.selected_node()
+    out = scene.add_component("segment", "print", None, read.id)
+    assert window.script_view.toPlainText() == (
+        "INPUT FROM echo;\nLOOP 3 TIMES {\n  INPUT FROM @x\n  | print\n}"
+    )
+    scene.select(loop.id)
+    window._on_palette_activated("source", "echo")
+    second = scene.selected_node()
+    assert second.y > read.y
+    assert loop.contains(second.x + 10, second.y + NODE_HEIGHT)
+    assert [n.id for n in window.workflow.outline(loop.id)] == [read.id, second.id]
+
+    # moving the frame moves what is in it, and nothing else
+    places = {n.id: (n.x, n.y) for n in (read, out, second, outside)}
+    scene.move_frame(loop.id, 300, 40)
+    assert (read.x, read.y) == (places[read.id][0] + 300, places[read.id][1] + 40)
+    assert (out.x, second.y) == (places[out.id][0] + 300, places[second.id][1] + 40)
+    assert (outside.x, outside.y) == places[outside.id]
+    assert scene.items_by_id[out.id].pos().x() == out.x
+    assert len(window.workflow.outline(loop.id)) == 2
+
+    # so does dragging it by its title
+    window.show()
+    window.view.resetTransform()
+    app.processEvents()
+    grip = window.view.mapFromScene(QPointF(loop.x + 60, loop.y + 10))
+    QTest.mousePress(window.view.viewport(), Qt.MouseButton.LeftButton, pos=grip)
+    QTest.mouseMove(window.view.viewport(), grip + QPoint(15, 10))
+    QTest.mouseMove(window.view.viewport(), grip + QPoint(30, 20))
+    QTest.mouseRelease(
+        window.view.viewport(), Qt.MouseButton.LeftButton, pos=grip + QPoint(30, 20)
+    )
+    assert scene.selected_node() is loop
+    assert (read.x, read.y) == (places[read.id][0] + 330, places[read.id][1] + 60)
+    assert (outside.x, outside.y) == places[outside.id]
+    assert window.dirty
+
+    # a frame too small to hold a pipeline's first step no longer has it
+    scene.resize_frame(loop.id, 400, 100)
+    assert window.script_view.toPlainText().startswith(
+        "INPUT FROM echo;\nLOOP 3 TIMES {\n  INPUT FROM @x\n  | print\n};"
+    )
+    scene.resize_frame(loop.id, 10, 10)  # there is a smallest size
+    assert (loop.width, loop.height) == (160, 90)
+    assert "LOOP 3 TIMES {\n};" in window.script_view.toPlainText()
+    window.undo()
+    window.undo()
+    assert len(window.workflow.outline(loop.id)) == 2
+
+    # deleting the frame leaves its pipelines, which then run once
+    scene.select(loop.id)
+    scene.delete_selection()
+    assert not window.workflow.loops
+    assert not scene.frames
+    assert "LOOP" not in window.script_view.toPlainText()
+    assert len(window.workflow.nodes) == 4
+    window.undo()
+    assert list(scene.frames) == [loop.id]
+
+
+def test_dragging_a_step_into_a_frame_puts_its_pipeline_in_the_loop(window, app):
+    scene = window.scene
+    loop = scene.add_component("loop", "Loop")
+    source = scene.drop_component("source", "echo", QPointF(900, 600))
+    assert window.workflow.outline(loop.id) == []
+    window.show()
+    window.view.resetTransform()
+    app.processEvents()
+    grip = window.view.mapFromScene(QPointF(source.x + 100, source.y + 40))
+    drop = window.view.mapFromScene(QPointF(loop.x + 150, loop.y + 90))
+    QTest.mousePress(window.view.viewport(), Qt.MouseButton.LeftButton, pos=grip)
+    QTest.mouseMove(window.view.viewport(), (grip + drop) / 2)
+    QTest.mouseMove(window.view.viewport(), drop)
+    QTest.mouseRelease(window.view.viewport(), Qt.MouseButton.LeftButton, pos=drop)
+    assert window.workflow.outline(loop.id) == [source]
+    assert window.script_view.toPlainText() == "LOOP 3 TIMES {\n  INPUT FROM echo\n}"
+    window.undo()  # a move can be taken back
+    assert window.script_view.toPlainText() == "LOOP 3 TIMES {\n};\nINPUT FROM echo"
+
+
+def test_tidy_fit_and_the_arrow_keys_with_forks_and_loops(window, app):
+    window.import_script(
+        "INPUT FROM echo | fork(scale, firstN | cast) | print; "
+        "LOOP 2 TIMES { INPUT FROM @x | print }"
+    )
+    scene, flow = window.scene, window.workflow
+    script = window.script_view.toPlainText()
+    for item in scene.items_by_id.values():
+        item.setPos(item.pos().x() * 0.7 + 13, item.pos().y() * 1.1)
+    scene.tidy()
+    assert window.script_view.toPlainText() == script
+    (loop,) = flow.loops.values()
+    frame = scene.frames[loop.id]
+    assert (frame.pos().x(), frame.pos().y()) == (loop.x, loop.y)
+    assert frame.boundingRect().width() >= loop.width
+    inside = flow.chains(loop.id)[0]
+    assert all(
+        frame.sceneBoundingRect().contains(scene.items_by_id[n.id].sceneBoundingRect())
+        for n in inside
+    )
+    window.show()
+    app.processEvents()
+    window.view.zoom_to_fit()
+    shown = window.view.mapToScene(window.view.viewport().rect()).boundingRect()
+    assert shown.contains(frame.sceneBoundingRect())
+
+    echo = flow.chains()[0][0]
+    scene.select(echo.id)
+    walked = []
+    for _ in range(6):
+        scene.select_neighbour(1, 0)
+        walked.append(scene.selected_node().name)
+    assert walked == ["fork", "scale", "firstN", "cast", "print", "print"]
+    scene.select_neighbour(0, 1)
+    assert scene.selected_node() is inside[-1]
+    scene.select(loop.id)
+    scene.select_neighbour(1, 0)  # from a frame: into it
+    assert scene.selected_node() is inside[0]
+
+
+def test_serving_takes_a_fork_but_not_a_loop_or_a_variable_source(window):
+    scene = window.scene
+    fork = scene.add_component("fork", "Fork")
+    scene.add_component("segment", "print", None, fork.id)
+    scene.add_component("segment", "firstN", None, fork.id)
+    assert window.serve_problem() is None
+    assert window.needs_input()
+    loop = scene.add_component("loop", "Loop")
+    assert "loop" in window.serve_problem()
+    scene.select(loop.id)
+    scene.delete_selection()
+    assert window.serve_problem() is None
+    scene.select(fork.id)
+    scene.delete_selection()
+    window.new_workflow()
+    read = scene.add_component("variable", "Variable")
+    scene.add_component("segment", "print", None, read.id)
+    assert "'@x' variable" in window.serve_problem()
+    assert not window.needs_input()
+
+
+def test_a_workflow_with_everything_is_saved_and_opened(window, tmp_path):
+    text = (
+        'INPUT FROM echo[data="1"] | cast[cast_type="int"] | @x; '
+        "LOOP 3 TIMES { INPUT FROM @x | fork(scale[multiplier=2], scale) | @x }; "
+        "INPUT FROM @x | print"
+    )
+    window.import_script(text)
+    script = window.script_view.toPlainText()
+    (loop,) = window.workflow.loops.values()
+    size = (loop.x, loop.y, loop.width, loop.height)
+    target = tmp_path / "all.tpflow"
+    window.save_to(target)
+    assert json.loads(target.read_text())["format"] == 2
+    window.new_workflow()
+    window.load(target)
+    assert window.script_view.toPlainText() == script
+    (loop,) = window.workflow.loops.values()
+    assert (loop.x, loop.y, loop.width, loop.height) == size
+    assert len(window.scene.frames) == 1
+    assert not window.dirty
+    # a workflow of straight pipelines is still a file older versions open
+    window.import_script("INPUT FROM echo | print")
+    window.save_to(target)
+    assert json.loads(target.read_text())["format"] == 1
+
+
+def test_run_executes_a_loop(window):
+    window.import_script(
+        'INPUT FROM echo[data="1"] | cast[cast_type="int"] | @x; '
+        "LOOP 3 TIMES { INPUT FROM @x | scale[multiplier=2] | @x }; "
+        "INPUT FROM @x | print"
+    )
+    assert not window.needs_input()
+    window.run()
+    wait_for_runner(window)
+    assert window.output.toPlainText().split() == ["8"]
+
+
+def test_run_executes_a_fork(window):
+    source, _fork, top, low, join = forked(window)
+    source.params["data"] = "1,2,3"
+    top.params["multiplier"] = 10
+    low.params["n"] = 1
+    cast = window.scene.add_component("segment", "cast", None, source.id)
+    cast.params["cast_type"] = "int"
+    window.scene.add_component("segment", "print", None, join.id)
+    window.refresh()
+    assert window.script_view.toPlainText() == (
+        'INPUT FROM echo[data="1,2,3"]\n| cast[cast_type="int"]\n| fork(\n'
+        "  scale[multiplier=10],\n  firstN[n=1]\n)\n| toList\n| print"
+    )
+    window.run()
+    wait_for_runner(window)
+    # every item goes down both branches; the branches run side by side, so
+    # the order they are merged in is not fixed
+    printed = window.output.toPlainText().strip()
+    assert sorted(json.loads(printed)) == [1, 10, 20, 30]
+
+
+def test_a_loop_added_to_a_selected_frame_goes_inside_it(window):
+    scene = window.scene
+    outer = scene.add_component("loop", "Loop")
+    window._on_palette_activated("loop", "Loop")
+    inner = scene.selected_node()
+    assert window.workflow.container_of(inner) == outer.id
+    window._on_palette_activated("source", "echo")
+    source = scene.selected_node()
+    assert window.script_view.toPlainText() == (
+        "LOOP 3 TIMES {\n  LOOP 3 TIMES {\n    INPUT FROM echo\n  }\n}"
+    )
+    assert scene.frames[inner.id].zValue() > scene.frames[outer.id].zValue()
+    before = (inner.x, source.y)
+    scene.move_frame(outer.id, 50, 70)  # everything in it goes along
+    assert (inner.x, source.y) == (before[0] + 50, before[1] + 70)
+    scene.tidy()
+    assert window.workflow.container_of(inner) == outer.id
+    assert window.workflow.container_of(source) == inner.id
+
+
+def test_the_mouse_links_branches_and_resizes_a_frame(window, app):
+    scene = window.scene
+    fork = scene.add_component("fork", "Fork")
+    one = scene.drop_component("segment", "print", QPointF(700, 100))
+    two = scene.drop_component("segment", "firstN", QPointF(700, 300))
+    loop = scene.drop_component("loop", "Loop", QPointF(100, 400))
+    window.show()
+    window.view.resetTransform()
+    app.processEvents()
+    port = window.view.mapFromScene(scene.items_by_id[fork.id].out_port())
+    for target in (one, two):  # a fork keeps every link drawn out of it
+        end = window.view.mapFromScene(QPointF(target.x + 50, target.y + 40))
+        QTest.mousePress(window.view.viewport(), Qt.MouseButton.LeftButton, pos=port)
+        QTest.mouseMove(window.view.viewport(), end)
+        QTest.mouseRelease(window.view.viewport(), Qt.MouseButton.LeftButton, pos=end)
+    assert window.workflow.outputs_of(fork.id) == [one.id, two.id]
+    assert window.script_view.toPlainText().startswith("| fork(\n  print,\n  firstN\n)")
+
+    size = (loop.width, loop.height)
+    corner = QPointF(loop.x + loop.width - 5, loop.y + loop.height - 5)
+    grip = window.view.mapFromScene(corner)
+    QTest.mousePress(window.view.viewport(), Qt.MouseButton.LeftButton, pos=grip)
+    QTest.mouseMove(window.view.viewport(), grip + QPoint(60, 30))
+    QTest.mouseMove(window.view.viewport(), grip + QPoint(120, 80))
+    QTest.mouseRelease(
+        window.view.viewport(), Qt.MouseButton.LeftButton, pos=grip + QPoint(120, 80)
+    )
+    assert (loop.width, loop.height) == (size[0] + 115, size[1] + 75)
+    assert (loop.x, loop.y) == (60, 385)  # resized, not moved
+    window.undo()
+    assert next(iter(window.workflow.loops.values())).width == size[0]
+    # the inside of a frame is not the frame: a click there selects nothing
+    inside = window.view.mapFromScene(QPointF(loop.x + 200, loop.y + 90))
+    QTest.mouseClick(window.view.viewport(), Qt.MouseButton.LeftButton, pos=inside)
+    assert scene.selected_node() is None
+
+
+def test_a_fork_with_one_branch_is_deleted_like_any_step(window):
+    scene = window.scene
+    source = scene.add_component("source", "echo")
+    fork = scene.add_component("fork", "Fork", None, source.id)
+    only = scene.add_component("segment", "print", None, fork.id)
+    scene.select(fork.id)
+    scene.delete_selection()
+    assert window.workflow.links == [(source.id, only.id)]
+
+
+def test_without_pyside_the_command_says_what_to_install(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "PySide6.QtCore", None)
+    assert main([]) == 1
+    assert 'pip install "talkpipe[composer]"' in capsys.readouterr().err

@@ -2,6 +2,13 @@
 
 **`chatterlang_workbench`** - Browser-based IDE for writing, testing, and running ChatterLang pipelines.
 
+> **Deprecated.** The workbench still works and is still installed, but it
+> will be removed in a future release and gets no new features. Its
+> replacement is the [ChatterLang Composer](chatterlang-composer.md), a
+> desktop application that builds the same pipelines by drag and drop, shows
+> which components fit where, and runs or serves the result. Starting
+> `chatterlang_workbench` prints this notice.
+
 ## Overview
 
 The ChatterLang Workbench is a development environment for TalkPipe's external DSL, built for experimenting with ChatterLang syntax, prototyping pipelines, and learning TalkPipe interactively. It features a code editor with syntax highlighting, context-aware autocomplete, hover help, and live error checking; real-time script execution (including interactive, chat-style scripts); a pipeline workspace for saving and reloading scripts; and a suggestions sidebar that recommends the next pipeline component.

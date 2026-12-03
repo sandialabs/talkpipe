@@ -39,3 +39,10 @@ def test_vendored_codemirror_bundle_is_nontrivial():
     assert bundle.stat().st_size > 100_000
     licenses = chatterlang_workbench.WORKBENCH_STATIC_DIR / "vendor" / "LICENSES.txt"
     assert "MIT" in licenses.read_text()
+
+
+def test_workbench_is_deprecated_in_favour_of_the_composer():
+    from talkpipe.app import chatterlang_workbench
+
+    assert "deprecated" in chatterlang_workbench.DEPRECATION_NOTICE
+    assert "chatterlang_composer" in chatterlang_workbench.DEPRECATION_NOTICE

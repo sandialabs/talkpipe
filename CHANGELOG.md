@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **New: ChatterLang Composer, a desktop workflow builder**
+  (`chatterlang_composer`, code in `talkpipe.app.composer`). Sources and
+  segments are dragged onto a canvas and linked into pipelines; the
+  component list marks which segments fit after the selected step, from the
+  declared input and output types; a form edits parameters; forks, loops
+  and variables are drawn; Run and Serve work from the window; an existing
+  script can be pasted or imported. It needs PySide6, which only the new
+  **`composer` extra** installs: `pip install "talkpipe[composer]"`. The
+  extra is deliberately not part of `all`, so no existing install gains Qt.
+  Without it the command is present and says what to install. See
+  `docs/api-reference/chatterlang-composer.md`.
+- **Deprecated: `chatterlang_workbench`.** It keeps working and is still
+  installed, but prints a deprecation notice on start (and raises a
+  `DeprecationWarning` from `main()`), gets no new features and will be
+  removed in a future release. Use `chatterlang_composer`.
 - **New: full-text search on SQLite FTS5.** `indexFTS` and `searchFTS`
   (`talkpipe.search.sqlite_fts`) keep a full-text index in one SQLite file;
   SQLite comes with Python, so nothing extra is installed. They take the
@@ -57,6 +72,7 @@
   what it asked for but not what it was getting; an invalid mode or size is
   a compile error, and an unknown option name is ignored with a warning.
   The options are now documented in the ChatterLang guide.
+
 ### Added
 
 - **Declared input and output types.** Every source and segment can say what

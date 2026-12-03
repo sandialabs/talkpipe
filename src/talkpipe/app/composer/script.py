@@ -1,0 +1,282 @@
+"""Turning a workflow into a ChatterLang script, and text into values.
+
+Each step is written on its own line, so a line number reported by
+talkpipe's type check identifies the step it is about. A fork is written
+inline, ``| fork(`` on the fork's line, then each branch a step per line,
+then ``)`` on a line of its own.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from talkpipe.app.composer.model import Loop, Node, Run, Workflow, branches_at
+
+_NUMBER = re.compile(r"-?\d+(\.\d+)?")
+_REFERENCE = re.compile(r"[@$][A-Za-z_][A-Za-z0-9_]*|\[.*\]", re.S)
+
+#: Stands in for ``$`` while talkpipe parses, so a configuration key is kept
+#: as written instead of being replaced by its value on this machine (or
+#: refused because this machine does not define it).
+CONFIG_MARK = "\u0001config:"
+_TOKEN = re.compile(
+    r'"(?:[^"]|"")*"' r"|'(?:[^']|'')*'" r"|\$([A-Za-z][A-Za-z0-9_]*)", re.S
+)
+
+
+def protect_config_keys(text: str) -> str:
+    """``text`` with every ``$key`` outside a string made a marked string."""
+
+    def swap(match: re.Match[str]) -> str:
+        key = match.group(1)
+        return f'"{CONFIG_MARK}{key}"' if key else match.group(0)
+
+    return _TOKEN.sub(swap, text)
+
+
+class Reference(str):
+    """A value written as-is in the script: ``@variable``, ``$config_key`` or
+    an array ``[1, "two"]``."""
+
+    __slots__ = ()
+
+
+def as_stored(value: Any) -> Any:
+    """A value read back from a saved workflow, references restored."""
+    if isinstance(value, str) and _REFERENCE.fullmatch(value):
+        return Reference(value)
+    return value
+
+
+def format_value(value: Any) -> str:
+    """``value`` as a ChatterLang literal."""
+    if isinstance(value, Reference):
+        return str(value)
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if isinstance(value, int | float):
+        return repr(value)
+    return '"' + str(value).replace('"', '""') + '"'
+
+
+def parse_value(text: str, annotation: str = "") -> Any:
+    """What the user typed for a parameter, as the value to store.
+
+    Empty text means "not set" (``None``). ``@name`` and ``$name`` are kept
+    as references. Otherwise the parameter's type decides: a number or a
+    boolean when it takes one and the text is one, else the text itself.
+    """
+    stripped = text.strip()
+    if not stripped:
+        return None
+    if _REFERENCE.fullmatch(stripped):
+        return Reference(stripped)
+    kinds = {part.strip() for part in annotation.replace("Optional", "").split("|")}
+    takes_text = "str" in kinds
+    if "bool" in kinds and stripped.lower() in ("true", "false"):
+        return stripped.lower() == "true"
+    if _NUMBER.fullmatch(stripped):
+        wants_number = bool(kinds & {"int", "float"})
+        if wants_number or not takes_text:
+            if "." in stripped or (kinds & {"float"} and "int" not in kinds):
+                return float(stripped)
+            return int(stripped)
+    return stripped
+
+
+def value_text(value: Any) -> str:
+    """The text to show in an editor for a stored value."""
+    if value is None:
+        return ""
+    return str(value)
+
+
+def _params_text(node: Node) -> str:
+    return ", ".join(
+        f"{name}={format_value(value)}"
+        for name, value in node.params.items()
+        if value is not None
+    )
+
+
+def node_text(node: Node) -> str:
+    """One step as it appears in a script: ``name[param=value, ...]``,
+    ``@name`` for a variable, and for a fork what opens it."""
+    params = _params_text(node)
+    if node.kind == "variable":
+        return f"@{node.name}"
+    if node.kind == "fork":
+        # a fork's parameters go inside its parenthesis, before the branches
+        return f"fork([{params}]" if params else "fork("
+    return f"{node.name}[{params}]" if params else node.name
+
+
+@dataclass
+class Script:
+    """A generated script and which node each of its lines came from."""
+
+    text: str = ""
+    node_at_line: dict[int, str] = field(default_factory=dict)
+    line_of_node: dict[str, int] = field(default_factory=dict)
+    #: Step ids in the order talkpipe's type inference lists its stages: as
+    #: written, with a fork after its branches.
+    order: list[str] = field(default_factory=list)
+
+
+def _writable(run: Run) -> Run:
+    """``run`` without what cannot be written: a fork that has no branches
+    yet, and a branch left empty by that."""
+    out: Run = []
+    for index, entry in enumerate(run):
+        if isinstance(entry, list):
+            continue
+        if entry.kind == "fork":
+            branches = [b for b in map(_writable, branches_at(run, index)) if b]
+            if branches:
+                out.extend((entry, branches))
+        else:
+            out.append(entry)
+    return out
+
+
+class _Writer:
+    def __init__(self, workflow: Workflow) -> None:
+        self.workflow = workflow
+        self.lines: list[str] = []
+        self.script = Script()
+        self._line = 1
+
+    def _emit(self, text: str, depth: int, node: Node | None = None) -> None:
+        self.lines.append("  " * depth + text)
+        if node is not None:
+            self.script.line_of_node[node.id] = self._line
+            if not isinstance(node, Loop):
+                self.script.node_at_line[self._line] = node.id
+        # a value may span lines (a long prompt): the next step starts after
+        self._line += text.count("\n") + 1
+
+    def run(self, run: Run, depth: int, lead: str) -> None:
+        """Write steps one per line; ``lead`` goes before the first."""
+        for index, entry in enumerate(run):
+            if isinstance(entry, list):
+                continue
+            self._emit((lead if index == 0 else "| ") + node_text(entry), depth, entry)
+            if entry.kind == "fork":
+                branches = branches_at(run, index)
+                for number, branch in enumerate(branches):
+                    self.run(branch, depth + 1, "")
+                    if number < len(branches) - 1:
+                        self.lines[-1] += ","
+                self._emit(")", depth)
+            self.script.order.append(entry.id)
+
+    def pipeline(self, run: Run, depth: int = 0, head: bool = True) -> bool:
+        """Write a pipeline (``head``: it starts with its real first step).
+        False when there is nothing in it that can be written."""
+        run = _writable(run)
+        first = run[0] if run else None
+        if not isinstance(first, Node):
+            return False
+        starts = head and first.kind in ("source", "variable")
+        self.run(run, depth, "INPUT FROM " if starts else "| ")
+        return True
+
+    def items(self, items: list[Node], depth: int = 0) -> None:
+        """Write pipelines (given by their first step) and loops, ``;``
+        between them."""
+        for item in items:
+            before = len(self.lines)
+            if before:
+                self.lines[-1] += ";"
+            if isinstance(item, Loop):
+                # a count that is not a number is listed as a problem
+                times = 1 if item.times is None else item.times
+                self._emit(f"LOOP {times} TIMES {{", depth, item)
+                inside = len(self.lines)
+                self.items(self.workflow.outline(item.id), depth + 1)
+                if len(self.lines) > inside:
+                    self.lines[inside - 1] = self.lines[inside - 1].removesuffix(";")
+                self._emit("}", depth)
+            elif not self.pipeline(self.workflow.run_from(item.id), depth) and before:
+                self.lines[-1] = self.lines[-1].removesuffix(";")
+
+    def done(self) -> Script:
+        self.script.text = "\n".join(self.lines)
+        return self.script
+
+
+def workflow_script(workflow: Workflow) -> Script:
+    """The whole workflow: its pipelines and loops in order, separated by
+    ``;``."""
+    writer = _Writer(workflow)
+    writer.items(workflow.outline())
+    return writer.done()
+
+
+def _run_to(workflow: Workflow, node_id: str, include: bool) -> tuple[Run, Node]:
+    """The straight line of steps whose items reach ``node_id`` (with the
+    step itself when ``include``), and the first step of its pipeline.
+
+    A step in a fork's branch receives what the fork receives, so the fork
+    and its other branches are left out. The step where branches rejoin
+    receives what the whole fork emits, so there the fork is kept entire.
+    """
+    run: Run = [workflow.nodes[node_id]] if include else []
+    current = node_id
+    seen = {node_id}
+    while True:
+        inputs = workflow.inputs_of(current)
+        before = inputs[0] if inputs else None
+        if len(inputs) > 1:
+            before = workflow.feeder_of(current)  # the fork that rejoins here
+            if before is not None:
+                run[:0] = workflow.run_from(before)[:2]
+        elif before is not None and workflow.nodes[before].kind != "fork":
+            run.insert(0, workflow.nodes[before])
+        if before is None or before in seen:
+            return run, workflow.nodes[current]
+        seen.add(before)
+        current = before
+
+
+def _before(workflow: Workflow, head: Node) -> list[Node]:
+    """What runs before the pipeline starting at ``head``, as far as a
+    variable it reads is concerned: everything above it, and the whole of
+    the loop it is in (a loop's variables carry from one pass to the next).
+    """
+    found: list[Node] = []
+    for item in workflow.outline():
+        if item is head:
+            break
+        found.append(item)
+        if isinstance(item, Loop) and head in workflow.contents(item.id):
+            break
+    return found
+
+
+def _script_to(workflow: Workflow, node_id: str, include: bool) -> str:
+    run, head = _run_to(workflow, node_id, include)
+    writer = _Writer(workflow)
+    starts = bool(run) and run[0] is head
+    if starts and head.kind == "variable":
+        # what the variable holds is set by the pipelines before this one
+        writer.items(_before(workflow, head))
+        if writer.lines:
+            writer.lines[-1] += ";"
+    writer.pipeline(run, head=starts)
+    return writer.done().text
+
+
+def script_up_to(workflow: Workflow, node_id: str) -> str:
+    """The pipeline whose output a step added after ``node_id`` would
+    receive. After a fork that is a new branch, which receives what the
+    fork does."""
+    return _script_to(workflow, node_id, workflow.nodes[node_id].kind != "fork")
+
+
+def script_into(workflow: Workflow, node_id: str) -> str:
+    """The pipeline whose output ``node_id`` receives; empty for a first
+    step."""
+    return _script_to(workflow, node_id, False)

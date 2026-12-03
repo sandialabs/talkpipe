@@ -1,0 +1,996 @@
+"""The canvas: steps as boxes, links as curves, drag and drop to build.
+
+Dropping a segment on or near a step attaches it after that step. While a
+segment is dragged, the step it would attach to is outlined in the colour of
+its fit, so a step that cannot take it shows red before the drop.
+
+A fork is a step with a link out per branch; a variable is a step drawn as a
+capsule; a loop is a frame, and the pipelines that start inside it are its
+body.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, cast
+
+from PySide6.QtCore import QLineF, QPointF, QRect, QRectF, Qt, Signal
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QKeyEvent,
+    QPainter,
+    QPainterPath,
+    QPainterPathStroker,
+    QPen,
+    QPolygonF,
+    QWheelEvent,
+)
+from PySide6.QtWidgets import (
+    QGraphicsItem,
+    QGraphicsLineItem,
+    QGraphicsObject,
+    QGraphicsPathItem,
+    QGraphicsScene,
+    QGraphicsSceneDragDropEvent,
+    QGraphicsSceneMouseEvent,
+    QGraphicsView,
+    QStyleOptionGraphicsItem,
+    QWidget,
+)
+
+from talkpipe.app.composer.components import FLOW_NAMES, FitStatus
+from talkpipe.app.composer.model import (
+    COLUMN_WIDTH,
+    FRAME_MIN_HEIGHT,
+    FRAME_MIN_WIDTH,
+    FRAME_PAD,
+    FRAME_TITLE,
+    NODE_HEIGHT,
+    NODE_WIDTH,
+    ROW_HEIGHT,
+    Kind,
+    Loop,
+    Node,
+    Workflow,
+)
+from talkpipe.app.composer.script import node_text
+from talkpipe.app.composer.ui import theme
+from talkpipe.app.composer.ui.palette import MIME_TYPE, decode
+
+HEADER_HEIGHT = 26.0
+PORT_RADIUS = 6.0
+GAP = COLUMN_WIDTH - NODE_WIDTH
+#: What a variable or a fork is called when it comes from the component list.
+_NEW_NAMES = {"variable": "x", "fork": "fork", "loop": "LOOP"}
+#: How close to a step a drop must land to attach to it.
+ATTACH_DISTANCE = 150.0
+
+FitLookup = Callable[[str, str], FitStatus | None]
+#: Arrow keys move the selection: (along the pipeline, across pipelines).
+_ARROWS = {
+    Qt.Key.Key_Left: (-1, 0),
+    Qt.Key.Key_Right: (1, 0),
+    Qt.Key.Key_Up: (0, -1),
+    Qt.Key.Key_Down: (0, 1),
+}
+
+
+class NodeItem(QGraphicsObject):
+    """One step of the workflow."""
+
+    def __init__(self, node: Node) -> None:
+        super().__init__()
+        self.node = node
+        self.emits = ""
+        self.severity: str | None = None
+        self.drop_hint: FitStatus | None = None
+        self.setPos(node.x, node.y)
+        self.setFlags(
+            QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+            | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
+            | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
+        )
+        self.setZValue(1)
+
+    # -- geometry ----------------------------------------------------------
+
+    def boundingRect(self) -> QRectF:
+        margin = PORT_RADIUS + 4
+        return QRectF(
+            -margin, -margin, NODE_WIDTH + 2 * margin, NODE_HEIGHT + 2 * margin
+        )
+
+    def body(self) -> QRectF:
+        return QRectF(0, 0, NODE_WIDTH, NODE_HEIGHT)
+
+    def in_port(self) -> QPointF:
+        return self.mapToScene(QPointF(0, NODE_HEIGHT / 2))
+
+    def out_port(self) -> QPointF:
+        return self.mapToScene(QPointF(NODE_WIDTH, NODE_HEIGHT / 2))
+
+    def on_out_port(self, scene_pos: QPointF, zoom: float = 1.0) -> bool:
+        # the same catch area on screen when the view is zoomed out
+        reach = (PORT_RADIUS + 5) / min(zoom, 1.0)
+        return QLineF(scene_pos, self.out_port()).length() <= reach
+
+    # -- state -------------------------------------------------------------
+
+    def set_analysis(
+        self, emits: str, severity: str | None, messages: list[str]
+    ) -> None:
+        self.emits = emits
+        self.severity = severity
+        tip = ["fork(...)" if self.node.kind == "fork" else node_text(self.node)]
+        if emits:
+            tip.append(f"Emits: {emits}")
+        tip.extend(messages)
+        self.setToolTip("\n".join(tip))
+        self.update()
+
+    def set_drop_hint(self, status: FitStatus | None) -> None:
+        if status != self.drop_hint:
+            self.drop_hint = status
+            self.update()
+
+    def itemChange(self, change: QGraphicsItem.GraphicsItemChange, value: Any) -> Any:
+        if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            self.node.x, self.node.y = self.pos().x(), self.pos().y()
+            scene = self.scene()
+            if isinstance(scene, CanvasScene):
+                scene.refresh_links()
+        return super().itemChange(change, value)
+
+    # -- painting ----------------------------------------------------------
+
+    def title(self) -> str:
+        return f"@{self.node.name}" if self.node.kind == "variable" else self.node.name
+
+    def detail(self) -> str:
+        """The line under the title of a step with no parameters set."""
+        scene = self.scene()
+        if not isinstance(scene, CanvasScene) or self.node.kind in (
+            "source",
+            "segment",
+        ):
+            return "default settings"
+        if self.node.kind == "variable":
+            if scene.workflow.inputs_of(self.node.id):
+                return "keeps what passes through"
+            return "emits what it holds"
+        count = len(scene.workflow.outputs_of(self.node.id))
+        if not count:
+            return "no branches yet: link it to steps"
+        return f"{count} branch{'es' if count > 1 else ''}"
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionGraphicsItem,
+        widget: QWidget | None = None,
+    ) -> None:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        body = self.body()
+        kind = self.node.kind
+        accent = QColor(theme.KIND_COLOURS[kind])
+        # a variable is a capsule and a fork has cut corners, so the three
+        # kinds of step differ in shape as well as in colour
+        inset = 22.0 if kind == "variable" else 10.0
+        wide = NODE_WIDTH - 2 * inset
+
+        if self.drop_hint is not None:
+            glow = theme.fit_colour(self.drop_hint)
+            painter.setPen(QPen(glow, 5))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(body.adjusted(-4, -4, 4, 4), 11, 11)
+
+        border = QColor(theme.NEUTRAL_COLOUR)
+        width = 1.2
+        if self.severity in ("mismatch", "error"):
+            border, width = QColor(theme.FIT_COLOURS["no"]), 2.4
+        elif self.severity == "possible":
+            border, width = QColor(theme.FIT_COLOURS["possible"]), 2.0
+        if self.isSelected():
+            border, width = QColor(theme.SELECTION_COLOUR), 2.6
+
+        shape = QPainterPath()
+        if kind == "variable":
+            shape.addRoundedRect(body, NODE_HEIGHT / 2, NODE_HEIGHT / 2)
+        elif kind == "fork":
+            cut, w, h = 16.0, NODE_WIDTH, NODE_HEIGHT
+            corners = [(cut, 0), (w - cut, 0), (w, cut), (w, h - cut)]
+            corners += [(w - cut, h), (cut, h), (0, h - cut), (0, cut)]
+            shape.addPolygon(QPolygonF([QPointF(x, y) for x, y in corners]))
+            shape.closeSubpath()
+        else:
+            shape.addRoundedRect(body, 8, 8)
+        painter.fillPath(shape, QBrush(QColor("#ffffff")))
+        clip = QPainterPath()
+        clip.addRect(QRectF(0, 0, NODE_WIDTH, HEADER_HEIGHT))
+        painter.fillPath(shape.intersected(clip), QBrush(accent))
+        painter.setPen(QPen(border, width))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(shape)
+
+        title = QFont()
+        title.setBold(True)
+        painter.setFont(title)
+        painter.setPen(QColor("#ffffff"))
+        metrics = QFontMetricsF(title)
+        painter.drawText(
+            QRectF(inset, 0, wide, HEADER_HEIGHT),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            metrics.elidedText(self.title(), Qt.TextElideMode.ElideRight, wide),
+        )
+
+        small = QFont()
+        small.setPointSizeF(max(small.pointSizeF() - 1.0, 7.0))
+        painter.setFont(small)
+        metrics = QFontMetricsF(small)
+        params = ", ".join(
+            f"{k}={v}" for k, v in self.node.params.items() if v is not None
+        )
+        painter.setPen(QColor(theme.TEXT_COLOUR if params else theme.MUTED_COLOUR))
+        painter.drawText(
+            QRectF(inset, HEADER_HEIGHT + 3, wide, 20),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            metrics.elidedText(
+                params or self.detail(), Qt.TextElideMode.ElideRight, wide
+            ),
+        )
+        emits = f"→ {self.emits}" if self.emits else "→ not known"
+        tone = theme.MUTED_COLOUR
+        if self.severity == "error":
+            emits, tone = "⚠ not known to this talkpipe", theme.FIT_COLOURS["no"]
+        elif self.severity == "mismatch":
+            emits, tone = "⚠ does not fit what it receives", theme.FIT_COLOURS["no"]
+        painter.setPen(QColor(tone))
+        painter.drawText(
+            QRectF(inset, HEADER_HEIGHT + 24, wide, 20),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            metrics.elidedText(emits, Qt.TextElideMode.ElideRight, wide),
+        )
+
+        painter.setPen(QPen(accent, 1.5))
+        painter.setBrush(QColor("#ffffff"))
+        if self.node.kind != "source":
+            painter.drawEllipse(QPointF(0, NODE_HEIGHT / 2), PORT_RADIUS, PORT_RADIUS)
+        painter.setBrush(accent)
+        painter.drawEllipse(
+            QPointF(NODE_WIDTH, NODE_HEIGHT / 2), PORT_RADIUS, PORT_RADIUS
+        )
+
+
+class LinkItem(QGraphicsPathItem):
+    """The curve from one step to the next."""
+
+    def __init__(self, upstream: NodeItem, downstream: NodeItem) -> None:
+        super().__init__()
+        self.upstream = upstream
+        self.downstream = downstream
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
+        self.setZValue(0)
+        self.refresh()
+
+    def refresh(self) -> None:
+        start, end = self.upstream.out_port(), self.downstream.in_port()
+        reach = max(abs(end.x() - start.x()) / 2, 40.0)
+        path = QPainterPath(start)
+        path.cubicTo(
+            QPointF(start.x() + reach, start.y()),
+            QPointF(end.x() - reach, end.y()),
+            end,
+        )
+        self.setPath(path)
+        colour = QColor("#7b8494")
+        if self.downstream.severity in ("mismatch", "error"):
+            colour = QColor(theme.FIT_COLOURS["no"])
+        elif self.downstream.severity == "possible":
+            colour = QColor(theme.FIT_COLOURS["possible"])
+        if self.isSelected():
+            colour = QColor(theme.SELECTION_COLOUR)
+        self.setPen(QPen(colour, 2.4))
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionGraphicsItem,
+        widget: QWidget | None = None,
+    ) -> None:
+        self.refresh()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(self.pen())
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(self.path())
+
+
+class FrameItem(QGraphicsObject):
+    """A loop: a titled frame. Only its title bar, border and corner handle
+    take the mouse, so what is inside can be reached."""
+
+    HANDLE = 16.0
+
+    def __init__(self, loop: Loop) -> None:
+        super().__init__()
+        self.node = loop
+        #: What moves with the frame while it is dragged: its contents.
+        self.carried: list[QGraphicsItem] = []
+        self._resizing = False
+        self.setPos(loop.x, loop.y)
+        self.setFlags(
+            QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+            | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
+            | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
+        )
+        self.setToolTip(
+            "A loop: the pipelines whose first step is inside this frame run "
+            "the number of times set in the Selected step panel. Drag the "
+            "title to move it with what is inside, the corner to resize it."
+        )
+        self.restack()
+
+    def restack(self) -> None:
+        # under the steps and links; a frame inside another is the smaller
+        # one and goes on top of it
+        area = self.node.width * self.node.height
+        self.setZValue(-1.0 - min(area / 1e9, 0.9))
+
+    def title(self) -> str:
+        times = self.node.times
+        return f"LOOP {'?' if times is None else times} TIMES"
+
+    def body(self) -> QRectF:
+        return QRectF(0, 0, self.node.width, self.node.height)
+
+    def boundingRect(self) -> QRectF:
+        return self.body().adjusted(-4, -4, 4, 4)
+
+    def handle(self) -> QRectF:
+        size = self.HANDLE
+        return QRectF(self.node.width - size, self.node.height - size, size, size)
+
+    def shape(self) -> QPainterPath:
+        outline = QPainterPath()
+        outline.addRect(self.body())
+        stroker = QPainterPathStroker()
+        stroker.setWidth(10)
+        path = stroker.createStroke(outline)
+        path.addRect(QRectF(0, 0, self.node.width, FRAME_TITLE))
+        path.addRect(self.handle())
+        return path.simplified()
+
+    def set_size(self, width: float, height: float) -> None:
+        self.prepareGeometryChange()
+        self.node.width = max(width, FRAME_MIN_WIDTH)
+        self.node.height = max(height, FRAME_MIN_HEIGHT)
+        self.restack()
+        self.update()
+
+    def itemChange(self, change: QGraphicsItem.GraphicsItemChange, value: Any) -> Any:
+        if change == QGraphicsItem.GraphicsItemChange.ItemPositionChange:
+            delta = value - self.pos()
+            for item in self.carried:
+                item.moveBy(delta.x(), delta.y())
+        elif change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            self.node.x, self.node.y = self.pos().x(), self.pos().y()
+        return super().itemChange(change, value)
+
+    def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        scene = self.scene()
+        if self.handle().contains(event.pos()):
+            self._resizing = True
+            event.accept()
+            return
+        super().mousePressEvent(event)
+        if isinstance(scene, CanvasScene):
+            # Qt itself moves whatever is selected along with the frame
+            self.carried = [
+                item
+                for item in scene.carried_by(self.node.id)
+                if not (item.isSelected() and self.isSelected())
+            ]
+
+    def mouseMoveEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        if self._resizing:
+            self.set_size(event.pos().x(), event.pos().y())
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        self._resizing = False
+        self.carried = []
+        super().mouseReleaseEvent(event)
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionGraphicsItem,
+        widget: QWidget | None = None,
+    ) -> None:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        accent = QColor(theme.LOOP_COLOUR)
+        body = self.body()
+        tint = QColor(accent)
+        tint.setAlpha(18)
+        painter.fillRect(body, tint)
+        painter.fillRect(QRectF(0, 0, self.node.width, FRAME_TITLE), accent)
+        border = QColor(theme.SELECTION_COLOUR) if self.isSelected() else accent
+        pen = QPen(border, 2.6 if self.isSelected() else 1.6)
+        pen.setStyle(Qt.PenStyle.DashLine)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(body)
+        title = QFont()
+        title.setBold(True)
+        painter.setFont(title)
+        painter.setPen(QColor("#ffffff"))
+        painter.drawText(
+            QRectF(10, 0, self.node.width - 20, FRAME_TITLE),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            QFontMetricsF(title).elidedText(
+                f"⟳ {self.title()}", Qt.TextElideMode.ElideRight, self.node.width - 20
+            ),
+        )
+        painter.setPen(QPen(border, 1.6))
+        corner = body.bottomRight()
+        for inset in (5.0, 10.0, 15.0):
+            painter.drawLine(
+                QPointF(corner.x() - inset, corner.y() - 2),
+                QPointF(corner.x() - 2, corner.y() - inset),
+            )
+
+
+class CanvasScene(QGraphicsScene):
+    """Holds the workflow and keeps the picture of it in step."""
+
+    #: The workflow's structure or a parameter changed.
+    workflow_changed = Signal()
+    #: Something the user should be told (a refused link, for instance).
+    message = Signal(str)
+    #: A node was added by a drop or a double click: its id.
+    node_added = Signal(str)
+
+    def __init__(self, workflow: Workflow | None = None) -> None:
+        super().__init__()
+        self.workflow = workflow or Workflow()
+        self.items_by_id: dict[str, NodeItem] = {}
+        self.frames: dict[str, FrameItem] = {}
+        self.links: dict[tuple[str, str], LinkItem] = {}
+        self._geometry_before: Any = None
+        #: How a named segment fits after a given node; set by the window.
+        self.fit_lookup: FitLookup = lambda _node_id, _name: None
+        self._pending: QGraphicsLineItem | None = None
+        self._pending_from: NodeItem | None = None
+        self._hinted: NodeItem | None = None
+        self.setBackgroundBrush(QColor(theme.CANVAS_COLOUR))
+        self.rebuild()
+
+    # -- building the picture ----------------------------------------------
+
+    def set_workflow(self, workflow: Workflow) -> None:
+        self.workflow = workflow
+        self.rebuild()
+        self.workflow_changed.emit()
+
+    def rebuild(self) -> None:
+        self.clear()
+        self.items_by_id = {}
+        self.frames = {}
+        self.links = {}
+        self._pending = None
+        self._hinted = None
+        for loop in self.workflow.loops.values():
+            self._add_frame(loop)
+        for node in self.workflow.nodes.values():
+            item = NodeItem(node)
+            self.addItem(item)
+            self.items_by_id[node.id] = item
+        self._rebuild_links()
+
+    def _add_frame(self, loop: Loop) -> FrameItem:
+        frame = FrameItem(loop)
+        self.addItem(frame)
+        self.frames[loop.id] = frame
+        return frame
+
+    def _rebuild_links(self) -> None:
+        for link in self.links.values():
+            self.removeItem(link)
+        self.links = {}
+        for upstream, downstream in self.workflow.links:
+            if upstream in self.items_by_id and downstream in self.items_by_id:
+                link = LinkItem(
+                    self.items_by_id[upstream], self.items_by_id[downstream]
+                )
+                self.addItem(link)
+                self.links[(upstream, downstream)] = link
+
+    def refresh_links(self) -> None:
+        for link in self.links.values():
+            link.refresh()
+
+    def selected_node(self) -> Node | None:
+        """The one selected step or loop frame (a ``Loop``), if there is one."""
+        chosen = [
+            i for i in self.selectedItems() if isinstance(i, NodeItem | FrameItem)
+        ]
+        return chosen[0].node if len(chosen) == 1 else None
+
+    def select(self, node_id: str | None) -> None:
+        self.clearSelection()
+        if node_id in self.items_by_id:
+            self.items_by_id[node_id].setSelected(True)
+        elif node_id in self.frames:
+            self.frames[node_id].setSelected(True)
+
+    # -- loop frames -------------------------------------------------------
+
+    def carried_by(self, loop_id: str) -> list[QGraphicsItem]:
+        """The items of everything inside a loop frame."""
+        found: list[QGraphicsItem] = []
+        for inside in self.workflow.contents(loop_id):
+            item = self.frames.get(inside.id) or self.items_by_id.get(inside.id)
+            if item is not None:
+                found.append(item)
+        return found
+
+    def move_frame(self, loop_id: str, dx: float, dy: float) -> None:
+        """Move a loop frame, and what is inside it, as dragging its title does."""
+        frame = self.frames[loop_id]
+        frame.carried = self.carried_by(loop_id)
+        frame.moveBy(dx, dy)
+        frame.carried = []
+        self.workflow_changed.emit()
+
+    def resize_frame(self, loop_id: str, width: float, height: float) -> None:
+        """Resize a loop frame, as dragging its corner does."""
+        self.frames[loop_id].set_size(width, height)
+        self.workflow_changed.emit()
+
+    def _geometry(self) -> list[tuple[float, ...]]:
+        placed = [(n.x, n.y) for n in self.workflow.nodes.values()]
+        frames = [(f.x, f.y, f.width, f.height) for f in self.workflow.loops.values()]
+        return [*placed, *frames]
+
+    def _place_in_frame(
+        self, loop: Loop, width: float = NODE_WIDTH, height: float = NODE_HEIGHT
+    ) -> QPointF:
+        """Where the next thing put in a loop frame goes: under what is
+        there. The frame grows to hold something of this size."""
+        y = loop.y + FRAME_TITLE + FRAME_PAD
+        for inside in self.workflow.contents(loop.id):
+            below = inside.y + ROW_HEIGHT
+            if isinstance(inside, Loop):
+                below = inside.y + inside.height + FRAME_PAD
+            y = max(y, below)
+        self.frames[loop.id].set_size(
+            max(loop.width, width + 2 * FRAME_PAD),
+            max(loop.height, y + height + FRAME_PAD - loop.y),
+        )
+        return QPointF(loop.x + FRAME_PAD, y)
+
+    # -- editing -----------------------------------------------------------
+
+    def add_component(
+        self,
+        kind: Kind,
+        name: str,
+        pos: QPointF | None = None,
+        after: str | None = None,
+    ) -> Node:
+        """Add a step; a segment, variable or fork given ``after`` is linked
+        in after that step. ``kind`` "loop" adds a loop frame.
+
+        If the step it follows already fed another one, the new step goes in
+        between; after a fork it starts a new branch. With a loop frame as
+        ``after`` the step goes inside the frame.
+        """
+        if name == FLOW_NAMES.get(kind):  # from the component list
+            name = _NEW_NAMES[kind]
+        after_frame = pos is None and after in self.workflow.loops
+        if after_frame and after is not None:
+            room = (320.0, 130.0) if kind == "loop" else (NODE_WIDTH, NODE_HEIGHT)
+            pos = self._place_in_frame(self.workflow.loops[after], *room)
+        if kind in ("source", "loop") or after not in self.workflow.nodes:
+            after = None
+        if kind == "loop":
+            if pos is None:
+                pos = self._free_spot()
+            loop = self.workflow.add_loop(pos.x(), pos.y())
+            if after_frame:  # a loop in a loop starts small enough to fit
+                loop.width, loop.height = 320.0, 130.0
+            self._add_frame(loop)
+            self.select(loop.id)
+            self.node_added.emit(loop.id)
+            self.workflow_changed.emit()
+            return loop
+        if after is not None:
+            anchor = self.workflow.nodes[after]
+            if pos is None or self._covers(after, pos):
+                branches = [
+                    self.workflow.nodes[b].y for b in self.workflow.outputs_of(after)
+                ]
+                if anchor.kind == "fork" and branches:
+                    pos = QPointF(anchor.x + COLUMN_WIDTH, max(branches) + ROW_HEIGHT)
+                else:
+                    pos = QPointF(anchor.x + COLUMN_WIDTH, anchor.y)
+        if pos is None:
+            pos = self._free_spot()
+        node = self.workflow.add(name, kind, pos.x(), pos.y())
+        item = NodeItem(node)
+        self.addItem(item)
+        self.items_by_id[node.id] = item
+        if after is not None:
+            following = None
+            if self.workflow.nodes[after].kind != "fork":
+                following = self.workflow.downstream_of(after)
+            self.workflow.connect(after, node.id)
+            if following is not None:
+                self.workflow.connect(node.id, following)
+                self._shift_right(following, NODE_WIDTH + GAP)
+        self._rebuild_links()
+        self.select(node.id)
+        self.node_added.emit(node.id)
+        self.workflow_changed.emit()
+        return node
+
+    def _covers(self, node_id: str, pos: QPointF) -> bool:
+        item = self.items_by_id.get(node_id)
+        return item is not None and item.sceneBoundingRect().adjusted(
+            -20, -20, 20, 20
+        ).contains(pos)
+
+    def _shift_right(self, node_id: str, distance: float) -> None:
+        for node in self.workflow.chain_from(node_id):
+            item = self.items_by_id.get(node.id)
+            if item is not None:
+                item.setPos(item.pos().x() + distance, item.pos().y())
+
+    def _free_spot(self) -> QPointF:
+        bottom = self.workflow.bottom()
+        return QPointF(40, 40 if bottom is None else bottom + 50)
+
+    def connect_nodes(self, upstream: str, downstream: str) -> bool:
+        problem = self.workflow.can_connect(upstream, downstream)
+        if problem:
+            self.message.emit(problem)
+            return False
+        before = list(self.workflow.links)
+        self.workflow.connect(upstream, downstream)
+        # outside a fork a step has one input and one output: say which
+        # links this replaced
+        replaced = [
+            f"{self.workflow.label(a)} to {self.workflow.label(b)}"
+            for a, b in before
+            if (a, b) not in self.workflow.links
+        ]
+        self._rebuild_links()
+        self.workflow_changed.emit()
+        if replaced:
+            self.message.emit(
+                "A step has one input and one output, so the new link replaced "
+                f"the link from {' and from '.join(replaced)}."
+            )
+        return True
+
+    def delete_selection(self) -> None:
+        """Remove the selected links, steps and loop frames.
+
+        A step taken out of the middle leaves its neighbours linked, the
+        step where branches rejoin included: the branches then rejoin at the
+        step after it. A fork with several branches leaves them as pipelines
+        of their own. A loop frame goes alone; what was in it stays.
+        """
+        changed = False
+        for item in self.selectedItems():
+            if isinstance(item, LinkItem):
+                self.workflow.disconnect(item.upstream.node.id, item.downstream.node.id)
+                changed = True
+            elif isinstance(item, FrameItem):
+                self.workflow.remove(item.node.id)
+                self.frames.pop(item.node.id, None)
+                self.removeItem(item)
+                changed = True
+        doomed = {
+            item.node.id for item in self.selectedItems() if isinstance(item, NodeItem)
+        }
+        rejoin: list[tuple[str, str]] = []
+        for node_id in doomed:
+            following = self.workflow.outputs_of(node_id)
+            while len(following) == 1 and following[0] in doomed:
+                following = self.workflow.outputs_of(following[0])
+            if len(following) != 1:
+                continue
+            others = [
+                i for i in self.workflow.inputs_of(following[0]) if i not in doomed
+            ]
+            for before in self.workflow.inputs_of(node_id):
+                # a fork linked straight to where its branches rejoin would
+                # be a branch with nothing in it: that branch just goes
+                empty = self.workflow.nodes[before].kind == "fork" and others
+                if before not in doomed and not empty:
+                    rejoin.append((before, following[0]))
+        for item in self.selectedItems():
+            if isinstance(item, NodeItem):
+                self.workflow.remove(item.node.id)
+                self.items_by_id.pop(item.node.id, None)
+                self.removeItem(item)
+                changed = True
+        for before, after in rejoin:
+            if self.workflow.can_connect(before, after) is None:
+                self.workflow.connect(before, after)
+        if changed:
+            self._rebuild_links()
+            self.workflow_changed.emit()
+
+    def tidy(self) -> None:
+        """Lay every pipeline out left to right, one under another, with a
+        fork's branches stacked and a loop's pipelines inside its frame."""
+        self.workflow.tidy()
+        for frame in self.frames.values():
+            frame.setPos(frame.node.x, frame.node.y)
+            frame.set_size(frame.node.width, frame.node.height)
+        for item in self.items_by_id.values():
+            item.setPos(item.node.x, item.node.y)
+        self.refresh_links()
+        self.workflow_changed.emit()
+
+    # -- where a drop would attach -----------------------------------------
+
+    def attach_target(self, pos: QPointF, kind: str) -> str | None:
+        """The step a segment, variable or fork dropped at ``pos`` would be
+        linked after."""
+        if kind in ("source", "loop"):
+            return None
+        best: tuple[float, str] | None = None
+        for node_id, item in self.items_by_id.items():
+            rect = item.sceneBoundingRect()
+            dx = max(rect.left() - pos.x(), 0.0, pos.x() - rect.right())
+            dy = max(rect.top() - pos.y(), 0.0, pos.y() - rect.bottom())
+            distance = (dx * dx + dy * dy) ** 0.5
+            if distance <= ATTACH_DISTANCE and (best is None or distance < best[0]):
+                best = (distance, node_id)
+        return best[1] if best else None
+
+    def _hint(self, target: str | None, name: str) -> None:
+        item = self.items_by_id.get(target) if target else None
+        if self._hinted is not None and self._hinted is not item:
+            self._hinted.set_drop_hint(None)
+        self._hinted = item
+        if item is not None and target is not None:
+            item.set_drop_hint(self.fit_lookup(target, name) or "unknown")
+
+    def _clear_hint(self) -> None:
+        if self._hinted is not None:
+            self._hinted.set_drop_hint(None)
+            self._hinted = None
+
+    # -- drag and drop from the palette ------------------------------------
+
+    def _dragged(self, event: QGraphicsSceneDragDropEvent) -> tuple[str, str] | None:
+        data = event.mimeData()
+        if not data.hasFormat(MIME_TYPE):
+            return None
+        return decode(bytes(data.data(MIME_TYPE).data()))
+
+    def dragEnterEvent(self, event: QGraphicsSceneDragDropEvent) -> None:
+        if self._dragged(event):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def drag_over(self, kind: str, name: str, pos: QPointF) -> None:
+        """A component is being dragged over ``pos``: outline the step it
+        would attach to in the colour of its fit there."""
+        self._hint(self.attach_target(pos, kind), name)
+
+    def drop_component(self, kind: str, name: str, pos: QPointF) -> Node:
+        """A component was dropped with its centre at ``pos``."""
+        self._clear_hint()
+        target = self.attach_target(pos, kind)
+        placed = QPointF(pos.x() - NODE_WIDTH / 2, pos.y() - NODE_HEIGHT / 2)
+        if kind == "loop":  # held by its title
+            placed = QPointF(pos.x() - 40, pos.y() - FRAME_TITLE / 2)
+        chosen: Kind = cast("Kind", kind) if kind in theme.KIND_COLOURS else "segment"
+        return self.add_component(chosen, name, placed, target)
+
+    def dragMoveEvent(self, event: QGraphicsSceneDragDropEvent) -> None:
+        dragged = self._dragged(event)
+        if not dragged:
+            super().dragMoveEvent(event)
+            return
+        self.drag_over(dragged[0], dragged[1], event.scenePos())
+        event.acceptProposedAction()
+
+    def dragLeaveEvent(self, event: QGraphicsSceneDragDropEvent) -> None:
+        self._clear_hint()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event: QGraphicsSceneDragDropEvent) -> None:
+        dragged = self._dragged(event)
+        if not dragged:
+            self._clear_hint()
+            super().dropEvent(event)
+            return
+        self.drop_component(dragged[0], dragged[1], event.scenePos())
+        event.acceptProposedAction()
+
+    # -- drawing a link by hand --------------------------------------------
+
+    def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        self._geometry_before = self._geometry()
+        if event.button() == Qt.MouseButton.LeftButton:
+            zoom = self.views()[0].transform().m11() if self.views() else 1.0
+            for item in self.items_by_id.values():
+                if item.on_out_port(event.scenePos(), zoom):
+                    self._pending_from = item
+                    self._pending = QGraphicsLineItem(
+                        QLineF(item.out_port(), event.scenePos())
+                    )
+                    self._pending.setPen(
+                        QPen(QColor(theme.SELECTION_COLOUR), 2, Qt.PenStyle.DashLine)
+                    )
+                    self.addItem(self._pending)
+                    event.accept()
+                    return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        if self._pending is not None and self._pending_from is not None:
+            self._pending.setLine(
+                QLineF(self._pending_from.out_port(), event.scenePos())
+            )
+            under = self._node_at(event.scenePos())
+            self._clear_hint()
+            if under is not None and under is not self._pending_from:
+                # outline the step being linked to in the colour of its fit
+                status = self.fit_lookup(self._pending_from.node.id, under.node.name)
+                self._hinted = under
+                under.set_drop_hint(status or "unknown")
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        if self._pending is not None and self._pending_from is not None:
+            self.removeItem(self._pending)
+            origin, self._pending, self._pending_from = self._pending_from, None, None
+            self._clear_hint()
+            target = self._node_at(event.scenePos())
+            if target is not None and target is not origin:
+                self.connect_nodes(origin.node.id, target.node.id)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+        # something was dragged: where a step lies decides the order of the
+        # pipelines and which loop frame they are in
+        if self._geometry_before not in (None, self._geometry()):
+            self.workflow_changed.emit()
+        self._geometry_before = None
+
+    def _node_at(self, pos: QPointF) -> NodeItem | None:
+        for item in self.items(pos):
+            if isinstance(item, NodeItem):
+                return item
+        return None
+
+    def select_neighbour(self, along: int, across: int) -> None:
+        """Move the selection ``along`` its pipeline (-1 back, 1 on; through
+        a fork's branches one after another) or ``across`` to the pipeline
+        above (-1) or below (1). With nothing selected, the first step is
+        selected; from a loop frame, the first step inside it."""
+        chains = self.workflow.chains()
+        if not chains:
+            return
+        current = self.selected_node()
+        target = chains[0][0]
+        if isinstance(current, Loop):
+            inside = self.workflow.chains(current.id)
+            target = inside[0][0] if inside else target
+        elif current is not None:
+            row, column = next(
+                (r, c)
+                for r, chain in enumerate(chains)
+                for c, node in enumerate(chain)
+                if node.id == current.id
+            )
+            chain = chains[min(max(row + across, 0), len(chains) - 1)]
+            target = chain[min(max(column + along, 0), len(chain) - 1)]
+        self.select(target.id)
+        for view in self.views():
+            view.ensureVisible(self.items_by_id[target.id])
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self.delete_selection()
+            event.accept()
+            return
+        if event.key() in _ARROWS and not event.modifiers():
+            self.select_neighbour(*_ARROWS[Qt.Key(event.key())])
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
+class CanvasView(QGraphicsView):
+    """Scrollable, zoomable view of the canvas."""
+
+    def __init__(self, scene: CanvasScene) -> None:
+        super().__init__(scene)
+        self.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.setAcceptDrops(True)
+        self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
+        self.setSceneRect(QRectF(0, 0, 4000, 3000))
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
+
+    def drawBackground(self, painter: QPainter, rect: QRectF | QRect) -> None:
+        super().drawBackground(painter, rect)
+        rect = QRectF(rect)
+        painter.setPen(QPen(QColor(theme.GRID_COLOUR), 1))
+        step = 40
+        left = int(rect.left()) - int(rect.left()) % step
+        top = int(rect.top()) - int(rect.top()) % step
+        for x in range(left, int(rect.right()) + step, step):
+            painter.drawLine(x, int(rect.top()), x, int(rect.bottom()))
+        for y in range(top, int(rect.bottom()) + step, step):
+            painter.drawLine(int(rect.left()), y, int(rect.right()), y)
+        scene = self.scene()
+        if (
+            isinstance(scene, CanvasScene)
+            and not scene.workflow.nodes
+            and not scene.workflow.loops
+        ):
+            painter.setPen(QColor(theme.MUTED_COLOUR))
+            font = QFont()
+            font.setPointSizeF(font.pointSizeF() + 3)
+            painter.setFont(font)
+            painter.drawText(
+                self.mapToScene(self.viewport().rect()).boundingRect(),
+                Qt.AlignmentFlag.AlignCenter,
+                "Drag a source from the left to start a pipeline.\n"
+                "Then drag segments onto a step to add them after it.",
+            )
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
+            scale = self.transform().m11() * factor
+            if 0.3 <= scale <= 2.5:
+                self.scale(factor, factor)
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    def reset_zoom(self) -> None:
+        self.resetTransform()
+
+    def reveal(self, item: QGraphicsItem) -> None:
+        """Bring a new step into view without losing the rest: scroll when
+        everything fits at this zoom, otherwise zoom out to fit."""
+        bounds = self.scene().itemsBoundingRect().adjusted(-30, -30, 30, 30)
+        shown = self.mapToScene(self.viewport().rect()).boundingRect()
+        if bounds.width() <= shown.width() and bounds.height() <= shown.height():
+            if not shown.contains(bounds):
+                self.centerOn(bounds.center())
+        elif not shown.contains(item.sceneBoundingRect()) or not shown.contains(bounds):
+            self.zoom_to_fit()
+
+    def zoom_to_fit(self) -> None:
+        """Show every step, shrinking the view if needed (never enlarging)."""
+        scene = self.scene()
+        if scene is None or not scene.items():
+            return
+        self.resetTransform()
+        bounds = scene.itemsBoundingRect().adjusted(-30, -30, 30, 30)
+        visible = self.viewport().rect()
+        factor = min(
+            visible.width() / bounds.width(), visible.height() / bounds.height(), 1.0
+        )
+        factor = max(factor, 0.3)
+        self.scale(factor, factor)
+        self.centerOn(bounds.center())

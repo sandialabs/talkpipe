@@ -220,7 +220,8 @@ so a configuration mistake shows up immediately rather than on the first query.
 ### Learn the Tools
 
 - **[chatterlang_serve](api-reference/chatterlang-server.md)** - Web APIs and forms
-- **[chatterlang_workbench](api-reference/chatterlang-workbench.md)** - Interactive development
+- **[chatterlang_composer](api-reference/chatterlang-composer.md)** - Build pipelines by drag and drop (`pip install "talkpipe[composer]"`)
+- **[chatterlang_workbench](api-reference/chatterlang-workbench.md)** - Deprecated; use chatterlang_composer
 - **[chatterlang_script](api-reference/chatterlang-script.md)** - Run scripts from files
 
 ### Find More Sources and Segments
