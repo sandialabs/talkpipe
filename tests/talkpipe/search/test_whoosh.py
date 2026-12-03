@@ -1,6 +1,8 @@
 import contextlib
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import uuid
 from unittest import mock
@@ -1012,3 +1014,23 @@ def test_whoosh_segments_warn_that_2_0_removes_them(
     with pytest.warns(FutureWarning, match=replacement) as caught:
         list(pipeline(["hello"]))
     assert any("1.x series" in str(w.message) for w in caught)
+
+
+def test_importing_whoosh_shows_no_invalid_escape_warnings(tmp_path):
+    """whoosh's own SyntaxWarnings (Python 3.12+) are not shown on import.
+
+    They are raised when whoosh is compiled, so a fresh interpreter compiles
+    it again into an empty cache, with the warning turned into an error.
+    """
+    code = (
+        "import sys, warnings\n"
+        "import talkpipe.pipe\n"
+        f"sys.pycache_prefix = {str(tmp_path)!r}\n"
+        "warnings.simplefilter('error', SyntaxWarning)\n"
+        "import talkpipe.search.whoosh\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert "SyntaxWarning" not in result.stderr

@@ -8,10 +8,6 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from typing import Annotated, Any
 
-from whoosh import index
-from whoosh.fields import ID, TEXT, Schema
-from whoosh.qparser import MultifieldParser, QueryParserError
-
 from talkpipe.chatterlang import register_segment
 from talkpipe.pipe import segment
 from talkpipe.pipe.core import is_metadata
@@ -33,6 +29,18 @@ from .abstract import (
     TextSearchable,
     search_results_io,
 )
+
+# whoosh writes some regular expressions as ordinary strings, and Python
+# 3.12+ prints "SyntaxWarning: invalid escape sequence" for each of them the
+# first time the package is compiled. Nothing here can fix those, so that
+# one warning is not shown for this import.
+with warnings.catch_warnings():
+    warnings.filterwarnings(
+        "ignore", message=".*invalid escape sequence", category=SyntaxWarning
+    )
+    from whoosh import index
+    from whoosh.fields import ID, TEXT, Schema
+    from whoosh.qparser import MultifieldParser, QueryParserError
 
 logger = logging.getLogger(__name__)
 

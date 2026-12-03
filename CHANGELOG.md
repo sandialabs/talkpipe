@@ -135,6 +135,9 @@
   A parameter annotated `Annotated[T, "..."]` in a module with postponed
   annotations is shown as `T` with its description instead of the raw
   annotation text (`llmVisionPrompt`, `downloadImageURL`).
+- Importing the Whoosh search components under Python 3.12 or later no
+  longer prints `SyntaxWarning: invalid escape sequence` lines from the
+  whoosh package the first time it is loaded.
 - A ChatterLang syntax error names what was expected in words (`a segment
   name`, `a quoted string`, `whitespace`) instead of by regular expression
   (`[a-zA-Z][a-zA-Z0-9_]*`, `\s+`). The workbench's log line for a failed
