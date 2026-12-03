@@ -615,6 +615,14 @@ def test_parse_error_names_what_was_expected(script, column, expected):
     )
 
 
+def test_compiling_an_analysis_parse_still_reports_the_unknown_key():
+    parsed = parsers.parse_for_analysis(
+        "INPUT FROM echo[data=$no_such_config_key] | print"
+    )
+    with pytest.raises(compiler.UnknownConfigValueError, match="no_such_config_key"):
+        compiler.compile(parsed)
+
+
 def test_unknown_config_key_is_a_clear_compile_error():
     """An unset $key names the key and how to set it; it is still a KeyError."""
     with pytest.raises(compiler.CompileError) as excinfo:

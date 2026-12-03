@@ -18,6 +18,7 @@ from typing import Any, Literal
 
 from talkpipe.chatterlang import registry
 from talkpipe.chatterlang.parsers import (
+    ConfigRef,
     ForkNode,
     Identifier,
     InputNode,
@@ -147,7 +148,8 @@ def infer_script(
     ``constants`` are values known besides the script's own ``CONST``
     definitions (the runtime's constant store). A parameter that names an
     unknown constant leaves its component unknown rather than failing: the
-    compiler reports that. ``input_type`` is what a script with no source of
+    compiler reports that. So does an unconfigured ``$key`` in a script
+    parsed with :func:`talkpipe.chatterlang.parsers.parse_for_analysis`. ``input_type`` is what a script with no source of
     its own is fed. ``variables`` are types of variables set before the
     script runs.
     """
@@ -193,6 +195,8 @@ class _Walker:
         if isinstance(value, Identifier):
             if value.name in self.constants:
                 return self._value(self.constants[value.name])
+            return UNRESOLVED
+        if isinstance(value, ConfigRef):  # a $key with no value on this machine
             return UNRESOLVED
         if isinstance(value, list):
             return [self._value(v) for v in value]

@@ -324,6 +324,14 @@ for stage in types.stages:
 print(types.mismatches)
 ```
 
+`script_parser.parse` looks up every `$key` in the configuration and raises
+when one is not set, as compiling does. To examine a script on a machine
+that lacks its configuration, parse it with
+`talkpipe.chatterlang.parsers.parse_for_analysis(...)` instead: an unknown
+`$key` is kept as a `ConfigRef` placeholder, which inference treats as a
+value it does not know. `talkpipe.catalog` and the workbench lint do this
+(the lint still reports the missing key).
+
 ## What can come next
 
 `talkpipe.catalog` answers the question an editor or an agent asks while

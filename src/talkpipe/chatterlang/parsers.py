@@ -5,6 +5,7 @@ representation that can then be processed by the compilers module
 into something that can then be executed.
 """
 
+import contextvars
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -215,16 +216,44 @@ class UnknownConfigKeyError(KeyError):
         return str(self.args[0]) if self.args else ""
 
 
+@dataclass(frozen=True)
+class ConfigRef:
+    """A ``$key`` that is not a configuration value here, kept by name.
+
+    Only :func:`parse_for_analysis` produces one, in place of the value an
+    ordinary parse would have looked up (and failed to find). It stands for
+    a value nobody knows yet, so a tool can still say something about the
+    rest of the script.
+    """
+
+    name: str
+    """The configuration key, without the ``$``."""
+
+    def __str__(self) -> str:
+        return f"${self.name}"
+
+
+_keep_unknown_config: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "talkpipe_keep_unknown_config", default=False
+)
+
+
+def _unknown_config_key(name: str) -> UnknownConfigKeyError:
+    return UnknownConfigKeyError(
+        f"Unknown configuration value '${name}'. Set it with "
+        f"--{name} <value> on the command line, as "
+        f"TALKPIPE_{name} in the environment, or as "
+        f"{name} = ... in ~/.talkpipe.toml."
+    )
+
+
 def _config_value(key: Identifier) -> Any:
     try:
         return get_config()[key.name]
     except KeyError:
-        raise UnknownConfigKeyError(
-            f"Unknown configuration value '${key.name}'. Set it with "
-            f"--{key.name} <value> on the command line, as "
-            f"TALKPIPE_{key.name} in the environment, or as "
-            f"{key.name} = ... in ~/.talkpipe.toml."
-        ) from None
+        if _keep_unknown_config.get():
+            return ConfigRef(key.name)
+        raise _unknown_config_key(key.name) from None
 
 
 def _one_based(pos: tuple[int, int]) -> tuple[int, int]:
@@ -544,3 +573,22 @@ def script_parser() -> Any:
 
 
 """A parser for a script in the pipeline language.  Scripts contain a series of pipelines and loops."""
+
+
+def parse_for_analysis(script: str) -> ParsedScript:
+    """Parse a script that is going to be examined, not run.
+
+    The same as ``script_parser.parse(script)``, except that a ``$key`` which
+    is not configured on this machine becomes a :class:`ConfigRef` instead of
+    raising :class:`UnknownConfigKeyError` (as the input of a pipeline it
+    becomes the text ``"$key"``). A configured key is replaced by its value
+    as usual. Type inference treats a ``ConfigRef`` as a value it does not
+    know. The result is not meant for the compiler: compile the script text,
+    which reports the missing key.
+    """
+    token = _keep_unknown_config.set(True)
+    try:
+        parsed: ParsedScript = script_parser.parse(script)
+    finally:
+        _keep_unknown_config.reset(token)
+    return parsed

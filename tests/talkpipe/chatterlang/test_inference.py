@@ -8,7 +8,11 @@ from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang import register_segment, register_source
 from talkpipe.chatterlang.inference import infer_chain, infer_script
-from talkpipe.chatterlang.parsers import SegmentNode, script_parser
+from talkpipe.chatterlang.parsers import (
+    SegmentNode,
+    parse_for_analysis,
+    script_parser,
+)
 from talkpipe.pipe.core import field_segment, segment, source
 from talkpipe.pipe.signature import (
     INPUT,
@@ -216,6 +220,14 @@ class TestConstants:
         result = infer("INPUT FROM tiRows | tiSummarize[field=F] | tiCount")
         assert result.issues == []
         assert result.stages[1].emits == UNKNOWN
+
+    def test_unconfigured_key_is_an_unknown_value(self):
+        text = "INPUT FROM tiRows | tiSummarize[field=$ti_no_such_key] | tiCount"
+        result = infer_script(parse_for_analysis(text))
+        assert result.issues == []
+        assert result.stages[1].emits == UNKNOWN
+        text = 'INPUT FROM tiRows | tiSummarize[field="body", model=$ti_no_such_key]'
+        assert len(infer_script(parse_for_analysis(text)).issues) == 1
 
     def test_unresolved_parameter_the_signature_ignores(self):
         result = infer('INPUT FROM tiRows | tiSummarize[field="title", model=M]')

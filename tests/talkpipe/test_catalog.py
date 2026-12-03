@@ -84,6 +84,11 @@ class TestEmittedType:
         assert catalog.emitted_type(ListOf(FLOAT)) == ListOf(FLOAT)
         assert catalog.emitted_type(catalog.signature_of("echo")) == STR
 
+    def test_script_with_an_unconfigured_key(self):
+        script = 'INPUT FROM echo[data=$catalog_no_such_key] | toDict[field_list="_:t"]'
+        assert catalog.emitted_type(script) != UNKNOWN
+        assert "print" in by_name(catalog.can_follow(script))
+
     def test_unparseable_script_is_unknown(self):
         assert catalog.emitted_type("INPUT FROM [") == UNKNOWN
 

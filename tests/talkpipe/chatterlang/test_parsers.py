@@ -317,6 +317,25 @@ def test_environmentVariables():
         assert ps.pipelines[0].transforms[0].params["key"] == "Some_String"
 
 
+def test_parse_for_analysis_keeps_an_unknown_config_key_symbolic():
+    script = "INPUT FROM $tp_no_such_key | do_something[key=$tp_no_such_key, n=[1, $x]]"
+    with mock.patch.dict(os.environ, {"TALKPIPE_x": "known"}):
+        reset_config()
+        # The ordinary parse is unchanged: it raises on the unknown key.
+        with pytest.raises(parsers.UnknownConfigKeyError, match="tp_no_such_key"):
+            parsers.script_parser.parse(script)
+        pipeline = parsers.parse_for_analysis(script).pipelines[0]
+        assert pipeline.input_node.source == "$tp_no_such_key"
+        assert pipeline.transforms[0].params == {
+            "key": parsers.ConfigRef("tp_no_such_key"),
+            "n": [1, "known"],
+        }
+        # ... and the opt-in does not leak into later ordinary parses.
+        with pytest.raises(parsers.UnknownConfigKeyError):
+            parsers.script_parser.parse(script)
+    reset_config()
+
+
 class TestMissingPipeAfterSource:
     """The pipe between an input source and the first segment.
 

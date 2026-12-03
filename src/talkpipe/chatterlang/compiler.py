@@ -21,6 +21,7 @@ from parsy import ParseError
 from talkpipe.chatterlang import registry
 from talkpipe.chatterlang.inference import infer_script
 from talkpipe.chatterlang.parsers import (
+    ConfigRef,
     ForkNode,
     Identifier,
     ParsedLoop,
@@ -29,6 +30,7 @@ from talkpipe.chatterlang.parsers import (
     SegmentNode,
     UnknownConfigKeyError,
     VariableName,
+    _unknown_config_key,
     script_parser,
 )
 from talkpipe.operations.thread_ops import QueueConsumer, ThreadedQueue
@@ -615,6 +617,9 @@ def _resolve_value(
                 kind="bad_param",
                 bad_name=name,
             ) from None
+    if isinstance(value, ConfigRef):
+        # Only parse_for_analysis leaves one; say what compiling the text does.
+        raise UnknownConfigValueError(str(_unknown_config_key(value.name)))
     if isinstance(value, list):
         return [
             _resolve_value(elem, runtime, kind=kind, name=name, param=param)

@@ -41,6 +41,7 @@ from talkpipe.chatterlang.parsers import (
     ParsedScript,
     SegmentNode,
     UnknownConfigKeyError,
+    parse_for_analysis,
     script_parser,
 )
 from talkpipe.pipe.core import type_check_mode
@@ -340,18 +341,25 @@ def _parse_mode_diagnostics(script: str) -> list[dict[str, Any]]:
         return [_syntax_error_diagnostic(preprocessed, e)]
     except UnknownConfigKeyError:
         before = preprocessed[: max(preprocessed.find("$"), 0)]
+        unknown_key = _diag(
+            before.count("\n") + 1,
+            len(before) - (before.rfind("\n") + 1) + 1,
+            "error",
+            "A `$key` in this script is not a configuration value. Set it "
+            "in ~/.talkpipe.toml or as TALKPIPE_<key> in the environment "
+            "and restart the workbench; running the script names the key.",
+            "syntax",
+        )
+        # The key is this machine's problem, not the script's: keep it as a
+        # placeholder and check everything else.
         return [
-            _diag(
-                before.count("\n") + 1,
-                len(before) - (before.rfind("\n") + 1) + 1,
-                "error",
-                "A `$key` in this script is not a configuration value. Set it "
-                "in ~/.talkpipe.toml or as TALKPIPE_<key> in the environment "
-                "and restart the workbench; running the script names the key.",
-                "syntax",
-            )
+            unknown_key,
+            *_parsed_diagnostics(script, parse_for_analysis(preprocessed)),
         ]
+    return _parsed_diagnostics(script, parsed)
 
+
+def _parsed_diagnostics(script: str, parsed: ParsedScript) -> list[dict[str, Any]]:
     diagnostics = [
         {
             "line": line,

@@ -270,10 +270,10 @@ def _script_output(script: str) -> Type:
     # imported here: the compiler imports half of talkpipe
     from talkpipe.chatterlang.compiler import remove_comments
     from talkpipe.chatterlang.inference import infer_script
-    from talkpipe.chatterlang.parsers import script_parser
+    from talkpipe.chatterlang.parsers import parse_for_analysis
 
     try:
-        return infer_script(script_parser.parse(remove_comments(script))).output
+        return infer_script(parse_for_analysis(remove_comments(script))).output
     except Exception:
         return UNKNOWN
 

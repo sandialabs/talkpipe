@@ -103,6 +103,13 @@
   and as an argument to `@segment`, `@source` and `@field_segment`.
 - `TALKPIPE_CHECK_SIGNATURES=1` checks every emitted item against its
   component's declaration, for test runs.
+- `talkpipe.chatterlang.parsers.parse_for_analysis` parses a script that is
+  going to be examined rather than run: a `$key` that is not configured on
+  this machine is kept as a `ConfigRef` placeholder instead of raising, and
+  type inference treats it as an unknown value. `talkpipe.catalog`
+  (`emitted_type`, `can_follow` on a script) uses it, and the workbench lint
+  now checks the rest of such a script as well as reporting the key.
+  `script_parser.parse` and compiling are unchanged and still raise.
 - Component parameters say whether they are required: `ParamSpec.required`
   and a `required` key on each `/api/reference` parameter, true when the
   parameter has no default and no decorator supplies one. The generated

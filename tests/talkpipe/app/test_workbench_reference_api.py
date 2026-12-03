@@ -155,6 +155,18 @@ def test_lint_unknown_config_key_is_a_diagnostic(client):
         assert (diagnostics[0]["line"], diagnostics[0]["column"]) == (2, 22)
 
 
+def test_lint_checks_the_rest_of_a_script_with_an_unknown_config_key(client):
+    script = (
+        "INPUT FROM echo[data=$no_such_key]\n"
+        '| llmPrompt[set_as="answer", model=$no_such_key] | prnt'
+    )
+    diagnostics = client.post("/api/lint", json={"script": script}).json()[
+        "diagnostics"
+    ]
+    assert [d["kind"] for d in diagnostics] == ["syntax", "unknown_name", "type"]
+    assert (diagnostics[2]["line"], diagnostics[2]["column"]) == (2, 3)
+
+
 def test_lint_unknown_segment_did_you_mean(client):
     response = client.post(
         "/api/lint", json={"script": 'INPUT FROM echo[data="x"] | prnt'}
