@@ -414,10 +414,24 @@ ChatterLang, line 1, column 59: slice: field="<content>" could not be resolved: 
 records as a path into the incoming item, which is what `need(p, "field", ...)`
 and `field_io(p, ...)` do: `field` on every field segment, and parameters
 such as `image_field`, `content_field` or `query_field` where a component
-declares them that way. Given for any other parameter of a segment, or for a
-segment that declares no signature, the marker is the same error. A source
-has no previous step, so the text `<content>` in a source's parameter is
-ordinary data.
+declares them that way.
+
+**Everywhere else it is plain text.** For any other parameter of a segment
+(a template, a pattern, a separator), for every parameter of a segment that
+declares no signature, and inside a list, the text `<content>` is the value
+it has always been: it is passed to the segment unchanged, nothing is
+raised, and a segment holding it runs. Because that may be a mistake (the
+marker written where it means nothing), the type check mentions it, as a
+`PipeTypeWarning` and a lint warning, never as an error, even with
+`type_check = error`; `off` is silent:
+
+```text
+ChatterLang, line 1, column 29: fillTemplate: template="<content>" is passed as plain text, not as the previous step's content: template is not declared as a parameter that names a field of the incoming item.
+```
+
+In `infer_script` these are `"possible"` issues, also listed in
+`ScriptTypes.plain_content`. A source has no previous step, so the text in a
+source's parameter is ordinary data and is not mentioned at all.
 
 **ChatterLang** resolves it for the whole script with the same inference the
 type check uses, so forks, loops and `@variable` sources are typed as
@@ -428,7 +442,7 @@ resolved path had been written, and each stage carries what was found in
 `StageType.resolved` (`{"field": "content"}`); unresolvable markers are in
 `ScriptTypes.unresolved` as well as in `issues`. A `ParsedPipeline` or
 `ForkNode` compiled on its own has no script to be resolved in, and is
-rejected if it holds a marker.
+rejected if a path parameter in it holds the marker.
 
 **The pipe API** resolves it at `upstream | segment` (and, for
 `upstream | (first | rest)`, in `first`). The segment already exists and its
@@ -464,10 +478,9 @@ something. `extract_property` reads each step of a path as an attribute, a
 dictionary key or a list index. `<content>` cannot be an attribute, a
 pydantic field or a key of a class-style `TypedDict`, and it is not an index.
 The one thing it could have named is a dictionary key spelled exactly
-`<content>`; such a key can still be read as `field="_.<content>"`. Because
-the marker is rejected where it is not a path, a segment parameter whose
-whole value was the text `<content>` for another reason (a template, a
-pattern) is now an error rather than that text.
+`<content>`; such a key can still be read as `field="_.<content>"`. A
+parameter that is not a path keeps the text, as described above, so a
+template or a pattern that is exactly `<content>` behaves as it did.
 
 ## What can come next
 

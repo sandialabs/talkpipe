@@ -44,6 +44,7 @@ from talkpipe.pipe.core import (
     PipeTypeWarning,
     RuntimeComponent,
     Script,
+    component_io,
     suspend_type_checks,
     type_check_mode,
     type_checks_suspended,
@@ -276,16 +277,27 @@ def report_type_issues(script: ParsedScript, runtime: RuntimeComponent) -> None:
     ``PipeTypeWarning`` that is also logged (the default), or as a
     ``CompileError`` of kind ``"type"`` when ``type_check`` is ``"error"``.
     Components that declare nothing are never reported.
+
+    The text ``"<content>"`` given for a parameter that is not a path is not
+    a mismatch: it is passed as it is, and only ever warned about.
     """
     mode = type_check_mode()
     if mode == "off":
         return
     try:
-        mismatches = infer_script(script, constants=runtime.const_store).mismatches
+        types = infer_script(script, constants=runtime.const_store)
     except Exception as e:  # a faulty declaration must not stop a compile
         logger.debug(f"Type inference skipped: {e}")
         return
-    for issue in mismatches:
+    for issue in types.plain_content:
+        located = issue.message
+        if issue.line is not None:
+            located = (
+                f"ChatterLang, line {issue.line}, column {issue.column}: {located}"
+            )
+        warnings.warn(located, PipeTypeWarning, stacklevel=2)
+        logger.warning(located)
+    for issue in types.mismatches:
         located = issue.message
         if issue.line is not None:
             located = (
@@ -361,24 +373,23 @@ def _with_content(node: Any, resolved: dict[int, dict[str, str]]) -> Any:
 
 
 def resolve_content(script: ParsedScript, runtime: RuntimeComponent) -> ParsedScript:
-    """Replace every ``"<content>"`` parameter with the path it stands for.
+    """Replace every ``"<content>"`` path parameter with the path it stands for.
 
     The marker means "the primary content of what the previous step emits"
-    (:data:`talkpipe.pipe.signature.CONTENT`). It is an instruction, not a
+    (:data:`talkpipe.pipe.signature.CONTENT`), for a parameter the segment's
+    signature records as a path into its input. It is an instruction, not a
     check, so one that cannot be resolved is a ``CompileError`` of kind
-    ``"type"`` whatever ``type_check`` is set to. A script that does not use
-    the marker is returned as it is, without any inference.
+    ``"type"`` whatever ``type_check`` is set to. For any other parameter the
+    text is left as it is. A script that does not contain the text is
+    returned as it is, without any inference.
     """
     if not _mentions_content(script, runtime):
         return script
     try:
         types = infer_script(script, constants=runtime.const_store)
-    except Exception as e:  # without types there is nothing to resolve it with
-        raise CompileError(
-            f'"{CONTENT}" could not be resolved, because type inference failed: '
-            f"{e}. Name the field explicitly instead.",
-            kind="type",
-        ) from e
+    except Exception as e:  # a path parameter left over is rejected when built
+        logger.debug(f"Type inference skipped: {e}")
+        return script
     for issue in types.unresolved:
         located = issue.message
         if issue.line is not None:
@@ -728,25 +739,34 @@ def _resolve_params(
     params: dict[Any, Any], runtime: RuntimeComponent, *, kind: str, name: str
 ) -> dict[str, Any]:
     """Resolve the parameters for the *kind* (Source / Segment) named *name*."""
-    resolved = {
+    return {
         k: _resolve_value(params[k], runtime, kind=kind, name=name, param=k)
         for k in params
     }
-    for k, value in resolved.items():
-        # Compiling a whole script replaced the marker before getting here.
-        if kind == "Segment" and (
-            _is_content(value)
-            or (isinstance(value, list) and any(_is_content(v) for v in value))
-        ):
-            raise CompileError(
-                f"Segment '{name}': {k}=\"{CONTENT}\" could not be resolved. It "
-                "stands for one field of what the previous step emits, and is "
-                "resolved when a whole script is compiled: it cannot be an "
-                "element of a list, or be used in a pipeline or fork compiled "
-                f'on its own. Name the field explicitly instead ({k}="...").',
-                kind="type",
-                bad_name=name,
-            )
+
+
+def _segment_params(
+    segment_cls: Any, params: dict[Any, Any], runtime: RuntimeComponent, name: str
+) -> dict[str, Any]:
+    """The resolved parameters of a segment, none of them a path parameter
+    that still holds ``"<content>"``: nothing is constructed to look up a
+    field of that name. Compiling a whole script replaced the marker before
+    getting here."""
+    resolved = _resolve_params(params, runtime=runtime, kind="Segment", name=name)
+    marked = [k for k, value in resolved.items() if _is_content(value)]
+    if marked:
+        signature = component_io(segment_cls, resolved)
+        for k in marked:
+            if any(getattr(r, "param", None) == k for r in signature.requires):
+                raise CompileError(
+                    f"Segment '{name}': {k}=\"{CONTENT}\" could not be resolved. "
+                    "It stands for a field of what the previous step emits and "
+                    "is resolved when a whole script is compiled, not in a "
+                    "pipeline or fork compiled on its own. Name the field "
+                    f'explicitly instead ({k}="...").',
+                    kind="type",
+                    bad_name=name,
+                )
     return resolved
 
 
@@ -829,11 +849,8 @@ def _(
             try:
                 next_transform = _construct(
                     segment_cls,
-                    _resolve_params(
-                        transform.params,
-                        runtime=runtime,
-                        kind="Segment",
-                        name=segment_name,
+                    _segment_params(
+                        segment_cls, transform.params, runtime, segment_name
                     ),
                 )
             except TypeError as e:

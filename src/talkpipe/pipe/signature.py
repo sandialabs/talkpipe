@@ -67,6 +67,7 @@ __all__ = [
     "as_type",
     "check",
     "conforms",
+    "content_as_text",
     "content_path",
     "declare_io",
     "describe",
@@ -953,28 +954,45 @@ def _primary_content(t: Type) -> str:
     )
 
 
-def content_path(upstream: Type, signature: IO, param: str, component: str = "") -> str:
+def _names_path(signature: IO, param: str) -> bool:
+    return any(isinstance(r, Requires) and r.param == param for r in signature.requires)
+
+
+def content_as_text(signature: IO, param: str, component: str = "") -> str:
+    """The note for a ``param`` given the text of :data:`CONTENT` that is not
+    a path parameter, where it is ordinary text and not the marker."""
+    said = f'{component}: {param}="{CONTENT}"' if component else f'{param}="{CONTENT}"'
+    reason = (
+        "the component does not declare its input"
+        if signature.is_unknown
+        else f"{param} is not declared as a parameter that names a field of "
+        "the incoming item"
+    )
+    return (
+        f"{said} is passed as plain text, not as the previous step's content: {reason}."
+    )
+
+
+def content_path(
+    upstream: Type, signature: IO, param: str, component: str = ""
+) -> str | None:
     """The path :data:`CONTENT` stands for in the parameter ``param``.
 
     ``upstream`` is the type of the items the component receives and
     ``signature`` is the component's own, for the parameters it was given.
+    The marker only has a meaning for a parameter the signature records
+    (with :func:`need`) as a path into the incoming item; for any other the
+    answer is ``None``: the value is ordinary text and stays as it is.
+
     A record with a primary content field gives that field's name; a scalar
     or a list gives ``"_"``, the whole item. Anything else raises
     :class:`ContentUnresolved`: an unknown or undeclared upstream, a record
-    with no primary content field, a union whose members disagree, or a
-    parameter the signature does not record (with :func:`need`) as a path
-    into the incoming item.
+    with no primary content field, a dictionary whose fields are not
+    declared, or a union whose members disagree.
     """
+    if not _names_path(signature, param):
+        return None
     said = f'{component}: {param}="{CONTENT}"' if component else f'{param}="{CONTENT}"'
-    if not any(
-        isinstance(r, Requires) and r.param == param for r in signature.requires
-    ):
-        raise ContentUnresolved(
-            f"{said} could not be resolved: the component does not declare "
-            f"{param} as a parameter that names a field of the incoming item "
-            "(its signature records such a parameter with need()), so the "
-            "marker has no meaning there."
-        )
     try:
         return _primary_content(upstream)
     except ContentUnresolved as e:

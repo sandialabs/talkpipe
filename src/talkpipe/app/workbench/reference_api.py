@@ -431,7 +431,9 @@ def _type_diagnostics(parsed: ParsedScript) -> list[dict[str, Any]]:
     Inferred from the components' declared signatures; nothing is
     constructed. Only definite mismatches are reported, and a component
     that declares nothing never is. A ``"<content>"`` parameter that cannot
-    be resolved is an error: the script does not compile with it.
+    be resolved is an error: the script does not compile with it. Where that
+    text is given for a parameter that is not a path, it is plain text, and
+    a warning says so.
     """
     if type_check_mode() == "off":
         return []
@@ -448,7 +450,7 @@ def _type_diagnostics(parsed: ParsedScript) -> list[dict[str, Any]]:
             issue.message,
             "type",
         )
-        for issue in types.mismatches
+        for issue in [*types.mismatches, *types.plain_content]
     ]
 
 

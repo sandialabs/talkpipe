@@ -43,6 +43,7 @@ from talkpipe.pipe.signature import (
     ListOf,
     MapOf,
     Meta,
+    content_as_text,
     content_path,
     declare_io,
     from_annotation,
@@ -217,9 +218,11 @@ class TestRule:
         assert why in message
         assert 'explicitly instead (field="...")' in message
 
-    def test_a_parameter_that_is_not_a_path(self):
-        with pytest.raises(ContentUnresolved, match="does not declare other"):
-            content_path(DOC, self.SIGNATURE, "other", "seg")
+    def test_a_parameter_that_is_not_a_path_keeps_the_text(self):
+        assert content_path(DOC, self.SIGNATURE, "other", "seg") is None
+        assert content_path(DOC, IO(), "field", "seg") is None
+        assert "other is not declared" in content_as_text(self.SIGNATURE, "other")
+        assert "does not declare its input" in content_as_text(IO(), "field")
 
     def test_no_field_path_spells_the_marker(self):
         # Not an attribute, a pydantic field or a TypedDict key. Only a
@@ -322,8 +325,6 @@ UNRESOLVABLE = [
     ('| cmUpper[field="<content>"]', "there is no previous step"),
     ('INPUT FROM @never | cmUpper[field="<content>"]', "does not declare"),
     ('INPUT FROM cmDocs | fork(cmPlain, cmUpper) | cmUpper[field="<content>"]', ""),
-    ('INPUT FROM cmDocs | cmJoin[left="content", sep="<content>"]', "declare sep"),
-    ('INPUT FROM cmDocs | cmPlain[field="<content>"]', "declare field"),
     (
         (
             "INPUT FROM cmDocs | @d; LOOP 2 TIMES "
@@ -344,7 +345,7 @@ class TestChatterLangErrors:
         message = str(error)
         assert error.kind == "type"
         assert error.line == 2
-        assert error.bad_name in ("cmUpper", "cmJoin", "cmPlain")
+        assert error.bad_name == "cmUpper"
         assert f"ChatterLang, line 2, column {error.column}: {error.bad_name}: " in (
             message
         )
@@ -361,26 +362,104 @@ class TestChatterLangErrors:
         assert 'Name the field explicitly instead (field="...")' in message
         assert (raised.value.line, raised.value.column) == (1, 21)
 
-    @pytest.mark.parametrize(
-        "compile_it",
-        [
-            # a list element is not a path
-            lambda: compiler.compile(
-                'INPUT FROM cmDocs | cmPlain[field=["<content>"]]'
-            ),
-            # a pipeline compiled on its own has no script to be resolved in
-            lambda: compiler.compile(
-                script_parser.parse(
-                    'INPUT FROM cmDocs | cmUpper[field="<content>"]'
-                ).pipelines[0],
-                core.RuntimeComponent(),
-            ),
-        ],
-    )
-    def test_nothing_is_ever_constructed_with_the_marker(self, any_mode, compile_it):
+    def test_a_pipeline_compiled_on_its_own_is_rejected(self, any_mode):
+        # there is no script to resolve it in, and nothing is constructed
+        # to look up a field called "<content>"
+        parsed = script_parser.parse('INPUT FROM cmDocs | cmUpper[field="<content>"]')
         with pytest.raises(CompileError, match="could not be resolved") as raised:
-            compile_it()
+            compiler.compile(parsed.pipelines[0], core.RuntimeComponent())
         assert raised.value.kind == "type"
+
+
+PLAIN_TEXT = [
+    # a declared segment, a parameter that is not a path
+    (
+        'INPUT FROM cmDocs | cmJoin[left="content", right="source", sep="<content>"]',
+        ["hello<content>s"],
+        'cmJoin: sep="<content>" is passed as plain text',
+    ),
+    # a segment that declares nothing
+    (
+        'INPUT FROM echo[data="a"] | cmPlain[field="<content>"]',
+        ["a"],
+        (
+            'cmPlain: field="<content>" is passed as plain text, not as the previous '
+            "step's content: the component does not declare its input."
+        ),
+    ),
+    # beside a path parameter, which is resolved as usual
+    (
+        'INPUT FROM cmDocs | cmJoin[left="<content>", right="source", sep="<content>"]',
+        ["hello<content>s"],
+        "sep is not declared as a parameter that names a field",
+    ),
+]
+
+
+class TestPlainText:
+    """The text ``<content>`` for anything but a path parameter is the value
+    it has always been. The type check says so; nothing is ever raised."""
+
+    @pytest.mark.parametrize(("script", "expected", "said"), PLAIN_TEXT)
+    def test_chatterlang(self, any_mode, script, expected, said):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            compiled = compiler.compile(script)
+        assert list(compiled()) == expected
+        messages = [str(w.message) for w in caught if w.category is PipeTypeWarning]
+        if any_mode == "off":
+            assert messages == []
+        else:
+            (message,) = messages
+            assert message.startswith("ChatterLang, line 1, column ")
+            assert said in message
+
+    def test_chatterlang_constructs_with_the_text(self, any_mode):
+        CmPicky.built.clear()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", PipeTypeWarning)
+            compiler.compile('INPUT FROM "a" | cmPlain[field=["<content>"]] | print')
+            parsed = script_parser.parse('| cmJoin[left="_", sep="<content>"]')
+            alone = compiler.compile(parsed.pipelines[0], core.RuntimeComponent())
+        assert list(alone(["a"])) == ["a<content>a"]
+
+    def test_inference_and_lint(self):
+        script = 'INPUT FROM cmDocs\n| cmJoin[left="content", right="source", sep="<content>"]'
+        result, found = stage(script, "cmJoin")
+        (issue,) = result.plain_content
+        assert result.issues == [issue]
+        assert result.mismatches == result.unresolved == []
+        assert (issue.severity, issue.param) == ("possible", "sep")
+        assert (issue.line, issue.column) == (2, 3)
+        assert (found.emits, found.resolved) == (STR, None)
+        (diagnostic,) = _type_diagnostics(parse_for_analysis(script))
+        assert diagnostic["severity"] == "warning"
+        (issue,) = infer_chain([cm_docs, (CmPlain, {"field": CONTENT})]).issues
+        assert issue.severity == "possible"
+
+    def test_pipe_api(self, any_mode):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            joined = cm_docs() | cm_join(left=CONTENT, right="source", sep=CONTENT)
+            plain = CmPlain(field=CONTENT)
+            passed = echo(data="a") | plain
+        assert list(joined()) == ["hello<content>s"]
+        assert (list(passed()), plain.field) == (["a"], CONTENT)
+        messages = [str(w.message) for w in caught if w.category is PipeTypeWarning]
+        if any_mode == "off":
+            assert messages == []
+        else:
+            assert len(messages) == 2
+            assert 'cm_join: sep="<content>" is passed as plain text' in messages[0]
+            assert "does not declare its input" in messages[1]
+            assert caught[0].filename == __file__
+
+    def test_pipe_api_on_its_own(self, any_mode):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", PipeTypeWarning)
+            alone = cm_join(left="a", right="a", sep=CONTENT)
+            assert list(alone([{"a": "b"}])) == ["b<content>b"]
+            assert list(CmPlain(field=CONTENT)(["a"])) == ["a"]
 
 
 class TestInference:
@@ -513,8 +592,6 @@ class TestPipeApiErrors:
                 lambda: cm_docs() | CmPlain() | cm_upper(field=CONTENT),
                 "does not declare",
             ),
-            (lambda: cm_docs() | cm_join(left="content", sep=CONTENT), "declare sep"),
-            (lambda: cm_docs() | CmPlain(field=CONTENT), "declare field"),
             # a path parameter, but one the segment cannot change once built
             (lambda: cm_docs() | CmPicky(where=CONTENT), 'explicitly instead: where="'),
             (

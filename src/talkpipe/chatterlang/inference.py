@@ -41,6 +41,7 @@ from talkpipe.pipe.signature import (
     ContentUnresolved,
     Type,
     check,
+    content_as_text,
     content_path,
     substitute,
     union,
@@ -111,7 +112,9 @@ class ScriptTypes:
     ``issues``) about a ``"<content>"`` parameter that could not be resolved:
     unlike the others they stop a compile in every ``type_check`` mode.
     ``resolved`` is for the compiler: the paths found, by ``id()`` of the
-    segment node.
+    segment node. ``plain_content`` are the issues (in ``issues`` as
+    ``"possible"``) about the text ``"<content>"`` given for a parameter that
+    is not a path: it stays plain text, and this only says so.
     """
 
     stages: list[StageType] = field(default_factory=list)
@@ -120,6 +123,7 @@ class ScriptTypes:
     variables: dict[str, Type] = field(default_factory=dict)
     unresolved: list[TypeIssue] = field(default_factory=list)
     resolved: dict[int, dict[str, str]] = field(default_factory=dict)
+    plain_content: list[TypeIssue] = field(default_factory=list)
 
     @property
     def mismatches(self) -> list[TypeIssue]:
@@ -147,12 +151,13 @@ def infer_chain(
         resolved = None
         if not is_source:
             try:
-                resolved = _content_paths(cls, params, current, name)
+                resolved, plain = _content_paths(cls, params, current, name)
             except ContentUnresolved as e:
                 out.issues.append(TypeIssue("mismatch", str(e), name))
                 current = UNKNOWN
                 out.stages.append(StageType(name, "segment", current))
                 continue
+            out.issues.extend(TypeIssue("possible", m, name, k) for k, m in plain)
             params.update(resolved or {})
         signature = component_io(cls, params)
         if not is_source:
@@ -197,9 +202,14 @@ def infer_script(
         if key not in seen:
             seen.add(key)
             issues.append(issue)
-    unresolved = [issue for issue in issues if issue in walker.unresolved]
     return ScriptTypes(
-        walker.stages, issues, walker.output, walker.env, unresolved, walker.resolved
+        walker.stages,
+        issues,
+        walker.output,
+        walker.env,
+        [issue for issue in issues if issue in walker.unresolved],
+        walker.resolved,
+        [issue for issue in issues if issue in walker.plain_content],
     )
 
 
@@ -220,15 +230,25 @@ def _issues(
 
 def _content_paths(
     cls: Any, params: Mapping[str, Any], current: Type, name: str
-) -> dict[str, str] | None:
-    """The path each ``"<content>"`` parameter of a segment stands for, given
-    the type of the items that reach it. ``None`` when it has none; raises
-    ``ContentUnresolved`` when one cannot be resolved."""
+) -> tuple[dict[str, str] | None, list[tuple[str, str]]]:
+    """The path each ``"<content>"`` path parameter of a segment stands for,
+    given the type of the items that reach it (``None`` when it has none),
+    and a ``(parameter, note)`` for each other parameter holding that text,
+    where it is plain text. Raises ``ContentUnresolved`` when a path
+    parameter cannot be resolved."""
     marked = [k for k, v in params.items() if isinstance(v, str) and v == CONTENT]
     if not marked:
-        return None
+        return None, []
     signature = component_io(cls, dict(params))
-    return {k: content_path(current, signature, k, name) for k in marked}
+    resolved: dict[str, str] = {}
+    plain: list[tuple[str, str]] = []
+    for k in marked:
+        path = content_path(current, signature, k, name)
+        if path is None:
+            plain.append((k, content_as_text(signature, k, name)))
+        else:
+            resolved[k] = path
+    return resolved or None, plain
 
 
 @functools.cache
@@ -314,6 +334,7 @@ class _Walker:
         self.output: Type = UNKNOWN
         self.unresolved: list[TypeIssue] = []
         self.resolved: dict[int, dict[str, str]] = {}
+        self.plain_content: list[TypeIssue] = []
         self._record = True
 
     # -- parameters --------------------------------------------------------
@@ -456,7 +477,8 @@ class _Walker:
             return UNKNOWN
         params = self._params(node.params)
         try:
-            resolved = _content_paths(cls, params, current, name) or {}
+            found, plain = _content_paths(cls, params, current, name)
+            resolved = found or {}
             # A loop body is walked twice, but the segment is built once.
             earlier = self.resolved.setdefault(id(node), resolved) if resolved else {}
             for param, path in resolved.items():
@@ -473,6 +495,10 @@ class _Walker:
             self.unresolved.append(issue)
             self._add(StageType(name, "segment", UNKNOWN, IO(), line, column))
             return UNKNOWN
+        for param, note in plain:
+            said = TypeIssue("possible", note, name, param, line, column)
+            self.issues.append(said)
+            self.plain_content.append(said)
         params.update(resolved)
         signature = component_io(cls, params)
         self.issues.extend(_issues(current, signature, name, node.pos))

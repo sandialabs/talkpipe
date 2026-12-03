@@ -77,14 +77,17 @@
   the record the previous step is declared to emit, or by the whole item
   after a step that emits plain values. When that cannot be decided (no
   primary content field, a union that disagrees, an undeclared previous
-  step, a parameter that is not a path) the pipeline is not built: a
-  `CompileError` of kind `"type"` or a `PipeTypeError` that says why and
-  asks for the field by name, in every `type_check` mode. A segment still
-  holding the marker when it is run on its own fails the same way.
-  `infer_script` types such a stage as if the path had been written and
-  reports it in `StageType.resolved`. Opt-in: a segment with no `field`
-  still receives the whole item. The exact text `<content>` as the whole
-  value of any other segment parameter is now rejected. See
+  step) the pipeline is not built: a `CompileError` of kind `"type"` or a
+  `PipeTypeError` that says why and asks for the field by name, in every
+  `type_check` mode. A segment still holding the marker when it is run on
+  its own fails the same way. `infer_script` types such a stage as if the
+  path had been written and reports it in `StageType.resolved`. Opt-in: a
+  segment with no `field` still receives the whole item. Only a parameter
+  the segment declares as a path is affected: anywhere else (a template, a
+  pattern, a segment that declares nothing, a source) the text `<content>`
+  is the plain value it always was, and the type check notes it with a
+  warning. A dictionary key spelled exactly `<content>` is read with
+  `field="_.<content>"`. See
   [the content marker](docs/architecture/types.md#the-content-marker).
 - **Field roles.** Fields of the items TalkPipe emits are marked content or
   metadata, with one primary content field (`Content()`, `Meta()`,

@@ -43,6 +43,7 @@ from talkpipe.pipe.signature import (
     Unknown,
     check,
     conforms,
+    content_as_text,
     content_path,
     describe,
     field_io,
@@ -636,14 +637,23 @@ def _is_content(value: Any) -> bool:
     return isinstance(value, str) and value == CONTENT
 
 
-def _content_params(component: Any) -> list[str]:
-    """The parameters this instance was given ``CONTENT`` for and that have
-    not been resolved yet."""
+def _content_params(component: Any, paths: bool = True) -> list[str]:
+    """The path parameters this instance was given ``CONTENT`` for and that
+    have not been resolved yet. A path parameter is one its signature
+    records as naming a field of the incoming item; with ``paths`` False,
+    the other parameters holding that text instead, where it is plain text."""
     args, kwargs = getattr(component, "__dict__", {}).get("_init_params", ((), {}))
     if not any(_is_content(v) for v in (*args, *kwargs.values())):
         return []
     given = effective_params(type(component), args, kwargs)
-    return [name for name, value in given.items() if _is_content(value)]
+    declared = {
+        r.param for r in component.describe_io().requires if isinstance(r, Requires)
+    }
+    return [
+        name
+        for name, value in given.items()
+        if _is_content(value) and (name in declared) is paths
+    ]
 
 
 def _fill_content(left: Any, right: Any) -> None:
@@ -659,23 +669,32 @@ def _fill_content(left: Any, right: Any) -> None:
         right = right.operations[0]
     if isinstance(right, AbstractSource):
         return
+    label = _component_label(right)
+    plain = _content_params(right, paths=False)
+    if plain and not _type_checks_suspended.get() and type_check_mode() != "off":
+        for param in plain:
+            # stacklevel 3: _fill_content <- __or__ <- the line with ``a | b``
+            warnings.warn(
+                content_as_text(right.describe_io(), param, label),
+                PipeTypeWarning,
+                stacklevel=3,
+            )
     marked = _content_params(right)
     if not marked:
         return
-    label = _component_label(right)
     try:
         upstream = substitute(left.describe_io().emits, UNKNOWN)
     except Exception as e:  # a faulty declaration is an undeclared one
         logger.debug(f"No upstream type for {label}: {e}")
         upstream = UNKNOWN
     signature = right.describe_io()
-    args, kwargs = right.__dict__["_init_params"]
+    kwargs = right.__dict__["_init_params"][1]
     for param in marked:
         try:
             path = content_path(upstream, signature, param, label)
         except ContentUnresolved as e:
             raise PipeTypeError(str(e)) from None
-        if not right._bind_path(param, path):
+        if path is None or not right._bind_path(param, path):
             raise PipeTypeError(
                 f'{label}: {param}="{CONTENT}" cannot be filled in here, because '
                 "this segment does not let the parameter be changed once it is "
@@ -683,11 +702,9 @@ def _fill_content(left: Any, right: Any) -> None:
                 "keyword; a class lists it in _path_params). Name the field "
                 f'explicitly instead: {param}="{path}".'
             )
-    # The instance now describes itself, and runs, as if the path had been given.
-    right.__dict__["_init_params"] = (
-        tuple(path if _is_content(v) else v for v in args),
-        {k: path if _is_content(v) else v for k, v in kwargs.items()},
-    )
+        # The instance now describes itself as if the path had been given
+        # (a keyword outranks the same parameter given by position).
+        kwargs[param] = path
 
 
 class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
