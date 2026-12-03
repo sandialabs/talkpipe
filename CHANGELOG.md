@@ -135,6 +135,11 @@
   A parameter annotated `Annotated[T, "..."]` in a module with postponed
   annotations is shown as `T` with its description instead of the raw
   annotation text (`llmVisionPrompt`, `downloadImageURL`).
+- The `prompt` source logs a downstream error as one line (`Error while
+  processing prompt input: <message>`) instead of a full traceback after
+  every failed input. The traceback is still logged, at DEBUG
+  (`--logger_levels talkpipe.pipe.io:DEBUG`), and prompting continues as
+  before.
 - Importing the Whoosh search components under Python 3.12 or later no
   longer prints `SyntaxWarning: invalid escape sequence` lines from the
   whoosh package the first time it is loaded.

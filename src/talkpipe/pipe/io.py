@@ -78,9 +78,12 @@ class ErrorResilientPromptPipeline(Pipeline):
 
             except Exception as e:
                 # Show the user a one-line error (this source is an interactive
-                # prompt, so stderr is its UI) and keep the traceback in the log.
+                # prompt, so stderr is its UI) and log the same line. The
+                # traceback is a debug record: a per-item error's message
+                # says what went wrong, and 25 lines of frames bury the prompt.
                 print(f"Error: {e}", file=sys.stderr)
-                logger.exception("Error while processing prompt input")
+                logger.error(f"Error while processing prompt input: {e}")
+                logger.debug("Traceback for the prompt input error", exc_info=True)
                 # Don't yield anything for this failed input, just continue to next prompt
 
     def __or__(

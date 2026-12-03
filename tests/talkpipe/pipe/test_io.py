@@ -440,7 +440,7 @@ def test_writePickle_upstream_failure_preserves_existing_file(tmpdir):
         assert pickle.load(file) == {"keep": "me"}
 
 
-def test_prompt_error_handling_continues_after_exception(capsys):
+def test_prompt_error_handling_continues_after_exception(capsys, caplog):
     """Test that Prompt with error-resilient pipeline catches downstream exceptions and continues prompting."""
     # Mock the PromptSession to return specific values
     mock_session = Mock()
@@ -461,7 +461,17 @@ def test_prompt_error_handling_continues_after_exception(capsys):
 
         # Convert to function and execute
         func = pipeline.as_function()
-        results = func()
+        with caplog.at_level("DEBUG", logger="talkpipe.pipe.io"):
+            results = func()
+
+        # The log has the message as one ERROR line; the traceback is a
+        # DEBUG record, so it is not shown at the default level.
+        records = [r for r in caplog.records if r.name == "talkpipe.pipe.io"]
+        (error,) = [r for r in records if r.levelname == "ERROR"]
+        assert "invalid literal for int()" in error.getMessage()
+        assert error.exc_info is None
+        (trace,) = [r for r in records if r.exc_info]
+        assert trace.levelname == "DEBUG"
 
         # Should get results for valid inputs only
         assert 1 in results
