@@ -116,6 +116,9 @@ class ForkNode:
     working. The mode comes from ``params``; without one a fork broadcasts."""
     params: dict[Identifier, Any] = field(default_factory=dict)
     """The options in brackets: ``mode``, ``max_queue_size``, ``num_threads``."""
+    pos: tuple[int, int] | None = field(default=None, compare=False)
+    """1-indexed (line, column) where the fork starts in the script, when it
+    came from the parser. Not part of equality."""
 
 
 @dataclass
@@ -424,12 +427,13 @@ def fork_content() -> Any:
 @generate
 def fork_section() -> Any:
     """Parser for a complete fork section."""
+    pos = yield line_info
     yield lexeme("fork")
     yield lexeme("(")
     bracket_content = yield bracket_parser
     branches = yield fork_content
     yield lexeme(")")
-    return ForkNode(branches=branches, params=bracket_content)
+    return ForkNode(branches=branches, params=bracket_content, pos=_one_based(pos))
 
 
 @generate

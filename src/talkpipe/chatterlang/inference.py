@@ -439,7 +439,8 @@ class _Walker:
             elif isinstance(transform, ForkNode):
                 branches = [self.pipeline(b, current) for b in transform.branches]
                 current = union(*branches) if branches else UNKNOWN
-                self._add(StageType("fork", "fork", current))
+                line, column = transform.pos if transform.pos else (None, None)
+                self._add(StageType("fork", "fork", current, IO(), line, column))
             elif isinstance(transform, SegmentNode):
                 current = self.segment(transform, current)
         return current

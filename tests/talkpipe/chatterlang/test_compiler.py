@@ -928,3 +928,15 @@ def test_fork_unknown_option_is_ignored_with_a_warning(caplog):
     with caplog.at_level("WARNING"):
         assert len(_fork_output("[colour=1]")) == 8
     assert "unknown option 'colour'" in caplog.text
+
+
+def test_fork_stage_has_a_position():
+    from talkpipe.chatterlang.inference import infer_script
+
+    script = "INPUT FROM range[lower=0, upper=2]\n| fork(scale, scale)\n| print"
+    forks = [
+        s
+        for s in infer_script(parsers.parse_for_analysis(script)).stages
+        if s.kind == "fork"
+    ]
+    assert [(s.line, s.column) for s in forks] == [(2, 3)]

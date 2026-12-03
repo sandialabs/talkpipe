@@ -174,6 +174,8 @@
   `PipeTypeWarning` with a file path and source line. Library code still
   gets both; `talkpipe.chatterlang.compiler.log_type_warnings_only()` does
   the same for an application of your own.
+- **A fork now has a line and column in type inference**, like a source or
+  a segment, so a tool that maps types to script lines can place it.
 
 ## 1.4.0 (2026-12-02)
 
