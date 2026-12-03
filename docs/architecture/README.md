@@ -39,6 +39,13 @@ How TalkPipe handles control signals and metadata alongside regular data items.
 - Flush signals and end-of-stream markers
 - Backward compatibility
 
+### [Declared Input and Output Types](types.md)
+What each source and segment requires and emits, and how TalkPipe uses it.
+- Content, metadata and primary fields of an item
+- Declaring a component's signature
+- Type checking when a pipeline is put together (`type_check`)
+- Finding the segments that can come next (`talkpipe.catalog`)
+
 ## Extension Points
 
 ### [Extending TalkPipe](extending-talkpipe.md)

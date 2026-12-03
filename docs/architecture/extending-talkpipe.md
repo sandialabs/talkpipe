@@ -494,7 +494,7 @@ Let exceptions propagate when they represent programmer or data errors; catch an
 
 ### Types and compatibility
 
-Use generics (`AbstractSegment[Input, Output]`) when it helps readers and type checkers. Preserve backwards compatibility for public call signatures when possible; use `warnings.warn` for deprecations.
+Annotate the item types of a decorated function (`Iterable[str]` in, `Iterator[int]` out): TalkPipe reads them as the component's declared input and output, which is what the type check, the reference and "what can come next" work from. For a class, or when the output depends on parameters such as `set_as`, add `@declare_io`; mark the content and metadata fields of any model you emit. See [Declared input and output types](types.md). A component that declares nothing still works and is simply unknown. Use generics (`AbstractSegment[Input, Output]`) when it helps readers and type checkers. Preserve backwards compatibility for public call signatures when possible; use `warnings.warn` for deprecations.
 
 ### Testing
 

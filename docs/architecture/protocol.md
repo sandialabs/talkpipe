@@ -262,7 +262,10 @@ TalkPipe's protocol operates at multiple layers:
 - Any segment or source can work with arbitrary object types
 - Many built-in segments are **convention-aware** and assume dictionary items with specific fields
 - Convention-aware segments use `extract_property`/`assign_property` for field access
-- Segments document their expected input/output types in docstrings
+- Segments and sources declare what they require and emit, and which fields of
+  an item are content and which are metadata; see
+  [Declared input and output types](types.md). A component that declares
+  nothing is treated as unknown and accepts anything
 - Location: the themed modules under `talkpipe/pipe/` (`debug.py`, `flow.py`,
   `fields.py`, `filters.py`, `collect.py`, `hashing.py`, `shell.py`; all
   re-exported by `talkpipe/pipe/basic.py`), `talkpipe/operations/`, etc.

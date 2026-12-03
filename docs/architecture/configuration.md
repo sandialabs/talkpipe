@@ -361,6 +361,8 @@ case-insensitively; set any of them as `key = ...` in `~/.talkpipe.toml` or as
 | `API_KEY` | `chatterlang_serve` when `--require-auth` is set, and `serverag` when `--require_auth` is set (the two commands spell the flag differently) |
 | `TALKPIPE_ALLOWED_ORIGINS` (environment only) | extra CORS origins for `chatterlang_serve` |
 | `user_agent` | `downloadURL` and other HTTP fetches |
+| `type_check` | what a definite type mismatch between components does when a pipeline is put together: `warn` (default), `error` or `off`; see [Declared input and output types](types.md) |
+| `CHECK_SIGNATURES` (environment only, read at import) | `TALKPIPE_CHECK_SIGNATURES=1` checks every emitted item against its component's declaration; for test runs |
 | `rss_url` | the `rss` source |
 | `smtp_server`, `smtp_port`, `sender_email`, `recipient_email`, `email_password` | `sendEmail` |
 | `imap_server`, `email_address`, `email_password` | `readEmail` |

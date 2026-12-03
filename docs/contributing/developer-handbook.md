@@ -43,6 +43,18 @@ sources honest (`str | None` if `None` is accepted, defaults in the function
 signature rather than only in the decorator), because they are now what
 consumers are checked against.
 
+### Declared signatures
+
+Every built-in source and segment declares what it requires and emits
+([Declared input and output types](../architecture/types.md));
+`tests/talkpipe/test_signatures_complete.py` fails for one that does not,
+unless it is listed there with a reason. A declaration must match what the
+code does: CI runs the suite a second time with
+`TALKPIPE_CHECK_SIGNATURES=1`, which checks every emitted item against its
+component's declaration. Run that locally after adding or changing a
+component. Mark the fields of any model or `TypedDict` a component emits as
+`Content()` (one of them `primary=True`) or `Meta()`.
+
 ### Versioning
 
 TalkPipe follows [semantic versioning](https://semver.org/). Releases are

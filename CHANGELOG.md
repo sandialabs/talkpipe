@@ -57,6 +57,50 @@
   what it asked for but not what it was getting; an invalid mode or size is
   a compile error, and an unknown option name is ignored with a warning.
   The options are now documented in the ChatterLang guide.
+### Added
+
+- **Declared input and output types.** Every source and segment can say what
+  it emits and what it requires, and every built-in now does. A signature is
+  computed from a component's class and parameters without constructing it
+  (`describe_io()` on a component, pipeline or compiled script;
+  `talkpipe.pipe.signature` for the type model). Decorated functions are
+  declared by their own item annotations; `@declare_io` covers classes and
+  outputs that depend on parameters such as `set_as`. A component that
+  declares nothing is unknown and behaves exactly as before. See
+  [Declared input and output types](docs/architecture/types.md).
+- **Field roles.** Fields of the items TalkPipe emits are marked content or
+  metadata, with one primary content field (`Content()`, `Meta()`,
+  `Internal()` inside `Annotated`). The dictionaries emitted by `rss`,
+  `readEmail`, `shingleText` and `processDocuments` are described by
+  TypedDicts (`RssItem`, `EmailItem`, `ShingleDetail`, `DocumentChunk`); the
+  items themselves are unchanged.
+- **Type checking when a pipeline is put together.** The ChatterLang compiler
+  infers types through a whole script before constructing anything, and `|`
+  checks each link. A definite mismatch between declared components, such as
+  `set_as` on a plain string, is a `PipeTypeWarning` by default and the
+  pipeline is still built. The new `type_check` configuration value makes it
+  an error (`CompileError` of kind `"type"` with line and column;
+  `PipeTypeError` from `|`) or turns it off.
+- **`talkpipe.catalog`**: `signature_of`, `sources`, `segments` and
+  `can_follow`, which lists the segments that can be piped after an upstream
+  with the parameters that make each fit and what the pipeline would then
+  emit.
+- The workbench `/api/reference` entries carry `input`, `output`,
+  `shape_params` and `declared`; `/api/lint` reports type mismatches at their
+  line and column; next-component suggestions are limited to segments that
+  can take the items at the cursor. The generated reference shows what each
+  component requires and emits.
+- `Signal`, `is_signal`, `create_signal` and `process_signals=` as the
+  documented names for in-stream control objects, beside `Metadata`,
+  `is_metadata`, `create_metadata` and `process_metadata=`, which are
+  unchanged.
+- `TALKPIPE_CHECK_SIGNATURES=1` checks every emitted item against its
+  component's declaration, for test runs.
+
+### Fixed
+
+- The generated reference and `/api/reference` no longer list a segment's
+  input stream as one of its configuration parameters.
 
 ## 1.4.0 (2026-12-02)
 
