@@ -14,6 +14,7 @@ from queue import Empty, Full, Queue
 from typing import Any
 
 from .core import AbstractSegment, AbstractSource, _record_raised_in
+from .signature import IO, union
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,10 @@ class ForkSegment(AbstractSegment[Any, Any]):
         self.mode = mode
         self.max_queue_size = max_queue_size
         self.num_threads = num_threads or len(branches)
+
+    def describe_io(self) -> IO:
+        """A fork emits whatever any of its branches emits."""
+        return IO(emits=union(*(b.describe_io().emits for b in self.branches)))
 
     def process_branch(
         self,

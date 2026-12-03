@@ -741,7 +741,11 @@ class IO:
 
     @property
     def is_unknown(self) -> bool:
-        return not self.requires and isinstance(self.emits, Unknown)
+        """True when the signature constrains nothing and says nothing."""
+        return isinstance(self.emits, Unknown) and all(
+            isinstance(r, Requires) and r.path is None and isinstance(r.type, Unknown)
+            for r in self.requires
+        )
 
     def also_emits(self, other: Any) -> IO:
         """The same signature, emitting ``other`` as well (a mixed stream)."""

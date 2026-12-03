@@ -97,18 +97,22 @@ def _annotation_and_description(param: inspect.Parameter) -> tuple[str, str]:
     return "", ""
 
 
-def extract_function_info(func: Callable[..., Any]) -> dict[str, Any]:
+def extract_function_info(
+    func: Callable[..., Any], data_param: str | None = None
+) -> dict[str, Any]:
     """Extract docstring and parameters from a callable via inspect.
 
-    Skips ``self``, ``items``, and ``item``. For Annotated[T, "desc"] types,
-    uses the first metadata string as the parameter description. Returns
-    empty docstring and parameters list on failure.
+    Skips ``self``, ``items``, and ``item``, and ``data_param`` when given:
+    the parameter of a decorated function that receives the stream or the
+    item, whatever it is called. For Annotated[T, "desc"] types, uses the
+    first metadata string as the parameter description. Returns empty
+    docstring and parameters list on failure.
     """
     try:
         sig = inspect.signature(func)
         params = []
         for param_name, param in sig.parameters.items():
-            if param_name in ["self", "items", "item"]:
+            if param_name in ["self", "items", "item", data_param]:
                 continue  # Skip common parameter names
 
             annotation_str, description = _annotation_and_description(param)
@@ -194,7 +198,9 @@ def extract_component_info(
         parameters = []
         if is_decorated_function and original_function:
             # For decorated functions, use the original function signature
-            func_info = extract_function_info(original_function)
+            func_info = extract_function_info(
+                original_function, getattr(cls, "_data_param", None)
+            )
             parameters = func_info["parameters"]
             # Use function docstring if class docstring is generic
             if not docstring or "Abstract base class" in docstring:
@@ -310,9 +316,10 @@ def extract_parameters_dict(cls: type) -> dict[str, str]:
                 break
 
         if original_func is not _MISSING:
+            data_param = getattr(cls, "_data_param", None)
             sig = inspect.signature(original_func)
             for param_name, param in sig.parameters.items():
-                if param_name in ["self", "items", "item"]:
+                if param_name in ["self", "items", "item", data_param]:
                     continue
                 parameters[param_name] = _process_parameter(param_name, param)
         else:

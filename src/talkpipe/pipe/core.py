@@ -6,6 +6,7 @@ and operations, as well as the Pipeline class for chaining operations together.
 """
 
 import copy
+import functools
 import inspect
 import logging
 import re
@@ -15,16 +16,31 @@ from collections.abc import Callable, Iterable, Iterator
 from typing import (
     Annotated,
     Any,
+    ClassVar,
     Concatenate,
     Generic,
     ParamSpec,
     Protocol,
     TypeVar,
+    get_type_hints,
     overload,
 )
 
 from pydantic import BaseModel, ConfigDict
 
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    UNKNOWN,
+    Params,
+    Requires,
+    Type,
+    field_io,
+    from_annotation,
+    is_stream_annotation,
+    stream_item_annotation,
+    substitute,
+)
 from talkpipe.util import data_manipulation
 from talkpipe.util.iterators import bypass
 
@@ -259,6 +275,174 @@ def _reject_uncalled(other: Any) -> None:
         )
 
 
+# --------------------------------------------------------------------------
+# Signatures: what a component requires and emits (see talkpipe.pipe.signature)
+# --------------------------------------------------------------------------
+
+_EMPTY = inspect.Parameter.empty
+_POSITIONAL = (
+    inspect.Parameter.POSITIONAL_ONLY,
+    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+)
+
+
+def _capture_init_params(cls: type) -> None:
+    """Make instances of ``cls`` remember the arguments they were built with.
+
+    Wraps an ``__init__`` defined on ``cls`` itself. The outermost
+    constructor wins, so a subclass that calls ``super().__init__`` records
+    its own arguments, not the ones it passes up. ``functools.wraps`` keeps
+    the original signature visible to ``inspect``.
+    """
+    init = cls.__dict__.get("__init__")
+    if init is None or getattr(init, "_captures_init_params", False):
+        return
+
+    @functools.wraps(init)
+    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+        if "_init_params" not in self.__dict__:
+            self.__dict__["_init_params"] = (args, dict(kwargs))
+        init(self, *args, **kwargs)
+
+    __init__._captures_init_params = True  # type: ignore[attr-defined]  # marker on the wrapper
+    cls.__init__ = __init__  # type: ignore[misc]  # replacing the constructor is the point
+
+
+def _function_hints(func: Callable[..., Any]) -> dict[str, Any]:
+    try:
+        return get_type_hints(func, include_extras=True)
+    except Exception:  # unresolvable forward references and the like
+        return {}
+
+
+def _first_parameter(func: Callable[..., Any]) -> str | None:
+    try:
+        params = list(inspect.signature(func).parameters.values())
+    except (TypeError, ValueError):
+        return None
+    return params[0].name if params else None
+
+
+def effective_params(
+    component: type,
+    args: tuple[Any, ...] = (),
+    kwargs: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The named parameters ``component(*args, **kwargs)`` would run with.
+
+    Layers, lowest first: the defaults in the signature, the keyword
+    arguments given to ``@segment(...)`` / ``@source(...)`` /
+    ``@field_segment(...)``, positional arguments, keyword arguments. Used to
+    ask a component for its signature without constructing it.
+    """
+    func = getattr(component, "_original_func", None)
+    if func is not None:
+        params = list(inspect.signature(func).parameters.values())
+        if getattr(component, "_data_param", None) is not None:
+            params = params[1:]
+    else:
+        params = list(inspect.signature(component.__init__).parameters.values())[1:]  # type: ignore[misc]  # reading the constructor's signature
+    out: dict[str, Any] = {p.name: p.default for p in params if p.default is not _EMPTY}
+    if func is not None:
+        out.update(getattr(component, "_wrapper_defaults", {}))
+        out.update(getattr(component, "_decorator_kwargs", {}))
+    positional = [p.name for p in params if p.kind in _POSITIONAL]
+    out.update(zip(positional, args, strict=False))
+    out.update(kwargs or {})
+    return out
+
+
+def component_io(
+    component: type,
+    kwargs: dict[str, Any] | None = None,
+    args: tuple[Any, ...] = (),
+) -> IO:
+    """The signature of a source or segment class for the given parameters.
+
+    Nothing is constructed. A component that declares nothing, whose
+    signature depends on a value that is not known yet, or whose declaration
+    fails, is unknown.
+    """
+    describe = getattr(component, "io_signature", None)
+    if describe is None:
+        return IO()
+    try:
+        result = describe(Params(effective_params(component, args, kwargs)))
+    except Exception as e:
+        logger.debug(
+            f"No signature for {getattr(component, '__name__', component)}: {e}"
+        )
+        return IO()
+    return result if isinstance(result, IO) else IO()
+
+
+def _declared_io(cls: type, params: Params) -> IO | None:
+    declaration = getattr(cls, "__io__", None)
+    if declaration is None:
+        return None
+    if isinstance(declaration, IO):
+        return declaration
+    result: IO = declaration(params)
+    return result
+
+
+def _stream_io(cls: type) -> IO:
+    """Signature of a ``@segment`` / ``@source`` function from its annotations.
+
+    ``Iterable[T]`` in and ``Iterator[U]`` out give ``T`` and ``U``. ``Any``
+    and missing annotations are unknown. The same type variable on both
+    sides means the segment emits what it receives.
+    """
+    func = getattr(cls, "_original_func", None)
+    if func is None:
+        return IO()
+    hints = _function_hints(func)
+    out_item = stream_item_annotation(hints.get("return", Any))
+    data_param = getattr(cls, "_data_param", None)
+    if data_param is None:
+        return IO(emits=from_annotation(out_item))
+    in_item = stream_item_annotation(hints.get(data_param, Any))
+    if isinstance(in_item, TypeVar) and in_item is out_item:
+        return IO(emits=INPUT)
+    accepted = from_annotation(in_item)
+    declared = IO(emits=from_annotation(out_item))
+    if accepted == UNKNOWN:
+        return declared
+    return IO(requires=(Requires(accepted),), emits=declared.emits)
+
+
+def _field_value_io(cls: type, params: Params) -> IO:
+    """Signature of a field segment: the ``field`` / ``set_as`` protocol.
+
+    A ``@field_segment`` function's first-parameter and return annotations
+    are the value read and the result produced. A class-based field segment
+    says nothing about either unless it declares a signature, but ``set_as``
+    still means "the incoming item with a field added".
+    """
+    value: Type = UNKNOWN
+    result: Type = UNKNOWN
+    func = getattr(cls, "_original_func", None)
+    data_param = getattr(cls, "_data_param", None)
+    if func is not None and data_param is not None:
+        hints = _function_hints(func)
+        value = from_annotation(hints.get(data_param, Any))
+        returned = hints.get("return", Any)
+        if params["multi_emit"]:
+            if is_stream_annotation(returned):
+                result = from_annotation(stream_item_annotation(returned))
+            else:
+                listed = from_annotation(returned)
+                result = getattr(listed, "item", UNKNOWN)
+        else:
+            result = from_annotation(returned)
+    return field_io(params, value, result)
+
+
+def _instance_io(component: Any) -> IO:
+    args, kwargs = component.__dict__.get("_init_params", ((), {}))
+    return component_io(type(component), kwargs, args)
+
+
 class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
     """Abstract base class for all segments in the TalkPipe framework.
 
@@ -285,6 +469,12 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
                                  (e.g., for flush signals) must set process_metadata=True.
     """
 
+    # Set by the @segment / @source / @field_segment decorators on the classes
+    # they generate; the defaults describe a hand-written class.
+    _data_param: ClassVar[str | None] = None
+    _decorator_kwargs: ClassVar[dict[str, Any]] = {}
+    _wrapper_defaults: ClassVar[dict[str, Any]] = {}
+
     def __init__(
         self,
         process_metadata: Annotated[
@@ -295,6 +485,28 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
         self.upstream: list[AbstractSegment[Any, Any] | AbstractSource[Any]] = []
         self.downstream: list[AbstractSegment[Any, Any]] = []
         self.process_metadata = process_metadata
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        _capture_init_params(cls)
+
+    @classmethod
+    def io_signature(cls, params: Params) -> IO:
+        """What this segment requires of its input and what it emits.
+
+        ``params`` are the parameters the segment is, or would be,
+        constructed with; nothing is constructed to answer. The default uses
+        a ``@declare_io`` declaration when there is one, then the type
+        annotations of a decorated function, and is otherwise unknown.
+        Override it for a segment whose shape depends on its parameters in a
+        way a declaration cannot express.
+        """
+        declared = _declared_io(cls, params)
+        return declared if declared is not None else _stream_io(cls)
+
+    def describe_io(self) -> IO:
+        """The signature of this instance, from the arguments it was built with."""
+        return _instance_io(self)
 
     @abstractmethod
     def transform(
@@ -456,6 +668,12 @@ class AbstractSource(ABC, HasRuntimeComponent, Generic[U]):
                                  but included for API consistency
     """
 
+    # Set by the @segment / @source / @field_segment decorators on the classes
+    # they generate; the defaults describe a hand-written class.
+    _data_param: ClassVar[str | None] = None
+    _decorator_kwargs: ClassVar[dict[str, Any]] = {}
+    _wrapper_defaults: ClassVar[dict[str, Any]] = {}
+
     def __init__(
         self,
         process_metadata: Annotated[
@@ -465,6 +683,28 @@ class AbstractSource(ABC, HasRuntimeComponent, Generic[U]):
         self.upstream: list[AbstractSegment[Any, Any] | AbstractSource[Any]] = []
         self.downstream: list[AbstractSegment[Any, Any]] = []
         self.process_metadata = process_metadata
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        _capture_init_params(cls)
+
+    @classmethod
+    def io_signature(cls, params: Params) -> IO:
+        """What this source emits.
+
+        ``params`` are the parameters the source is, or would be,
+        constructed with; nothing is constructed to answer. The default uses
+        a ``@declare_io`` declaration when there is one, then the type
+        annotations of a decorated function, and is otherwise unknown.
+        Override it for a source whose shape depends on its parameters in a
+        way a declaration cannot express.
+        """
+        declared = _declared_io(cls, params)
+        return declared if declared is not None else _stream_io(cls)
+
+    def describe_io(self) -> IO:
+        """The signature of this instance, from the arguments it was built with."""
+        return _instance_io(self)
 
     @abstractmethod
     def generate(self) -> Iterator[U]:
@@ -600,6 +840,8 @@ def source(
         # Preserve original function's docstring and metadata
         FunctionSource.__doc__ = func.__doc__
         FunctionSource._original_func = func
+        FunctionSource._data_param = None
+        FunctionSource._decorator_kwargs = {}
         return FunctionSource
 
     # Called with arguments, return a decorator
@@ -643,6 +885,8 @@ def source(
         # Preserve original function's docstring and metadata
         ParameterizedSource.__doc__ = func.__doc__
         ParameterizedSource._original_func = func
+        ParameterizedSource._data_param = None
+        ParameterizedSource._decorator_kwargs = dict(decorator_kwargs)
         return ParameterizedSource
 
     return decorator
@@ -723,6 +967,8 @@ def segment(
         # Preserve original function's docstring and metadata
         FunctionSegment.__doc__ = func.__doc__
         FunctionSegment._original_func = func
+        FunctionSegment._data_param = _first_parameter(func)
+        FunctionSegment._decorator_kwargs = {}
         return FunctionSegment
 
     # Called with arguments, return a decorator
@@ -767,6 +1013,8 @@ def segment(
         # Preserve original function's docstring and metadata
         ParameterizedSegment.__doc__ = func.__doc__
         ParameterizedSegment._original_func = func
+        ParameterizedSegment._data_param = _first_parameter(func)
+        ParameterizedSegment._decorator_kwargs = dict(decorator_kwargs)
         return ParameterizedSegment
 
     return decorator
@@ -872,6 +1120,13 @@ def field_segment(
         # Preserve original function's docstring and metadata
         FieldSegment.__doc__ = func.__doc__
         FieldSegment._original_func = func
+        FieldSegment._data_param = _first_parameter(func)
+        FieldSegment._decorator_kwargs = dict(decorator_kwargs)
+        FieldSegment._wrapper_defaults = {
+            "field": None,
+            "set_as": None,
+            "multi_emit": False,
+        }
         return FieldSegment
 
     if len(decorator_args) == 1 and callable(decorator_args[0]):
@@ -931,6 +1186,11 @@ class AbstractFieldSegment(AbstractSegment[T, U]):
         self.field = field
         self.set_as = set_as
         self.multi_emit = multi_emit
+
+    @classmethod
+    def io_signature(cls, params: Params) -> IO:
+        declared = _declared_io(cls, params)
+        return declared if declared is not None else _field_value_io(cls, params)
 
     @abstractmethod
     def process_value(self, value: Any) -> Any:
@@ -1142,6 +1402,21 @@ class Pipeline(AbstractSegment[Any, Any]):
         _reject_uncalled(other)
         return Pipeline(*self.operations, other)
 
+    def describe_io(self) -> IO:
+        """The pipeline as one component: what its first segment requires and
+        what its last operation emits, in terms of the pipeline's input."""
+        requires: tuple[Any, ...] = ()
+        emits: Type = INPUT
+        for index, op in enumerate(self.operations):
+            described = op.describe_io()
+            if isinstance(op, AbstractSource):
+                requires, emits = (), described.emits
+                continue
+            if index == 0:
+                requires = described.requires
+            emits = substitute(described.emits, emits)
+        return IO(requires=requires, emits=emits)
+
 
 class Script(AbstractSegment[Any, Any]):
     """A script is a sequence of segments that execute fully before the next segment begins.
@@ -1211,6 +1486,17 @@ class Script(AbstractSegment[Any, Any]):
             raise TypeError("Nothing to iterate: no input and no producing operation")
         yield from current_iter
 
+    def describe_io(self) -> IO:
+        """Only the last segment's output leaves a script, and only the first
+        segment sees the script's input."""
+        if not self.segments:
+            return IO()
+        first = self.segments[0].describe_io()
+        if len(self.segments) == 1:
+            return first
+        last = self.segments[-1].describe_io()
+        return IO(requires=first.requires, emits=substitute(last.emits, UNKNOWN))
+
 
 class Loop(AbstractSegment[Any, Any]):
     """A loop segment that executes a script multiple times over input data.
@@ -1256,3 +1542,6 @@ class Loop(AbstractSegment[Any, Any]):
         if current_iter is None:
             raise TypeError("Nothing to iterate: no input and no producing operation")
         yield from current_iter
+
+    def describe_io(self) -> IO:
+        return self.script.describe_io()
