@@ -1021,6 +1021,8 @@ def describe(t: Type) -> str:
     if isinstance(t, With):
         return f"{describe(t.base)} with '{t.name}': {describe(t.type)}"
     if isinstance(t, PathOf):
+        if not _path_segments(t.path):  # no path, or "_": the base itself
+            return describe(t.base)
         return f"'{t.path}' of {describe(t.base)}"
     if isinstance(t, ElementOf):
         return f"each element of {describe(t.base)}"

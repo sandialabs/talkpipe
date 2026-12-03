@@ -24,7 +24,15 @@ from talkpipe.pipe.core import (
     segment,
     source,
 )
-from talkpipe.pipe.signature import declare_io, same
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    Params,
+    PathOf,
+    declare_io,
+    same,
+    union,
+)
 from talkpipe.util import data_manipulation
 
 logger = logging.getLogger(__name__)
@@ -293,8 +301,17 @@ def dumpsJsonl(data: Iterable[Any]) -> Iterator[str]:
         yield json.dumps(item)
 
 
+def _written_io(p: Params) -> IO:
+    """Shared by writePickle and writeString: with ``field`` they emit the
+    value they wrote; only the first item is replaced with ``first_only``."""
+    if p["field"] is None:
+        return same()
+    written = PathOf(INPUT, p["field"])
+    return IO(emits=union(written, INPUT) if p["first_only"] else written)
+
+
 @register_segment("writePickle")
-@declare_io(same())
+@declare_io(_written_io)
 @segment()
 def writePickle(
     data: Iterable[Any],
@@ -346,7 +363,7 @@ def writePickle(
 
 
 @register_segment("writeString")
-@declare_io(same())
+@declare_io(_written_io)
 @segment()
 def writeString(
     data: Iterable[Any],

@@ -22,7 +22,7 @@ from talkpipe.pipe.signature import describe
 
 pipeline = compile('INPUT FROM echo[data="a,b"] | toDict[field_list="_:text"]')
 signature = pipeline.describe_io()
-print(describe(signature.emits))
+print(describe(signature.emits))  # an item {text: str}
 ```
 
 `describe_io()` works on a single source or segment, on a pipeline built with
@@ -133,7 +133,16 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from talkpipe.pipe.core import AbstractSegment, segment
-from talkpipe.pipe.signature import IO, INPUT, STR, declare_io, field_io, need, same
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    declare_io,
+    describe,
+    field_io,
+    need,
+    same,
+)
 
 
 @declare_io(same())  # emits the items it receives: filters, side effects
@@ -167,8 +176,8 @@ def keep_known(items: Iterable[Any], key_field: str) -> Iterator[Any]:
     yield from items
 
 
-print(Shorten(field="body", set_as="short").describe_io())
-print(keep_known().describe_io())
+print(describe(Shorten(field="body", set_as="short").describe_io().emits))
+print(keep_known().describe_io().requires)
 ```
 
 - `same()` — a pass-through. `same(str)` also requires strings.
@@ -228,9 +237,74 @@ The `type_check` configuration value changes that:
 Set it as `type_check = "error"` in `~/.talkpipe.toml` or as
 `TALKPIPE_type_check=error` in the environment.
 
-If a warning is wrong, the declaration is wrong: fix the component's
-annotations or its `@declare_io`. A third-party component that declares
-nothing can never cause one.
+The value is read when the configuration is first loaded, so set the
+environment variable before the process starts. From Python, set it on the
+loaded configuration instead; `warnings` filters work on `PipeTypeWarning`
+like on any other warning:
+
+```python
+import warnings
+from collections.abc import Iterable, Iterator
+
+from talkpipe.pipe.core import PipeTypeError, PipeTypeWarning, segment
+from talkpipe.pipe.math import arange
+from talkpipe.pipe.signature import declare_io
+from talkpipe.util.config import get_config
+
+
+@segment()
+def label(items: Iterable[str]) -> Iterator[str]:  # really takes anything
+    for item in items:
+        yield f"item {item}"
+
+
+config = get_config()
+previous = config.get("type_check")
+config["type_check"] = "error"  # the same as TALKPIPE_type_check=error
+try:
+    arange(lower=0, upper=2) | label()
+except PipeTypeError as error:
+    print(error)
+if previous is None:
+    del config["type_check"]
+else:
+    config["type_check"] = previous
+
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", PipeTypeWarning)  # silence one place
+    arange(lower=0, upper=2) | label()
+
+declare_io()(label)  # replace a declaration that is wrong: now unknown
+pipeline = arange(lower=0, upper=2) | label()
+print(list(pipeline()))
+```
+
+### When a warning appears
+
+The message names the segment, what it needs and what it receives:
+
+```text
+ChatterLang, line 1, column 31: scale needs int | float in the incoming item, but receives str. (Type check: if the component's declared types are wrong, fix its item annotations or its @declare_io; to turn the check off set TALKPIPE_type_check=off.)
+```
+
+- **The pipeline is wrong** (the usual case): change it so the segment gets
+  what it needs. Here, `cast[cast_type="int"]` before `scale`; for a `set_as`
+  on a plain string, `toDict[field_list="_:text"]` first; for a field that
+  does not exist, the name in `field=`.
+- **The declaration is wrong**: the pipeline works and the segment's declared
+  types are narrower than its code. If the component is yours, fix its
+  annotations or its `@declare_io`. If it is not, `declare_io()(TheirSegment)`
+  (as in the example above) makes it unknown until its author fixes it, or
+  give it the right declaration the same way.
+- **Neither can be changed now**: filter `PipeTypeWarning`, or set
+  `type_check` to `off`.
+
+The item annotations of an `@segment`, `@source` or `@field_segment`
+function are its declaration even if they were written before this check
+existed. A function annotated `Iterable[str]` that in fact accepts anything
+is reported when it is piped after a source of numbers; widen the annotation
+(`Iterable[Any]`) to say what the code does. A component that declares
+nothing can never cause a warning.
 
 To inspect a script without compiling it, use the inference directly:
 
@@ -254,18 +328,21 @@ building a pipeline:
 
 ```python
 from talkpipe import catalog
+from talkpipe.pipe.signature import describe
 
 candidates = catalog.can_follow(
     'INPUT FROM echo[data="report.pdf"] | readFile', include_unknown=False
 )
 by_name = {c.name: c for c in candidates}
-print(by_name["llmPrompt"].chatterlang())
-print(by_name["llmPrompt"].emits)
-print("scale" in by_name)  # needs numbers: left out
+print(by_name["llmPrompt"].chatterlang())  # llmPrompt[field="content"]
+print(describe(by_name["llmPrompt"].emits))  # str
+print("scale" in by_name)  # False: it needs numbers
 ```
 
 The upstream may be a ChatterLang script, a constructed pipeline, a
-signature, or a type. Each candidate has
+signature, or a type. Candidates come from the registry, so a segment of
+your own is offered once it is registered (`@register_segment("name")`, or a
+plugin entry point). Each candidate has
 
 - `params` and `chatterlang()` — the parameters that make it fit. A segment
   that reads a field is pointed at the upstream's primary content field
@@ -279,7 +356,19 @@ Segments that definitely cannot take the upstream's items are left out.
 
 `catalog.signature_of(name, **params)`, `catalog.sources()` and
 `catalog.segments()` describe single components; every result has a
-`to_dict()` for JSON.
+`to_dict()` for JSON. `catalog.emitted_type(upstream)` is the type an
+upstream emits, and `catalog.describe_candidates(candidates)` renders a list
+of candidates as text, one per line, for a prompt or a terminal:
+
+```python
+from talkpipe import catalog
+from talkpipe.pipe.signature import describe
+
+upstream = 'INPUT FROM echo[data="3,1,2"] | cast[cast_type="int"]'
+print(describe(catalog.emitted_type(upstream)))
+candidates = catalog.can_follow(upstream, include_unknown=False)
+print(catalog.describe_candidates(candidates[:5]))
+```
 
 The same information is served by the workbench: each entry of
 `/api/reference` carries `input`, `output` (with field roles), `shape_params`

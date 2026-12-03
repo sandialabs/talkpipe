@@ -6,6 +6,7 @@ The metadata stream lets pipelines carry control signals and metadata alongside 
 
 > **Names.** These control objects are *signals*, and `Signal`, `is_signal`,
 > `create_signal` and `process_signals=` are the names to use in new code.
+> Import them from `talkpipe.pipe.core`, like the older names.
 > They are the same objects and the same switch as `Metadata`, `is_metadata`,
 > `create_metadata` and `process_metadata=`, which this page uses throughout
 > and which keep working. "Metadata" otherwise means the fields that describe

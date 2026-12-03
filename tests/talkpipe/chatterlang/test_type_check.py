@@ -61,12 +61,50 @@ class TestMode:
         mode("strict")
         assert type_check_mode() == "warn"
 
+    def test_unrecognised_value_is_logged_once(self, mode, caplog):
+        mode("errors")
+        with caplog.at_level("WARNING", logger="talkpipe.pipe.core"):
+            assert type_check_mode() == "warn"
+            assert type_check_mode() == "warn"
+        logged = [r.message for r in caplog.records if "'errors'" in r.message]
+        assert len(logged) == 1
+        assert "warn, error, off" in logged[0]
+
 
 class TestChatterLang:
     def test_mismatch_warns_and_still_compiles(self, mode):
         with pytest.warns(PipeTypeWarning, match=r"line 2, column 3: tcNeedsNumber"):
             compiled = compiler.compile('INPUT FROM echo[data="a,b"]\n| tcNeedsNumber')
         assert list(compiled()) == ["a", "b"]
+
+    def test_warning_says_how_to_fix_or_silence_it(self, mode):
+        with pytest.warns(PipeTypeWarning, match="TALKPIPE_type_check=off"):
+            compiler.compile('INPUT FROM echo[data="a,b"] | tcNeedsNumber')
+
+    @pytest.mark.parametrize(
+        "script",
+        [
+            # fillNull adds the fields it is given defaults for
+            (
+                'INPUT FROM echo[data="a"] | toDict[field_list="_:t"] '
+                '| fillNull[extra="x"] | isIn[field="extra", value="x"]'
+            ),
+            # writeString and writePickle emit the field they wrote
+            (
+                'INPUT FROM echo[data="a"] | toDict[field_list="_:t"] '
+                '| writeString[fname="out.txt", field="t"] '
+                '| regexReplace[pattern="a", replacement="b"]'
+            ),
+            (
+                'INPUT FROM echo[data="a"] | toDict[field_list="_:t"] '
+                '| writePickle[fname="out.pkl", field="t"] '
+                '| regexReplace[pattern="a", replacement="b"]'
+            ),
+        ],
+    )
+    def test_working_pipelines_are_not_reported(self, mode, script):
+        mode("error")
+        compiler.compile(script)
 
     def test_mismatch_is_reported_once(self, mode):
         with warnings.catch_warnings(record=True) as caught:

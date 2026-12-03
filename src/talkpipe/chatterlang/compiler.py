@@ -34,6 +34,7 @@ from talkpipe.chatterlang.parsers import (
 from talkpipe.operations.thread_ops import QueueConsumer, ThreadedQueue
 from talkpipe.pipe import io
 from talkpipe.pipe.core import (
+    _SILENCE_HINT,
     AbstractSegment,
     AbstractSource,
     Loop,
@@ -287,6 +288,7 @@ def report_type_issues(script: ParsedScript, runtime: RuntimeComponent) -> None:
             located = (
                 f"ChatterLang, line {issue.line}, column {issue.column}: {located}"
             )
+        located += _SILENCE_HINT
         if mode == "error":
             raise CompileError(
                 located,

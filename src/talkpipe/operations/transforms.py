@@ -9,13 +9,15 @@ from talkpipe.pipe.signature import (
     INPUT,
     IO,
     STR,
+    UNKNOWN,
     ListOf,
     Params,
     PathOf,
     Requires,
+    Type,
+    With,
     declare_io,
     need,
-    same,
 )
 from talkpipe.util.data_manipulation import extract_property
 
@@ -82,8 +84,18 @@ def regex_replace(
                 ) from e
 
 
+def _fill_null_io(p: Params) -> IO:
+    """Items pass through; a field named as a parameter is added when the
+    item does not have it."""
+    emitted: Type = INPUT
+    for name in p:
+        if name not in ("default", "process_metadata", "process_signals"):
+            emitted = With(emitted, name, UNKNOWN)
+    return IO(emits=emitted)
+
+
 @registry.register_segment("fillNull")
-@declare_io(same())
+@declare_io(_fill_null_io)
 @core.segment()
 def fill_null(
     items: Annotated[Iterable[Any], "An iterable of dictionaries to process"],

@@ -69,6 +69,27 @@ def test_decorated_segment_accepts_process_signals():
     assert list(seen(process_metadata=True)(STREAM)) == [1, "signal", 2]
 
 
+def test_decorators_accept_process_signals():
+    @core.segment(process_signals=True)
+    def all_items(items: Iterable[Any]) -> Iterable[Any]:
+        for item in items:
+            yield "signal" if is_signal(item) else item
+
+    @core.field_segment(process_signals=True)
+    def each(item: Any) -> Any:
+        return item
+
+    @core.source(process_signals=True)
+    def numbers() -> Iterable[int]:
+        yield 1
+
+    assert list(all_items()(STREAM)) == [1, "signal", 2]
+    assert list(all_items(process_signals=False)(STREAM))[1] != "signal"
+    assert each().process_signals is True
+    assert each(process_signals=False).process_signals is False
+    assert numbers().process_signals is True
+
+
 def test_class_segment_accepts_process_signals_without_declaring_it():
     assert list(ClassSeen(label="s", process_signals=True)(STREAM)) == [1, "s", 2]
     assert [x for x in ClassSeen()(STREAM) if not is_signal(x)] == [1, 2]

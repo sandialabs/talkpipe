@@ -41,6 +41,25 @@ class TestSignatureOf:
         with pytest.raises(KeyError, match="nope"):
             catalog.signature_of("nope")
 
+    def test_text_without_a_field_names_the_item(self):
+        assert catalog.signature_of("slice").emits_text() == "the input item"
+        assert "None" not in catalog.signature_of("extractProperty").emits_text()
+        assert (
+            catalog.signature_of("slice", field="title").emits_text()
+            == "'title' of the input item"
+        )
+
+    def test_segments_that_change_what_they_pass_on(self):
+        assert catalog.signature_of("writeString").emits_text() == "the input item"
+        assert (
+            catalog.signature_of("writeString", field="title").emits_text()
+            == "'title' of the input item"
+        )
+        assert (
+            catalog.signature_of("fillNull", lang="en").emits_text()
+            == "the input item with 'lang': unknown"
+        )
+
     def test_to_dict_is_json_and_carries_field_roles(self):
         described = catalog.signature_of("readFile").to_dict()
         json.dumps(described)

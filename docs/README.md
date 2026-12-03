@@ -40,6 +40,7 @@ Deep technical documentation:
 - [Pipe API](architecture/pipe-api.md) - Internal DSL and pipeline construction
 - [ChatterLang](architecture/chatterlang.md) - External DSL language reference
 - [Extending TalkPipe](architecture/extending-talkpipe.md) - Creating custom components and plugins
+- [Declared input and output types](architecture/types.md) - What each component requires and emits, the type check when a pipeline is put together, and finding what can come next
 - [Configuration](architecture/configuration.md) - Configuring variables for scripts
 - [Security and trust model](architecture/security.md) - TalkPipe is a programming language with a security model analogous to Jupyter's: what that means, what is and is not a boundary, and running the servers safely
 

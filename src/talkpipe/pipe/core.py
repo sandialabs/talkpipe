@@ -354,6 +354,14 @@ def _capture_init_params(cls: type) -> None:
     cls.__init__ = __init__  # type: ignore[misc]  # replacing the constructor is the point
 
 
+def _accept_process_signals(decorator_kwargs: dict[str, Any]) -> None:
+    """Let a decorator take ``process_signals=``, as a constructor does."""
+    if "process_signals" in decorator_kwargs:
+        decorator_kwargs["process_metadata"] = bool(
+            decorator_kwargs.pop("process_signals")
+        )
+
+
 def _function_hints(func: Callable[..., Any]) -> dict[str, Any]:
     try:
         return get_type_hints(func, include_extras=True)
@@ -537,6 +545,7 @@ class PipeTypeError(TypeError):
 
 
 _TYPE_CHECK_MODES = ("warn", "error", "off")
+_unrecognized_modes: set[str] = set()
 _type_checks_suspended: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "talkpipe_type_checks_suspended", default=False
 )
@@ -553,7 +562,15 @@ def type_check_mode() -> str:
         value = str(get_config().get(TYPE_CHECK, "warn")).strip().lower()
     except Exception:
         return "warn"
-    return value if value in _TYPE_CHECK_MODES else "warn"
+    if value not in _TYPE_CHECK_MODES:
+        if value not in _unrecognized_modes:
+            _unrecognized_modes.add(value)
+            logger.warning(
+                f"Unrecognized type_check value {value!r}; using 'warn'. "
+                f"Expected one of: {', '.join(_TYPE_CHECK_MODES)}."
+            )
+        return "warn"
+    return value
 
 
 def type_checks_suspended() -> bool:
@@ -573,8 +590,9 @@ def suspend_type_checks() -> Iterator[None]:
 
 
 _SILENCE_HINT = (
-    " (Type check: if the component's declared types are wrong, fix them with "
-    "@declare_io; to turn the check off set TALKPIPE_type_check=off.)"
+    " (Type check: if the component's declared types are wrong, fix its item "
+    "annotations or its @declare_io; to turn the check off set "
+    "TALKPIPE_type_check=off.)"
 )
 
 
@@ -1035,6 +1053,8 @@ def source(
         return FunctionSource
 
     # Called with arguments, return a decorator
+    _accept_process_signals(decorator_kwargs)
+
     def decorator(func: Callable[P, Iterable[U]]) -> type[AbstractSource[U]]:
         valid = _keyword_names(func, ("process_metadata",))
 
@@ -1162,6 +1182,8 @@ def segment(
         return FunctionSegment
 
     # Called with arguments, return a decorator
+    _accept_process_signals(decorator_kwargs)
+
     def decorator(
         func: Callable[Concatenate[Iterable[T], P], Iterable[U]],
     ) -> type[AbstractSegment[T, U]]:
@@ -1274,6 +1296,8 @@ def field_segment(
         # Items: [{'email': 'user@example.com'}]
         # Output: [{'email': 'user@example.com', 'domain': 'example.com'}]
     """
+
+    _accept_process_signals(decorator_kwargs)
 
     def decorator(func: Callable[..., Any]) -> type[AbstractFieldSegment[Any, Any]]:
         valid = _keyword_names(

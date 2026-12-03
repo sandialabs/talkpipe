@@ -80,11 +80,17 @@
   `set_as` on a plain string, is a `PipeTypeWarning` by default and the
   pipeline is still built. The new `type_check` configuration value makes it
   an error (`CompileError` of kind `"type"` with line and column;
-  `PipeTypeError` from `|`) or turns it off.
+  `PipeTypeError` from `|`) or turns it off. The message says how to correct
+  a wrong declaration and how to turn the check off, from ChatterLang as
+  from `|`, and a `type_check` value that is not `warn`, `error` or `off` is
+  logged once instead of being ignored silently. The guide covers setting
+  the mode from Python, filtering the warning, and replacing the declaration
+  of a component you do not own.
 - **`talkpipe.catalog`**: `signature_of`, `sources`, `segments` and
   `can_follow`, which lists the segments that can be piped after an upstream
   with the parameters that make each fit and what the pipeline would then
-  emit.
+  emit; `emitted_type` and `describe_candidates` give an upstream's type and
+  a candidate list as text.
 - The workbench `/api/reference` entries carry `input`, `output`,
   `shape_params` and `declared`; `/api/lint` reports type mismatches at their
   line and column; next-component suggestions are limited to segments that
@@ -93,7 +99,8 @@
 - `Signal`, `is_signal`, `create_signal` and `process_signals=` as the
   documented names for in-stream control objects, beside `Metadata`,
   `is_metadata`, `create_metadata` and `process_metadata=`, which are
-  unchanged.
+  unchanged. `process_signals=` is accepted by constructors, in ChatterLang
+  and as an argument to `@segment`, `@source` and `@field_segment`.
 - `TALKPIPE_CHECK_SIGNATURES=1` checks every emitted item against its
   component's declaration, for test runs.
 
