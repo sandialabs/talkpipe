@@ -544,6 +544,11 @@ class TestConforms:
         assert conforms(1, FLOAT)
         assert not conforms(True, FLOAT)
         assert conforms(None, NONE)
+        import numpy as np
+
+        assert conforms(np.int64(3), INT)
+        assert conforms(np.float32(3.5), FLOAT)
+        assert not conforms(3.5, INT)
         assert conforms(object(), UNKNOWN)
 
     def test_lists_and_maps(self):

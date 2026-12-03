@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import enum
 import inspect
+import numbers
 import types
 import typing
 from collections.abc import Callable, Iterator, Mapping
@@ -1112,8 +1113,11 @@ def conforms(value: Any, t: Type) -> bool:
     if isinstance(t, OneOf):
         return any(conforms(value, m) for m in t.members)
     if isinstance(t, Scalar):
+        # numpy scalars are numbers without being int or float
         if t.py is float:
-            return isinstance(value, int | float) and not isinstance(value, bool)
+            return isinstance(value, numbers.Real) and not isinstance(value, bool)
+        if t.py is int:
+            return isinstance(value, numbers.Integral)
         return isinstance(value, t.py)
     if isinstance(t, ListOf):
         if not isinstance(value, list | tuple):

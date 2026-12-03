@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractFieldSegment, field_segment, segment
+from talkpipe.pipe.signature import Content, Meta
 
 from .html import htmlToText
 
@@ -44,15 +45,19 @@ class ExtractionResult(BaseModel):
     """Model representing the result of a file extraction."""
 
     model_config = ConfigDict(extra="allow")
-    content: Annotated[str, "Extracted text content from the file"]
-    source: Annotated[str, "Source file path"]
+    content: Annotated[
+        str, "Extracted text content from the file", Content(primary=True)
+    ]
+    source: Annotated[str, "Source file path", Meta()]
     id: Annotated[
         str,
         "Unique identifier for the extraction result.  Typically will be source unless multiple results are emitted per source.",
+        Meta(),
     ]
     title: Annotated[
         str,
         "Title or description of the extracted content. Generally includes filename and part of file if appropriate.",
+        Meta(),
     ]
 
 

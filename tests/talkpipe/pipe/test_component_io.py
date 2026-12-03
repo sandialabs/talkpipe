@@ -400,3 +400,132 @@ class TestDocExtractionSkipsDataParameter:
     def test_parameters_dict(self):
         assert list(extract_parameters_dict(load)) == ["encoding", "field", "set_as"]
         assert list(extract_parameters_dict(words)) == ["text", "sep"]
+
+
+class TestConformanceMode:
+    @staticmethod
+    def _on(monkeypatch):
+        from talkpipe.pipe import core
+
+        monkeypatch.setattr(core, "_check_conformance", True)
+
+    def test_off_by_default(self, monkeypatch):
+        from talkpipe.pipe import core
+
+        monkeypatch.setattr(core, "_check_conformance", False)
+
+        @declare_io(emits=int)
+        @source()
+        def liar():
+            yield "not an int"
+
+        assert list(liar()()) == ["not an int"]
+
+    def test_honest_components_pass(self, monkeypatch):
+        self._on(monkeypatch)
+        assert list((words("a b") | shout() | lengths())()) == [2, 2]
+        (item,) = load(field="p", set_as="doc")([{"p": "x"}])
+        assert item["doc"].content == "x"
+
+    def test_lying_source_is_caught(self, monkeypatch):
+        import pytest
+
+        from talkpipe.pipe.core import SignatureConformanceError
+
+        self._on(monkeypatch)
+
+        @declare_io(emits=int)
+        @source()
+        def liar():
+            yield "not an int"
+
+        with pytest.raises(SignatureConformanceError, match=r"liar declares.*int"):
+            list(liar()())
+
+    def test_lying_segment_is_caught(self, monkeypatch):
+        import pytest
+
+        from talkpipe.pipe.core import SignatureConformanceError
+
+        self._on(monkeypatch)
+
+        @field_segment()
+        def wrong(value: str) -> int:
+            return value  # type: ignore[return-value]
+
+        with pytest.raises(SignatureConformanceError):
+            list(wrong()(["a"]))
+        with pytest.raises(SignatureConformanceError):
+            list(wrong(set_as="n")([{"a": 1}]))
+
+    def test_metadata_and_unknown_are_not_checked(self, monkeypatch):
+        from talkpipe.pipe.core import Metadata
+
+        self._on(monkeypatch)
+
+        @declare_io(emits=int)
+        @source()
+        def with_signal():
+            yield 1
+            yield Metadata(action="flush")
+
+        assert len(list(with_signal()())) == 2
+        assert list(anything()(["a", 1])) == ["a", 1]
+
+
+class TestItemModelRoles:
+    def test_extraction_result(self):
+        from talkpipe.data.extraction import ExtractionResult
+        from talkpipe.pipe.signature import FieldRole
+
+        record = from_annotation(ExtractionResult)
+        assert isinstance(record, Record)
+        assert record.fields["content"].primary
+        assert record.fields["content"].role is FieldRole.CONTENT
+        assert {record.fields[n].role for n in ("source", "id", "title")} == {
+            FieldRole.METADATA
+        }
+        assert record.open
+        assert record.extensible
+
+    def test_search_result_is_closed(self):
+        from talkpipe.pipe.signature import FieldRole
+        from talkpipe.search.abstract import SearchResult
+
+        record = from_annotation(SearchResult)
+        assert isinstance(record, Record)
+        assert not record.extensible
+        assert record.fields["document"].primary
+        assert record.fields["score"].role is FieldRole.METADATA
+        assert SearchResult(score=1.0, doc_id="a").document is None
+
+    def test_dict_shapes(self):
+        from talkpipe.data.email import EmailItem
+        from talkpipe.data.rss import RssItem
+        from talkpipe.data.text.chunking_units import ShingleDetail
+        from talkpipe.pipe.signature import conforms
+
+        rss = from_annotation(RssItem)
+        assert isinstance(rss, Record)
+        assert rss.py is dict
+        assert rss.fields["summary"].primary
+        email = from_annotation(EmailItem)
+        assert isinstance(email, Record)
+        assert "from" in email.fields
+        assert email.fields["plain_text"].primary
+        detail = from_annotation(ShingleDetail)
+        assert conforms(
+            {"text": "t", "first_paragraph": 0, "last_paragraph": 1}, detail
+        )
+
+    def test_llm_answer_models(self):
+        from talkpipe.llm.chat import LlmBinaryAnswer, LlmExtractTerms, LlmScore
+
+        for model, primary in (
+            (LlmScore.Score, "score"),
+            (LlmExtractTerms.Terms, "terms"),
+            (LlmBinaryAnswer.Answer, "answer"),
+        ):
+            record = from_annotation(model)
+            assert isinstance(record, Record)
+            assert record.fields[primary].primary

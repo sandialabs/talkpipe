@@ -2,13 +2,16 @@ from typing import Annotated, Protocol
 
 from pydantic import BaseModel
 
+from talkpipe.pipe.signature import Content, Meta
 from talkpipe.util.data_manipulation import DocID, Document, VectorLike
 
 
 class SearchResult(BaseModel):
-    score: float
-    doc_id: DocID
-    document: Document | None = None
+    score: Annotated[float, "Relevance of the document to the query", Meta()]
+    doc_id: Annotated[DocID, "Identifier of the document in its store", Meta()]
+    document: Annotated[
+        Document | None, "The stored document's fields", Content(primary=True)
+    ] = None
 
     def prompt_worthy_string(
         self,

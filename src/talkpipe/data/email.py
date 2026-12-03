@@ -10,10 +10,11 @@ from collections.abc import Iterable, Iterator
 from email.header import decode_header
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Annotated, Any
+from typing import Annotated, Any, TypedDict
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.signature import Content, Meta
 from talkpipe.util.config import (
     get_config,
     parse_key_value_str,
@@ -32,6 +33,27 @@ from talkpipe.util.constants import (
     SMTP_SERVER,
 )
 from talkpipe.util.data_manipulation import extract_property
+
+# "from" is a keyword, so the shape is spelled with the functional syntax.
+EmailItem = TypedDict(
+    "EmailItem",
+    {
+        "message_id": Annotated[str, "Message-ID header", Meta()],
+        "subject": Annotated[str, "Subject line", Content()],
+        "from": Annotated[str, "Sender address", Meta()],
+        "to": Annotated[str, "Recipient addresses", Meta()],
+        "cc": Annotated[str, "Carbon-copy addresses", Meta()],
+        "date": Annotated[datetime.datetime, "When the message was sent", Meta()],
+        "date_str": Annotated[str, "The Date header as written", Meta()],
+        "plain_text": Annotated[
+            str, "Plain-text body of the message", Content(primary=True)
+        ],
+        "html_content": Annotated[str, "HTML body of the message", Content()],
+        "headers": Annotated[dict[str, str], "All headers", Meta()],
+        "raw_email": Annotated[str, "The whole message as received", Meta()],
+    },
+)
+"""One message, as the ``readEmail`` source emits it (a plain dictionary)."""
 
 logger = logging.getLogger(__name__)
 

@@ -1,12 +1,22 @@
 import copy
 import logging
 from collections.abc import Iterable, Iterator
-from typing import Annotated, Any
+from typing import Annotated, Any, TypedDict
 
 from talkpipe.chatterlang import register_segment
 from talkpipe.data.text.operations import shingle_generator
 from talkpipe.pipe.core import AbstractSegment, field_segment
+from talkpipe.pipe.signature import Content, Meta
 from talkpipe.util.data_manipulation import assign_property
+
+
+class ShingleDetail(TypedDict):
+    """What ``shingleText[emit_detail=true]`` emits for each shingle."""
+
+    text: Annotated[str, "The shingle's text", Content(primary=True)]
+    first_paragraph: Annotated[int, "Index of the first paragraph included", Meta()]
+    last_paragraph: Annotated[int, "Index of the last paragraph included", Meta()]
+
 
 logger = logging.getLogger(__name__)
 

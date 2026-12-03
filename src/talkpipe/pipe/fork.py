@@ -78,6 +78,8 @@ class ForkSegment(AbstractSegment[Any, Any]):
         self.max_queue_size = max_queue_size
         self.num_threads = num_threads or len(branches)
 
+    _check_emitted = False
+
     def describe_io(self) -> IO:
         """A fork emits whatever any of its branches emits."""
         return IO(emits=union(*(b.describe_io().emits for b in self.branches)))

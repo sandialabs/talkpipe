@@ -9,6 +9,7 @@ import copy
 import functools
 import inspect
 import logging
+import os
 import re
 import warnings
 from abc import ABC, abstractmethod
@@ -35,6 +36,9 @@ from talkpipe.pipe.signature import (
     Params,
     Requires,
     Type,
+    Unknown,
+    conforms,
+    describe,
     field_io,
     from_annotation,
     is_stream_annotation,
@@ -438,6 +442,44 @@ def _field_value_io(cls: type, params: Params) -> IO:
     return field_io(params, value, result)
 
 
+class SignatureConformanceError(AssertionError):
+    """A component emitted an item that its declared signature does not allow.
+
+    Raised only in conformance mode (``TALKPIPE_CHECK_SIGNATURES=1``), which
+    exists so a test suite can prove that declarations describe what the
+    components really emit.
+    """
+
+
+# Read once at import: this is a switch for test runs, not a runtime setting.
+_check_conformance = os.environ.get("TALKPIPE_CHECK_SIGNATURES", "") == "1"
+
+
+def _conforming(component: Any, stream: Iterator[Any]) -> Iterator[Any]:
+    """In conformance mode, check each emitted item against the declaration."""
+    if not _check_conformance or not getattr(component, "_check_emitted", True):
+        return stream
+    expected = substitute(component.describe_io().emits, UNKNOWN)
+    if isinstance(expected, Unknown):
+        return stream
+
+    def checked() -> Iterator[Any]:
+        for item in stream:
+            if not is_metadata(item) and not conforms(item, expected):
+                name = getattr(
+                    getattr(component, "_original_func", None),
+                    "__name__",
+                    type(component).__name__,
+                )
+                raise SignatureConformanceError(
+                    f"{name} declares that it emits {describe(expected)}, but "
+                    f"emitted {type(item).__name__}: {item!r:.200}"
+                )
+            yield item
+
+    return checked()
+
+
 def _instance_io(component: Any) -> IO:
     args, kwargs = component.__dict__.get("_init_params", ((), {}))
     return component_io(type(component), kwargs, args)
@@ -589,12 +631,12 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
                 ans = bypass(input_iter, lambda x: is_metadata(x), self.transform)
             else:
                 ans = self.transform(filter_out_metadata(input_iter))
-            return ans
+            return _conforming(self, ans)
         # process_metadata=True: pass everything to transform including metadata
         # Segments can handle metadata positioning themselves if needed
         ans = self.transform(input_iter)
         logger.debug(f"Finished segment {self.__class__.__name__}")
-        return ans
+        return _conforming(self, ans)
 
     def as_function(
         self,
@@ -769,7 +811,7 @@ class AbstractSource(ABC, HasRuntimeComponent, Generic[U]):
         logger.debug(f"Running source {self.__class__.__name__}")
         ans = self.generate()
         logger.debug(f"Finished source {self.__class__.__name__}")
-        return ans
+        return _conforming(self, ans)
 
 
 @overload
@@ -1361,6 +1403,9 @@ class Pipeline(AbstractSegment[Any, Any]):
         super().__init__(process_metadata=process_metadata)
         self.operations = list(operations)
 
+    # Composites are checked through their parts in conformance mode.
+    _check_emitted = False
+
     def transform(self, input_iter: Iterable[Any] | None = None) -> Iterator[Any]:
         """Execute pipeline for iterable processing.
 
@@ -1447,6 +1492,8 @@ class Script(AbstractSegment[Any, Any]):
         super().__init__()
         self.segments = segments
 
+    _check_emitted = False
+
     def transform(
         self,
         initial_input: Annotated[Iterable[Any] | None, "The initial input data"] = None,
@@ -1524,6 +1571,8 @@ class Loop(AbstractSegment[Any, Any]):
         super().__init__()
         self.times = times
         self.script = script
+
+    _check_emitted = False
 
     def transform(self, initial_input: Iterable[Any] | None = None) -> Iterator[Any]:
         """Execute the script multiple times, passing output to the next iteration.

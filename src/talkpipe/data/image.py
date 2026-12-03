@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe import core
+from talkpipe.pipe.signature import Content, Meta
 
 from .html import can_fetch
 
@@ -23,11 +24,11 @@ class ImageResult(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    data: Annotated[bytes, "Raw image bytes"]
-    mime_type: Annotated[str, "MIME type of the image (e.g. image/png)"]
-    source: Annotated[str, "Original path, URL, or 'bytes'"]
-    id: Annotated[str, "Unique identifier for this image"]
-    title: Annotated[str, "Human-readable description of the image source"]
+    data: Annotated[bytes, "Raw image bytes", Content(primary=True)]
+    mime_type: Annotated[str, "MIME type of the image (e.g. image/png)", Meta()]
+    source: Annotated[str, "Original path, URL, or 'bytes'", Meta()]
+    id: Annotated[str, "Unique identifier for this image", Meta()]
+    title: Annotated[str, "Human-readable description of the image source", Meta()]
 
 
 def sniff_mime_type(data: bytes) -> str:

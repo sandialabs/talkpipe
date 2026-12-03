@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractSegment
+from talkpipe.pipe.signature import Content
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
 from .config import getPromptAdapter, getPromptSources, resolve_source_and_model
@@ -447,8 +448,8 @@ class LlmScore(AbstractLLMGuidedGeneration):
     """
 
     class Score(BaseModel):
-        explanation: str
-        score: int
+        explanation: Annotated[str, "Why the score was given", Content()]
+        score: Annotated[int, "The score", Content(primary=True)]
 
     @staticmethod
     def get_output_format() -> type[BaseModel]:
@@ -468,7 +469,7 @@ class LlmExtractTerms(AbstractLLMGuidedGeneration):
     """
 
     class Terms(BaseModel):
-        terms: list[str]
+        terms: Annotated[list[str], "The extracted terms", Content(primary=True)]
 
     @staticmethod
     def get_output_format() -> type[BaseModel]:
@@ -488,8 +489,8 @@ class LlmBinaryAnswer(AbstractLLMGuidedGeneration):
     """
 
     class Answer(BaseModel):
-        explanation: str
-        answer: bool
+        explanation: Annotated[str, "Why the answer was given", Content()]
+        answer: Annotated[bool, "The yes/no answer", Content(primary=True)]
 
         def __str__(self) -> str:
             return f"{'Yes' if self.answer else 'No'}: {self.explanation}"

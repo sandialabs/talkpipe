@@ -2,14 +2,26 @@ import logging
 import sqlite3
 import time
 from collections.abc import Iterator
-from typing import Annotated, Any
+from typing import Annotated, Any, TypedDict
 
 import feedparser
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.signature import Content, Meta
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import RSS_URL
+
+
+class RssItem(TypedDict):
+    """One feed entry, as the ``rss`` source emits it (a plain dictionary)."""
+
+    title: Annotated[str, "Headline of the entry", Content()]
+    link: Annotated[str, "URL of the entry", Meta()]
+    published: Annotated[str, "Publication date as the feed gives it", Meta()]
+    summary: Annotated[str, "Summary or body of the entry", Content(primary=True)]
+    author: Annotated[str, "Author of the entry", Meta()]
+
 
 logger = logging.getLogger(__name__)
 
