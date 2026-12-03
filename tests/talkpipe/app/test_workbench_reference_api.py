@@ -41,6 +41,12 @@ def test_reference_contains_known_components(client):
     assert "model" in param_names
     assert llm_prompt["summary"]
 
+    # A parameter is required only when the component cannot do without it.
+    required = {p["name"]: p["required"] for p in components["echo"]["params"]}
+    assert required["data"] is True
+    assert required["delimiter"] is False
+    assert not any(p["required"] for p in components["readJsonl"]["params"])
+
 
 def test_reference_describes_input_and_output(client):
     components = {

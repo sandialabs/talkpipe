@@ -24,12 +24,17 @@ class ParamSpec:
     """Parameter metadata for a component: name, type, default, and description.
 
     Description is taken from Annotated[T, "description"] when present.
+    ``required`` is True when the component cannot be used without the
+    parameter: it has no default of its own and no decorator supplies one.
+    (An empty ``default`` does not say that: it is also what a default of
+    ``""`` and a decorator-supplied parameter look like.)
     """
 
     name: str
     annotation: str = ""
     default: str = ""
     description: str = ""
+    required: bool = False
 
 
 @dataclass
@@ -122,6 +127,8 @@ def extract_function_info(
                 annotation=annotation_str,
                 default=str(param.default) if param.default != param.empty else "",
                 description=description,
+                required=param.default is param.empty
+                and param.kind not in (param.VAR_POSITIONAL, param.VAR_KEYWORD),
             )
             params.append(param_info)
 
@@ -202,6 +209,11 @@ def extract_component_info(
                 original_function, getattr(cls, "_data_param", None)
             )
             parameters = func_info["parameters"]
+            # A value given to the decorator (``@source(n=1)``) stands in
+            # for a default the function itself does not have.
+            for spec in parameters:
+                if spec.name in getattr(cls, "_decorator_kwargs", {}):
+                    spec.required = False
             # Use function docstring if class docstring is generic
             if not docstring or "Abstract base class" in docstring:
                 func_docstring = func_info["docstring"]

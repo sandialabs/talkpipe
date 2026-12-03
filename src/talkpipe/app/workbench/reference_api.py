@@ -119,6 +119,7 @@ def _build_reference() -> dict[str, Any]:
                             "type": p.annotation or None,
                             "default": p.default or None,
                             "description": p.description or None,
+                            "required": p.required,
                         }
                         for p in item.parameters
                     ],

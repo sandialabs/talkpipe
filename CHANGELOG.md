@@ -103,6 +103,12 @@
   and as an argument to `@segment`, `@source` and `@field_segment`.
 - `TALKPIPE_CHECK_SIGNATURES=1` checks every emitted item against its
   component's declaration, for test runs.
+- Component parameters say whether they are required: `ParamSpec.required`
+  and a `required` key on each `/api/reference` parameter, true when the
+  parameter has no default and no decorator supplies one. The generated
+  reference marks such parameters `(required)`. An empty default alone never
+  said so, because a default of `""` and the `field` / `set_as` of a field
+  segment look the same.
 
 ### Fixed
 

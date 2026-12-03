@@ -403,6 +403,8 @@ def generate_html(analyzed_items: list[AnalyzedItem], output_file: str) -> None:
                         line_parts.append(f": {_one_line(p.annotation)}")
                     if p.default:
                         line_parts.append(f" = {_one_line(p.default)}")
+                    if p.required:
+                        line_parts.append(" (required)")
                     param_line = "".join(line_parts)
                     # Use html.escape for param_line
                     html_content += f"    <li>{html.escape(param_line)}</li>\n"
@@ -475,6 +477,8 @@ def generate_text(analyzed_items: list[AnalyzedItem], output_file: str) -> None:
                         param_str += f": {_one_line(p.annotation)}"
                     if p.default:
                         param_str += f" = {_one_line(p.default)}"
+                    if p.required:
+                        param_str += " (required)"
                     lines.append(param_str)
             lines.append("")
 

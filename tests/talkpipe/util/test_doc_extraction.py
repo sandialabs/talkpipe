@@ -45,6 +45,8 @@ class TestExtractFunctionInfo:
         assert result["parameters"][0].name == "param1"
         assert result["parameters"][1].name == "param2"
         assert result["parameters"][1].default == "42"
+        # Only the parameter with no default is required.
+        assert [p.required for p in result["parameters"]] == [True, False]
 
     def test_annotations_render_by_name(self):
         """Plain classes, Optional and unions are rendered by name, never as
@@ -173,6 +175,28 @@ class TestExtractComponentInfo:
         # Field segments should include synthetic 'field' and 'set_as' parameters
         assert len(result.parameters) == 3
         assert [p.name for p in result.parameters] == ["field", "file_path", "set_as"]
+        # The wrapper supplies field and set_as; only the function's own
+        # parameter without a default is required.
+        assert [p.required for p in result.parameters] == [False, True, False]
+
+    def test_decorator_supplied_value_is_not_required(self):
+        """A value given to the decorator stands in for a missing default."""
+
+        def original_func(count: int, label: str):
+            pass
+
+        class MockSource:
+            __bases__ = (object,)
+            _original_func = original_func
+            _decorator_kwargs = {"count": 3}  # noqa: RUF012 - mimics the decorator
+
+        result = extract_component_info("mock", MockSource, "Source")
+
+        assert result is not None
+        assert {p.name: p.required for p in result.parameters} == {
+            "count": False,
+            "label": True,
+        }
 
 
 class TestExtractParametersDict:
