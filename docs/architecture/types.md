@@ -337,6 +337,138 @@ that lacks its configuration, parse it with
 value it does not know. `talkpipe.catalog` and the workbench lint do this
 (the lint still reports the missing key).
 
+## The content marker
+
+A segment with no `field` receives the whole item. After a step that emits
+records, that is usually not what is wanted: `readFile | llmPrompt` sends the
+model the whole `ExtractionResult`, and the fix is `field="content"`. The
+marker lets a pipeline say that without knowing the name:
+
+- ChatterLang: `llmPrompt[field="<content>"]`
+- Pipe API: `llmPrompt(field=CONTENT)`, with
+  `from talkpipe.pipe.signature import CONTENT` (the same string)
+
+It means "the primary content of what the previous step emits", and it is
+replaced by a real path **when the pipeline is put together**: by the
+ChatterLang compiler before the segment is constructed, and by `|` in the
+pipe API. Nothing is looked up per item, and the segment runs exactly as if
+the path had been written.
+
+| The previous step is declared to emit | `"<content>"` becomes |
+|---|---|
+| a record (pydantic model, `TypedDict`) with a primary content field | that field's name, e.g. `content` after `readFile` |
+| a union whose members all agree | what they agree on |
+| a scalar or a list, e.g. `str` after `echo` or `llmPrompt` | `_`, the whole item |
+| a record with no primary content field (or more than one) | an error |
+| a dictionary whose fields are not declared (`dict[str, ...]`) | an error |
+| a union whose members disagree (`Doc \| str`, or two different fields) | an error |
+| unknown: nothing before it, a `lambda`, an undeclared component | an error |
+
+```python
+from collections.abc import Iterator
+from typing import Annotated
+
+from pydantic import BaseModel
+
+from talkpipe.chatterlang import compiler, register_source
+from talkpipe.pipe.core import field_segment, source
+from talkpipe.pipe.signature import CONTENT, Content, Meta
+
+
+class Note(BaseModel):
+    text: Annotated[str, "The note", Content(primary=True)]
+    author: Annotated[str, "Who wrote it", Meta()]
+
+
+@register_source("notes")
+@source()
+def notes() -> Iterator[Note]:
+    yield Note(text="buy milk", author="sam")
+
+
+@field_segment()
+def shout(text: str) -> str:
+    return text.upper()
+
+
+segment = shout(field=CONTENT)
+pipeline = notes() | segment  # resolved here, to field="text"
+print(segment.field, list(pipeline()))
+
+script = compiler.compile('INPUT FROM notes | slice[field="<content>", range="0:3"]')
+print(list(script()))
+```
+
+**It is an instruction, not a check.** A marker that cannot be resolved stops
+the pipeline from being built, whatever `type_check` is set to (including
+`off`): a `CompileError` of kind `"type"` with a line and column in
+ChatterLang, a `PipeTypeError` from `|`. The message names the segment and
+the parameter, says what the previous step emits (or that it declares
+nothing), and asks for the field by name:
+
+```text
+ChatterLang, line 1, column 59: slice: field="<content>" could not be resolved: the previous step emits an item {text: str}, which has no primary content field. Name the field explicitly instead (field="...").
+```
+
+**Which parameters take it.** Any parameter that the segment's signature
+records as a path into the incoming item, which is what `need(p, "field", ...)`
+and `field_io(p, ...)` do: `field` on every field segment, and parameters
+such as `image_field`, `content_field` or `query_field` where a component
+declares them that way. Given for any other parameter of a segment, or for a
+segment that declares no signature, the marker is the same error. A source
+has no previous step, so the text `<content>` in a source's parameter is
+ordinary data.
+
+**ChatterLang** resolves it for the whole script with the same inference the
+type check uses, so forks, loops and `@variable` sources are typed as
+described above. A segment in a loop is built once: if the marker would
+stand for different paths on different passes, that is an error too. The
+marker may come from a `CONST`. `infer_script` types the stage as if the
+resolved path had been written, and each stage carries what was found in
+`StageType.resolved` (`{"field": "content"}`); unresolvable markers are in
+`ScriptTypes.unresolved` as well as in `issues`. A `ParsedPipeline` or
+`ForkNode` compiled on its own has no script to be resolved in, and is
+rejected if it holds a marker.
+
+**The pipe API** resolves it at `upstream | segment` (and, for
+`upstream | (first | rest)`, in `first`). The segment already exists and its
+constructor is not run again, so the segment has to be able to take the path
+afterwards:
+
+- every `AbstractFieldSegment` and `@field_segment` (`field`);
+- every `@segment` function, for a parameter passed by keyword;
+- a class that lists the parameter in `_path_params`, which promises that the
+  constructor only stores it in the attribute of the same name:
+  `llmPrompt` and the segments derived from it, `llmVisionPrompt`
+  (`image_field`), `constructRagPrompt`, `mongoSearch` and the comparison
+  filters (`gt`, `lt`, ...).
+
+For anything else (`shingleText`, `makeVectorDatabase`, `ragToText`, a
+positional argument of an `@segment` function) `|` raises a `PipeTypeError`
+that gives the path to write instead. These all work in ChatterLang, where
+the constructor receives the resolved path. A segment that still holds the
+marker when it is run (called on items directly, turned into a function with
+`as_function`, or placed in a `Pipeline(...)` built without `|`) raises a
+`PipeTypeError` at once instead of looking for a field called `<content>`. A
+segment is resolved once, by the first `|` that puts something before it.
+
+**It is opt-in, and not the default.** Leaving `field` out still means the
+whole item, everywhere. Existing pipelines rely on that: a segment after
+`readFile` that formats, filters or stores the whole record, a prompt built
+from a whole dictionary, every component that declares nothing. Making the
+primary content the default would change what those receive, silently.
+`talkpipe.catalog` keeps suggesting the concrete name (`field="content"`).
+
+**Can an existing script contain it?** Not as a field path that meant
+something. `extract_property` reads each step of a path as an attribute, a
+dictionary key or a list index. `<content>` cannot be an attribute, a
+pydantic field or a key of a class-style `TypedDict`, and it is not an index.
+The one thing it could have named is a dictionary key spelled exactly
+`<content>`; such a key can still be read as `field="_.<content>"`. Because
+the marker is rejected where it is not a path, a segment parameter whose
+whole value was the text `<content>` for another reason (a template, a
+pattern) is now an error rather than that text.
+
 ## What can come next
 
 `talkpipe.catalog` answers the question an editor or an agent asks while

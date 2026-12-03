@@ -213,7 +213,7 @@ class MyProcessor(AbstractFieldSegment):
 ```
 
 Key parameters:
-- `field`: Which field to extract from the input item (or `None` to use entire item)
+- `field`: Which field to extract from the input item (or `None` to use entire item). `field="<content>"` (`CONTENT` from `talkpipe.pipe.signature`) asks for the primary content field of whatever the previous step emits; it is resolved when the pipeline is built and is an error when the previous step does not declare one. See [the content marker](types.md#the-content-marker).
 - `set_as`: Which field to store the result in (or `None` to replace entire item with result)
 - `multi_emit`: If `True`, `process_value` returns an iterator of results
 

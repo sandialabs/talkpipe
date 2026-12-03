@@ -68,6 +68,24 @@
   outputs that depend on parameters such as `set_as`. A component that
   declares nothing is unknown and behaves exactly as before. See
   [Declared input and output types](docs/architecture/types.md).
+- **`field="<content>"`: the previous step's primary content, by name.** A
+  parameter that names a field of the incoming item can be given the marker
+  `"<content>"` (`CONTENT` in `talkpipe.pipe.signature`):
+  `readFile | llmPrompt[field="<content>"]` in ChatterLang,
+  `llmPrompt(field=CONTENT)` in the pipe API. It is replaced when the
+  pipeline is put together, never per item: by the primary content field of
+  the record the previous step is declared to emit, or by the whole item
+  after a step that emits plain values. When that cannot be decided (no
+  primary content field, a union that disagrees, an undeclared previous
+  step, a parameter that is not a path) the pipeline is not built: a
+  `CompileError` of kind `"type"` or a `PipeTypeError` that says why and
+  asks for the field by name, in every `type_check` mode. A segment still
+  holding the marker when it is run on its own fails the same way.
+  `infer_script` types such a stage as if the path had been written and
+  reports it in `StageType.resolved`. Opt-in: a segment with no `field`
+  still receives the whole item. The exact text `<content>` as the whole
+  value of any other segment parameter is now rejected. See
+  [the content marker](docs/architecture/types.md#the-content-marker).
 - **Field roles.** Fields of the items TalkPipe emits are marked content or
   metadata, with one primary content field (`Content()`, `Meta()`,
   `Internal()` inside `Annotated`). The dictionaries emitted by `rss`,
