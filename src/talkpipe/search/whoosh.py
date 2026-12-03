@@ -16,6 +16,7 @@ from talkpipe.chatterlang import register_segment
 from talkpipe.pipe import segment
 from talkpipe.pipe.core import is_metadata
 from talkpipe.pipe.metadata import Flush
+from talkpipe.pipe.signature import INPUT, IO, STR, UNKNOWN, declare_io
 from talkpipe.util.config import parse_key_value_str
 from talkpipe.util.data_manipulation import (
     DocID,
@@ -25,7 +26,13 @@ from talkpipe.util.data_manipulation import (
     toDict,
 )
 
-from .abstract import DocumentStore, MutableDocumentStore, SearchResult, TextSearchable
+from .abstract import (
+    DocumentStore,
+    MutableDocumentStore,
+    SearchResult,
+    TextSearchable,
+    search_results_io,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -336,6 +343,7 @@ def WhooshSearcher(index_path: str, reload_seconds: int = -1) -> Iterator[Any]:
 
 
 @register_segment("indexWhoosh")
+@declare_io(lambda p: IO(emits=UNKNOWN if p["yield_doc"] else INPUT))
 @segment(process_metadata=True)
 def indexWhoosh(
     items: Annotated[Iterable[Any], "Iterator of items to index"],
@@ -430,6 +438,7 @@ def indexWhoosh(
 
 
 @register_segment("searchWhoosh")
+@declare_io(lambda p: search_results_io(p, STR))
 @segment(process_metadata=True)
 def searchWhoosh(
     queries: Annotated[Iterable[Any], "Iterator of query strings"],

@@ -14,7 +14,7 @@ from typing import Annotated, Any, TypedDict
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import Content, Meta
+from talkpipe.pipe.signature import Content, Meta, declare_io, same
 from talkpipe.util.config import (
     get_config,
     parse_key_value_str,
@@ -46,9 +46,13 @@ EmailItem = TypedDict(
         "date": Annotated[datetime.datetime, "When the message was sent", Meta()],
         "date_str": Annotated[str, "The Date header as written", Meta()],
         "plain_text": Annotated[
-            str, "Plain-text body of the message", Content(primary=True)
+            str | None,
+            "Plain-text body of the message, if it has one",
+            Content(primary=True),
         ],
-        "html_content": Annotated[str, "HTML body of the message", Content()],
+        "html_content": Annotated[
+            str | None, "HTML body of the message, if it has one", Content()
+        ],
         "headers": Annotated[dict[str, str], "All headers", Meta()],
         "raw_email": Annotated[str, "The whole message as received", Meta()],
     },
@@ -199,6 +203,7 @@ def item_to_text(item: Any, body_fields: str) -> str:
 
 
 @registry.register_segment("sendEmail")
+@declare_io(same())
 @core.segment(
     subject_field=None, body_fields=None, sender_email=None, recipient_email=None
 )
@@ -489,6 +494,7 @@ def fetch_emails(
 
 
 @registry.register_source("readEmail")
+@declare_io(emits=EmailItem)
 @core.source(
     poll_interval_minutes=10,
     folder="INBOX",

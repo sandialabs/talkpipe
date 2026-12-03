@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractFieldSegment, field_segment, segment
-from talkpipe.pipe.signature import Content, Meta
+from talkpipe.pipe.signature import Content, Meta, declare_io, field_io
 
 from .html import htmlToText
 
@@ -739,6 +739,7 @@ def listFiles(
 
 
 @register_segment("readFile", "fileToText")
+@declare_io(lambda p: field_io(p, str | Path, ExtractionResult))
 class ReadFile(AbstractFieldSegment[Any, Any]):
     """
     A segment for extracting text content from different file types.

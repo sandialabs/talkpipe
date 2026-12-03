@@ -8,7 +8,7 @@ import feedparser
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import Content, Meta
+from talkpipe.pipe.signature import Content, Meta, declare_io
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import RSS_URL
 
@@ -148,6 +148,7 @@ def rss_monitor(
 
 
 @registry.register_source("rss")
+@declare_io(emits=RssItem)
 @core.source(url=None)
 def rss_source(
     url: Annotated[

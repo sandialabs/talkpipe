@@ -2,7 +2,17 @@ from typing import Annotated, Protocol
 
 from pydantic import BaseModel
 
-from talkpipe.pipe.signature import Content, Meta
+from talkpipe.pipe.signature import (
+    IO,
+    Content,
+    ListOf,
+    Meta,
+    Params,
+    Type,
+    field_io,
+    from_annotation,
+    need,
+)
 from talkpipe.util.data_manipulation import DocID, Document, VectorLike
 
 
@@ -99,3 +109,19 @@ class VectorSearchable(Protocol):
     def vector_search(self, vector: VectorLike, limit: int = 10) -> list[SearchResult]:
         """Search for vectors similar to the given vector"""
         ...
+
+
+def search_results_io(
+    params: Params, query: Type, *, field: str = "field", set_as: str = "set_as"
+) -> IO:
+    """Signature shared by the search segments.
+
+    They read a query of type ``query`` and emit one :class:`SearchResult`
+    per hit, one list per query with ``all_results_at_once``, or the incoming
+    item with that list stored under ``set_as``.
+    """
+    hit = from_annotation(SearchResult)
+    if params[set_as]:
+        return field_io(params, query, ListOf(hit), field=field, set_as=set_as)
+    requirement = need(params, field, query)
+    return IO((requirement,), ListOf(hit) if params["all_results_at_once"] else hit)

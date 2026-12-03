@@ -14,6 +14,19 @@ from pymongo.database import Database
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    UNKNOWN,
+    Assigns,
+    ListOf,
+    MapOf,
+    Params,
+    With,
+    declare_io,
+    need,
+)
 from talkpipe.util.config import get_config, parse_key_value_str, resolve_timeout
 from talkpipe.util.constants import (
     DEFAULT_MONGO_TIMEOUT,
@@ -25,7 +38,28 @@ from talkpipe.util.data_manipulation import assign_property, extract_property
 logger = logging.getLogger(__name__)
 
 
+def _mongo_insert_io(p: Params) -> IO:
+    """Items pass through; with set_as the inserted document's id is stored."""
+    target = p["set_as"]
+    if target:
+        return IO((Assigns(target, "set_as"),), With(INPUT, target, STR))
+    return IO(emits=INPUT)
+
+
+def _mongo_search_io(p: Params) -> IO:
+    """Reads a JSON query string; emits documents, or stores them as a list."""
+    query = need(p, "field", STR)
+    document = MapOf(UNKNOWN)
+    target = p["set_as"]
+    if target:
+        return IO(
+            (query, Assigns(target, "set_as")), With(INPUT, target, ListOf(document))
+        )
+    return IO((query,), document)
+
+
 @registry.register_segment("mongoInsert")
+@declare_io(_mongo_insert_io)
 class MongoInsert(core.AbstractSegment[Any, Any]):
     """Insert items from the input stream into a MongoDB collection.
 
@@ -205,6 +239,7 @@ class MongoInsert(core.AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("mongoSearch")
+@declare_io(_mongo_search_io)
 class MongoSearch(core.AbstractSegment[Any, Any]):
     """Search a MongoDB collection and yield results.
 

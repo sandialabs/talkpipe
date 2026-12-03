@@ -11,6 +11,7 @@ from talkpipe import segment
 from talkpipe.chatterlang import register_segment
 from talkpipe.pipe.core import is_metadata
 from talkpipe.pipe.metadata import Flush
+from talkpipe.pipe.signature import FLOAT, INPUT, IO, ListOf, declare_io, need
 from talkpipe.util.collections import AdaptiveBuffer
 from talkpipe.util.data_manipulation import (
     DocID,
@@ -22,7 +23,13 @@ from talkpipe.util.data_manipulation import (
 )
 from talkpipe.util.os import get_process_temp_dir
 
-from .abstract import DocumentStore, SearchResult, VectorAddable, VectorSearchable
+from .abstract import (
+    DocumentStore,
+    SearchResult,
+    VectorAddable,
+    VectorSearchable,
+    search_results_io,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +79,7 @@ def parse_db_path(path: str) -> str:
 
 
 @register_segment("searchLanceDB", "searchLancDB")
+@declare_io(lambda p: search_results_io(p, ListOf(FLOAT)))
 @segment()
 def search_lancedb(
     items: Annotated[Iterable[Any], "Items with the query vectors"],
@@ -141,6 +149,7 @@ def search_lancedb(
 
 
 @register_segment("addToLanceDB", "addToLancDB")
+@declare_io(lambda p: IO((need(p, "vector_field", ListOf(FLOAT)),), INPUT))
 @segment(process_metadata=True)
 def add_to_lancedb(
     items: Annotated[Iterable[Any], "Items with the vectors and documents"],
