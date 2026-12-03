@@ -126,6 +126,9 @@ class ConstructRAGPrompt(AbstractSegment[Any, Any]):
     stored on the item under ``set_as`` when that is given.
     """
 
+    # may be given as CONTENT in the pipe API
+    _path_params = ("content_field", "background_field")
+
     def __init__(
         self,
         content_field: Annotated[Any, "Field to evaluate relevance on"],

@@ -33,12 +33,15 @@ from talkpipe.chatterlang.parsers import (
 )
 from talkpipe.pipe.core import AbstractSource, component_io
 from talkpipe.pipe.signature import (
+    CONTENT,
     IO,
     STR,
     UNKNOWN,
     UNRESOLVED,
+    ContentUnresolved,
     Type,
     check,
+    content_path,
     substitute,
     union,
 )
@@ -72,7 +75,12 @@ class TypeIssue:
 
 @dataclass(frozen=True)
 class StageType:
-    """One source or segment and the type of the items leaving it."""
+    """One source or segment and the type of the items leaving it.
+
+    ``resolved`` maps each parameter given as ``"<content>"`` to the path it
+    stands for at this stage; it is ``None`` when the stage has no such
+    parameter.
+    """
 
     name: str
     kind: Literal["source", "segment", "variable", "fork"]
@@ -80,6 +88,7 @@ class StageType:
     signature: IO = field(default_factory=IO)
     line: int | None = None
     column: int | None = None
+    resolved: Mapping[str, str] | None = None
 
 
 @dataclass
@@ -98,13 +107,19 @@ class ScriptTypes:
     ``stages`` lists every source and segment in script order (fork branches
     inline). ``output`` is what the script's last pipeline emits.
     ``variables`` maps each ``@variable`` to the type of the items stored in
-    it when the script ends.
+    it when the script ends. ``unresolved`` are the issues (also in
+    ``issues``) about a ``"<content>"`` parameter that could not be resolved:
+    unlike the others they stop a compile in every ``type_check`` mode.
+    ``resolved`` is for the compiler: the paths found, by ``id()`` of the
+    segment node.
     """
 
     stages: list[StageType] = field(default_factory=list)
     issues: list[TypeIssue] = field(default_factory=list)
     output: Type = UNKNOWN
     variables: dict[str, Type] = field(default_factory=dict)
+    unresolved: list[TypeIssue] = field(default_factory=list)
+    resolved: dict[int, dict[str, str]] = field(default_factory=dict)
 
     @property
     def mismatches(self) -> list[TypeIssue]:
@@ -127,13 +142,30 @@ def infer_chain(
     for index, stage in enumerate(stages):
         cls, params = stage if isinstance(stage, tuple) else (stage, {})
         name = names[index] if names else _display_name(cls)
-        signature = component_io(cls, dict(params))
+        params = dict(params)
         is_source = isinstance(cls, type) and issubclass(cls, AbstractSource)
+        resolved = None
+        if not is_source:
+            try:
+                resolved = _content_paths(cls, params, current, name)
+            except ContentUnresolved as e:
+                out.issues.append(TypeIssue("mismatch", str(e), name))
+                current = UNKNOWN
+                out.stages.append(StageType(name, "segment", current))
+                continue
+            params.update(resolved or {})
+        signature = component_io(cls, params)
         if not is_source:
             out.issues.extend(_issues(current, signature, name, None))
         current = substitute(signature.emits, UNKNOWN if is_source else current)
         out.stages.append(
-            StageType(name, "source" if is_source else "segment", current, signature)
+            StageType(
+                name,
+                "source" if is_source else "segment",
+                current,
+                signature,
+                resolved=resolved,
+            )
         )
     out.output = current
     return out
@@ -165,7 +197,10 @@ def infer_script(
         if key not in seen:
             seen.add(key)
             issues.append(issue)
-    return ScriptTypes(walker.stages, issues, walker.output, walker.env)
+    unresolved = [issue for issue in issues if issue in walker.unresolved]
+    return ScriptTypes(
+        walker.stages, issues, walker.output, walker.env, unresolved, walker.resolved
+    )
 
 
 def _display_name(cls: Any) -> str:
@@ -181,6 +216,19 @@ def _issues(
         TypeIssue(d.severity, d.message, name, d.param, line, column)
         for d in check(current, signature, name)
     ]
+
+
+def _content_paths(
+    cls: Any, params: Mapping[str, Any], current: Type, name: str
+) -> dict[str, str] | None:
+    """The path each ``"<content>"`` parameter of a segment stands for, given
+    the type of the items that reach it. ``None`` when it has none; raises
+    ``ContentUnresolved`` when one cannot be resolved."""
+    marked = [k for k, v in params.items() if isinstance(v, str) and v == CONTENT]
+    if not marked:
+        return None
+    signature = component_io(cls, dict(params))
+    return {k: content_path(current, signature, k, name) for k in marked}
 
 
 @functools.cache
@@ -264,6 +312,8 @@ class _Walker:
         self.stages: list[StageType] = []
         self.issues: list[TypeIssue] = []
         self.output: Type = UNKNOWN
+        self.unresolved: list[TypeIssue] = []
+        self.resolved: dict[int, dict[str, str]] = {}
         self._record = True
 
     # -- parameters --------------------------------------------------------
@@ -405,12 +455,35 @@ class _Walker:
             self._add(StageType(name, "segment", UNKNOWN, IO(), line, column))
             return UNKNOWN
         params = self._params(node.params)
+        try:
+            resolved = _content_paths(cls, params, current, name) or {}
+            # A loop body is walked twice, but the segment is built once.
+            earlier = self.resolved.setdefault(id(node), resolved) if resolved else {}
+            for param, path in resolved.items():
+                if earlier[param] != path:
+                    raise ContentUnresolved(
+                        f'{name}: {param}="{CONTENT}" could not be resolved: it '
+                        f"stands for '{earlier[param]}' on the first pass of the "
+                        f"loop and '{path}' on a later one. Name the field "
+                        f'explicitly instead ({param}="...").'
+                    )
+        except ContentUnresolved as e:
+            issue = TypeIssue("mismatch", str(e), name, None, line, column)
+            self.issues.append(issue)
+            self.unresolved.append(issue)
+            self._add(StageType(name, "segment", UNKNOWN, IO(), line, column))
+            return UNKNOWN
+        params.update(resolved)
         signature = component_io(cls, params)
         self.issues.extend(_issues(current, signature, name, node.pos))
         self.issues.extend(_param_issues(cls, node.params, name, node.pos))
         emitted = substitute(signature.emits, current)
         self._note_variable(cls, params, emitted)
-        self._add(StageType(name, "segment", emitted, signature, line, column))
+        self._add(
+            StageType(
+                name, "segment", emitted, signature, line, column, resolved or None
+            )
+        )
         return emitted
 
     def _note_variable(self, cls: Any, params: dict[str, Any], emitted: Type) -> None:

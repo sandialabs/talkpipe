@@ -44,6 +44,8 @@ class LLMVisionPrompt(AbstractSegment[Any, Any]):
     model response. By default each item is handled independently (single-turn).
     """
 
+    _path_params = ("image_field",)  # may be given as CONTENT in the pipe API
+
     def __init__(
         self,
         image_field: Annotated[

@@ -89,6 +89,8 @@ class LLMPrompt(AbstractSegment[Any, Any]):
     - Adapters that generate nothing (eliza) or that predate the option ignore it.
     """
 
+    _path_params = ("field",)  # may be given as CONTENT in the pipe API
+
     def __init__(
         self,
         model: Annotated[str | None, "The name of the model to chat with"] = None,

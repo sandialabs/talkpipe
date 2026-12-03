@@ -32,15 +32,18 @@ from typing import (
 from pydantic import BaseModel, ConfigDict
 
 from talkpipe.pipe.signature import (
+    CONTENT,
     INPUT,
     IO,
     UNKNOWN,
+    ContentUnresolved,
     Params,
     Requires,
     Type,
     Unknown,
     check,
     conforms,
+    content_path,
     describe,
     field_io,
     from_annotation,
@@ -629,6 +632,64 @@ def _check_pipe(left: Any, right: Any) -> None:
     warnings.warn(message, PipeTypeWarning, stacklevel=3)
 
 
+def _is_content(value: Any) -> bool:
+    return isinstance(value, str) and value == CONTENT
+
+
+def _content_params(component: Any) -> list[str]:
+    """The parameters this instance was given ``CONTENT`` for and that have
+    not been resolved yet."""
+    args, kwargs = getattr(component, "__dict__", {}).get("_init_params", ((), {}))
+    if not any(_is_content(v) for v in (*args, *kwargs.values())):
+        return []
+    given = effective_params(type(component), args, kwargs)
+    return [name for name, value in given.items() if _is_content(value)]
+
+
+def _fill_content(left: Any, right: Any) -> None:
+    """Resolve ``CONTENT`` in the parameters of ``right`` for ``left | right``.
+
+    The marker becomes the primary content field of what ``left`` emits, or
+    the whole item. It is an instruction rather than a check, so one that
+    cannot be resolved raises :class:`PipeTypeError` in every
+    ``type_check`` mode. Nothing is constructed again: the segment is asked
+    to re-point the parameter (``_bind_path``).
+    """
+    while isinstance(right, Pipeline) and right.operations:
+        right = right.operations[0]
+    if isinstance(right, AbstractSource):
+        return
+    marked = _content_params(right)
+    if not marked:
+        return
+    label = _component_label(right)
+    try:
+        upstream = substitute(left.describe_io().emits, UNKNOWN)
+    except Exception as e:  # a faulty declaration is an undeclared one
+        logger.debug(f"No upstream type for {label}: {e}")
+        upstream = UNKNOWN
+    signature = right.describe_io()
+    args, kwargs = right.__dict__["_init_params"]
+    for param in marked:
+        try:
+            path = content_path(upstream, signature, param, label)
+        except ContentUnresolved as e:
+            raise PipeTypeError(str(e)) from None
+        if not right._bind_path(param, path):
+            raise PipeTypeError(
+                f'{label}: {param}="{CONTENT}" cannot be filled in here, because '
+                "this segment does not let the parameter be changed once it is "
+                "constructed (a function-based segment needs it passed by "
+                "keyword; a class lists it in _path_params). Name the field "
+                f'explicitly instead: {param}="{path}".'
+            )
+    # The instance now describes itself, and runs, as if the path had been given.
+    right.__dict__["_init_params"] = (
+        tuple(path if _is_content(v) else v for v in args),
+        {k: path if _is_content(v) else v for k, v in kwargs.items()},
+    )
+
+
 class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
     """Abstract base class for all segments in the TalkPipe framework.
 
@@ -660,6 +721,11 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
     _data_param: ClassVar[str | None] = None
     _decorator_kwargs: ClassVar[dict[str, Any]] = {}
     _wrapper_defaults: ClassVar[dict[str, Any]] = {}
+    # Parameters that name a path into the incoming item and are kept, as
+    # given, in the instance attribute of the same name, which is only read
+    # when items arrive. Listing one lets ``|`` fill it in for ``CONTENT``
+    # (see _bind_path).
+    _path_params: ClassVar[tuple[str, ...]] = ()
 
     def __init__(
         self,
@@ -703,6 +769,23 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
     def describe_io(self) -> IO:
         """The signature of this instance, from the arguments it was built with."""
         return _instance_io(self)
+
+    def _bind_path(self, param: str, path: str) -> bool:
+        """Make the parameter ``param`` name ``path`` on this constructed segment.
+
+        Called by ``|`` to resolve ``CONTENT``; the constructor is not run
+        again. Returns False when the parameter cannot be re-pointed, which
+        ``|`` reports. Handles the parameters in ``_path_params`` and the
+        keyword arguments of a decorated function.
+        """
+        if param in self._path_params:
+            setattr(self, param, path)
+            return True
+        call_kwargs = self.__dict__.get("_call_kwargs")
+        if call_kwargs is not None and param in call_kwargs:
+            call_kwargs[param] = path
+            return True
+        return False
 
     @abstractmethod
     def transform(
@@ -769,6 +852,7 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
     def __or__(self, other: "AbstractSegment[U, Any]") -> "Pipeline":
         """Allows chaining operations using the | (or) operator."""
         _reject_uncalled(other)
+        _fill_content(self, other)
         _check_pipe(self, other)
         self.registerDownstream(other)
         other.registerUpstream(self)
@@ -776,6 +860,15 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
 
     def __call__(self, input_iter: Iterable[T] | None = None) -> Iterator[U]:
         logger.debug(f"Running segment {self.__class__.__name__}")
+        unresolved = _content_params(self)
+        if unresolved:
+            raise PipeTypeError(
+                f'{_component_label(self)}: {unresolved[0]}="{CONTENT}" has not '
+                "been resolved. It stands for the content of what the previous "
+                "step emits and is filled in by `previous | segment`; a segment "
+                "used on its own must name the field explicitly "
+                f'({unresolved[0]}="...").'
+            )
 
         if input_iter is None:
             input_iter = iter([])
@@ -967,6 +1060,7 @@ class AbstractSource(ABC, HasRuntimeComponent, Generic[U]):
     def __or__(self, other: "AbstractSegment[U, Any]") -> "Pipeline":
         """Allows chaining operations using the | (or) operator."""
         _reject_uncalled(other)
+        _fill_content(self, other)
         _check_pipe(self, other)
         self.registerDownstream(other)
         other.registerUpstream(self)
@@ -1211,6 +1305,7 @@ def segment(
                 }
 
                 # Bind arguments to the function
+                self._call_kwargs = merged_kwargs  # see _bind_path
                 self._func: Callable[[Iterable[T]], Iterable[U]] = lambda x: (
                     _call_function(func, valid, (x, *init_args), merged_kwargs)
                 )
@@ -1321,6 +1416,7 @@ def field_segment(
                     multi_emit=multi_emit,
                     process_metadata=process_metadata,
                 )
+                self._call_kwargs = merged_kwargs  # see _bind_path
                 self._func: Callable[[Any], Any] = lambda x: _call_function(
                     func, valid, (x, *init_args), merged_kwargs
                 )
@@ -1365,6 +1461,9 @@ class AbstractFieldSegment(AbstractSegment[T, U]):
         set_as: The field name to set with the result (if None, yields result directly)
         multi_emit: Whether process_value returns multiple results (advanced usage)
 
+    ``field`` may be ``CONTENT`` (``talkpipe.pipe.signature``): ``|`` then
+    replaces it with the primary content field of what the previous step emits.
+
     Example:
         class ExtractDomain(AbstractFieldSegment):
             def process_value(self, email_value: str) -> str:
@@ -1379,6 +1478,8 @@ class AbstractFieldSegment(AbstractSegment[T, U]):
         result = extractor({'email': 'user@example.com'})
         # Yields: {'email': 'user@example.com', 'domain': 'example.com'}
     """
+
+    _path_params = ("field",)
 
     def __init__(
         self,
@@ -1617,6 +1718,7 @@ class Pipeline(AbstractSegment[Any, Any]):
             A new Pipeline with the additional operation appended
         """
         _reject_uncalled(other)
+        _fill_content(self, other)
         _check_pipe(self, other)
         return Pipeline(*self.operations, other)
 

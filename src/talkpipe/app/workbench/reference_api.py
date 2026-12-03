@@ -430,18 +430,25 @@ def _type_diagnostics(parsed: ParsedScript) -> list[dict[str, Any]]:
 
     Inferred from the components' declared signatures; nothing is
     constructed. Only definite mismatches are reported, and a component
-    that declares nothing never is.
+    that declares nothing never is. A ``"<content>"`` parameter that cannot
+    be resolved is an error: the script does not compile with it.
     """
     if type_check_mode() == "off":
         return []
     try:
-        mismatches = infer_script(parsed).mismatches
+        types = infer_script(parsed)
     except Exception as e:
         logger.debug(f"Type inference skipped during lint: {e}")
         return []
     return [
-        _diag(issue.line or 1, issue.column or 1, "warning", issue.message, "type")
-        for issue in mismatches
+        _diag(
+            issue.line or 1,
+            issue.column or 1,
+            "error" if issue in types.unresolved else "warning",
+            issue.message,
+            "type",
+        )
+        for issue in types.mismatches
     ]
 
 

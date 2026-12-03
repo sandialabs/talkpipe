@@ -60,6 +60,8 @@ def _comparison_io(p: Params) -> IO:
 class AbstractComparisonFilter(core.AbstractSegment[Any, Any]):
     """Base for comparison segments: filter items where field value op threshold."""
 
+    _path_params = ("field",)  # may be given as CONTENT in the pipe API
+
     def __init__(
         self,
         field: Annotated[str, "Field/property to compare"],

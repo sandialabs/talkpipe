@@ -247,6 +247,8 @@ class MongoSearch(core.AbstractSegment[Any, Any]):
     the matching documents one by one as they are returned from the database.
     """
 
+    _path_params = ("field",)  # may be given as CONTENT in the pipe API
+
     def __init__(
         self,
         field: Annotated[str, "Field in the incoming item to use as a query"] = "_",

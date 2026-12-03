@@ -31,6 +31,7 @@ from pydantic import BaseModel
 __all__ = [
     "BOOL",
     "BYTES",
+    "CONTENT",
     "FLOAT",
     "INPUT",
     "INT",
@@ -42,6 +43,7 @@ __all__ = [
     "UNRESOLVED",
     "Assigns",
     "Content",
+    "ContentUnresolved",
     "Diagnostic",
     "ElementOf",
     "FieldRole",
@@ -65,6 +67,7 @@ __all__ = [
     "as_type",
     "check",
     "conforms",
+    "content_path",
     "declare_io",
     "describe",
     "field_io",
@@ -900,6 +903,85 @@ def same(accepts: Any = UNKNOWN) -> IO:
         () if isinstance(accepted, Unknown) else (Requires(accepted),)
     )
     return IO(requires=requires, emits=INPUT)
+
+
+# --------------------------------------------------------------------------
+# The content marker
+# --------------------------------------------------------------------------
+
+#: A parameter value that stands for "the primary content of what the
+#: previous step emits". It is replaced by a real path when the pipeline is
+#: put together (by the ChatterLang compiler, or by ``|``), never per item.
+CONTENT = "<content>"
+
+
+class ContentUnresolved(LookupError):
+    """:data:`CONTENT` could not be turned into a path. The message says why."""
+
+
+def _primary_content(t: Type) -> str:
+    """Where the primary content of an item of type ``t`` is: a field name,
+    or ``"_"`` for the item itself. Raises ``ContentUnresolved`` with the
+    reason as a clause when that cannot be said."""
+    if isinstance(t, Record):
+        primary = [name for name, spec in t.fields.items() if spec.primary]
+        if len(primary) == 1:
+            return primary[0]
+        raise ContentUnresolved(
+            f"the previous step emits {describe(t)}, which has "
+            + ("more than one" if primary else "no")
+            + " primary content field"
+        )
+    if isinstance(t, OneOf):
+        paths = {_primary_content(member) for member in t.members}
+        if len(paths) == 1:
+            return paths.pop()
+        raise ContentUnresolved(
+            f"the previous step emits {describe(t)}, and those keep their "
+            "content in different places"
+        )
+    if isinstance(t, MapOf):
+        raise ContentUnresolved(
+            f"the previous step emits {describe(t)}, a dictionary whose fields "
+            "are not declared"
+        )
+    if isinstance(t, Scalar | ListOf):
+        return "_"
+    raise ContentUnresolved(
+        "nothing is declared about the items it receives (there is no previous "
+        "step, or that step does not declare its output)"
+    )
+
+
+def content_path(upstream: Type, signature: IO, param: str, component: str = "") -> str:
+    """The path :data:`CONTENT` stands for in the parameter ``param``.
+
+    ``upstream`` is the type of the items the component receives and
+    ``signature`` is the component's own, for the parameters it was given.
+    A record with a primary content field gives that field's name; a scalar
+    or a list gives ``"_"``, the whole item. Anything else raises
+    :class:`ContentUnresolved`: an unknown or undeclared upstream, a record
+    with no primary content field, a union whose members disagree, or a
+    parameter the signature does not record (with :func:`need`) as a path
+    into the incoming item.
+    """
+    said = f'{component}: {param}="{CONTENT}"' if component else f'{param}="{CONTENT}"'
+    if not any(
+        isinstance(r, Requires) and r.param == param for r in signature.requires
+    ):
+        raise ContentUnresolved(
+            f"{said} could not be resolved: the component does not declare "
+            f"{param} as a parameter that names a field of the incoming item "
+            "(its signature records such a parameter with need()), so the "
+            "marker has no meaning there."
+        )
+    try:
+        return _primary_content(upstream)
+    except ContentUnresolved as e:
+        raise ContentUnresolved(
+            f"{said} could not be resolved: {e}. Name the field explicitly "
+            f'instead ({param}="...").'
+        ) from None
 
 
 # --------------------------------------------------------------------------

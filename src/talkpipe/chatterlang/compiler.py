@@ -6,6 +6,7 @@ other methods are used internally to compile the parsed scripts.
 """
 
 import contextlib
+import dataclasses
 import difflib
 import inspect
 import logging
@@ -48,7 +49,7 @@ from talkpipe.pipe.core import (
     type_checks_suspended,
 )
 from talkpipe.pipe.fork import ForkMode, ForkSegment
-from talkpipe.pipe.signature import declare_io, same
+from talkpipe.pipe.signature import CONTENT, declare_io, same
 
 logger = logging.getLogger(__name__)
 
@@ -303,6 +304,97 @@ def report_type_issues(script: ParsedScript, runtime: RuntimeComponent) -> None:
         logger.warning(located)
 
 
+def _is_content(value: Any) -> bool:
+    return isinstance(value, str) and value == CONTENT
+
+
+def _mentions_content(node: Any, runtime: RuntimeComponent) -> bool:
+    """Whether any segment under ``node`` may have a ``"<content>"`` parameter."""
+    if isinstance(node, SegmentNode):
+        return any(_is_content(v) for v in node.params.values())
+    if isinstance(node, ParsedScript):
+        # a parameter may name a constant that holds the marker
+        if any(_is_content(v) for v in runtime.const_store.values()):
+            return True
+        return any(_mentions_content(p, runtime) for p in node.pipelines)
+    if isinstance(node, ParsedLoop):
+        body: Any = node.pipelines  # a list, or a script when parsed from text
+        if isinstance(body, ParsedScript):
+            return _mentions_content(body, runtime)
+        return any(_mentions_content(p, runtime) for p in body)
+    if isinstance(node, ParsedPipeline):
+        return any(_mentions_content(t, runtime) for t in node.transforms)
+    if isinstance(node, ForkNode):
+        return any(_mentions_content(b, runtime) for b in node.branches)
+    return False
+
+
+def _with_content(node: Any, resolved: dict[int, dict[str, str]]) -> Any:
+    """A copy of ``node`` in which each resolved ``"<content>"`` parameter is
+    the path it stands for. The parsed script itself is left as it was."""
+    if isinstance(node, SegmentNode):
+        paths = resolved.get(id(node))
+        if not paths:
+            return node
+        params: dict[Any, Any] = {**node.params, **paths}
+        return dataclasses.replace(node, params=params)
+    if isinstance(node, ParsedScript):
+        return dataclasses.replace(
+            node, pipelines=[_with_content(p, resolved) for p in node.pipelines]
+        )
+    if isinstance(node, ParsedLoop):
+        body = node.pipelines
+        if isinstance(body, ParsedScript):
+            return dataclasses.replace(node, pipelines=_with_content(body, resolved))
+        return dataclasses.replace(
+            node, pipelines=[_with_content(p, resolved) for p in body]
+        )
+    if isinstance(node, ParsedPipeline):
+        return dataclasses.replace(
+            node, transforms=[_with_content(t, resolved) for t in node.transforms]
+        )
+    if isinstance(node, ForkNode):
+        return dataclasses.replace(
+            node, branches=[_with_content(b, resolved) for b in node.branches]
+        )
+    return node
+
+
+def resolve_content(script: ParsedScript, runtime: RuntimeComponent) -> ParsedScript:
+    """Replace every ``"<content>"`` parameter with the path it stands for.
+
+    The marker means "the primary content of what the previous step emits"
+    (:data:`talkpipe.pipe.signature.CONTENT`). It is an instruction, not a
+    check, so one that cannot be resolved is a ``CompileError`` of kind
+    ``"type"`` whatever ``type_check`` is set to. A script that does not use
+    the marker is returned as it is, without any inference.
+    """
+    if not _mentions_content(script, runtime):
+        return script
+    try:
+        types = infer_script(script, constants=runtime.const_store)
+    except Exception as e:  # without types there is nothing to resolve it with
+        raise CompileError(
+            f'"{CONTENT}" could not be resolved, because type inference failed: '
+            f"{e}. Name the field explicitly instead.",
+            kind="type",
+        ) from e
+    for issue in types.unresolved:
+        located = issue.message
+        if issue.line is not None:
+            located = (
+                f"ChatterLang, line {issue.line}, column {issue.column}: {located}"
+            )
+        raise CompileError(
+            located,
+            line=issue.line,
+            column=issue.column,
+            kind="type",
+            bad_name=issue.component,
+        )
+    return _with_content(script, types.resolved)  # type: ignore[no-any-return]  # a script in, a script out
+
+
 def log_type_warnings_only() -> None:
     """Show the compiler's type warnings once on a console: as the log line.
 
@@ -395,6 +487,10 @@ def compile(
     """
     logger.debug(f"Compiling script with {len(script.pipelines)} pipelines")
     runtime = runtime or RuntimeComponent()
+    if isinstance(script, ParsedScript):
+        # In every type_check mode: the marker is an instruction, not a check.
+        runtime.add_constants(script.constants, override=False)
+        script = resolve_content(script, runtime)
     if isinstance(script, ParsedScript) and not type_checks_suspended():
         # Check the whole script before anything is constructed, then build
         # it with the per-``|`` check off so nothing is reported twice.
@@ -632,10 +728,26 @@ def _resolve_params(
     params: dict[Any, Any], runtime: RuntimeComponent, *, kind: str, name: str
 ) -> dict[str, Any]:
     """Resolve the parameters for the *kind* (Source / Segment) named *name*."""
-    return {
+    resolved = {
         k: _resolve_value(params[k], runtime, kind=kind, name=name, param=k)
         for k in params
     }
+    for k, value in resolved.items():
+        # Compiling a whole script replaced the marker before getting here.
+        if kind == "Segment" and (
+            _is_content(value)
+            or (isinstance(value, list) and any(_is_content(v) for v in value))
+        ):
+            raise CompileError(
+                f"Segment '{name}': {k}=\"{CONTENT}\" could not be resolved. It "
+                "stands for one field of what the previous step emits, and is "
+                "resolved when a whole script is compiled: it cannot be an "
+                "element of a list, or be used in a pipeline or fork compiled "
+                f'on its own. Name the field explicitly instead ({k}="...").',
+                kind="type",
+                bad_name=name,
+            )
+    return resolved
 
 
 @compile.register(ParsedPipeline)
