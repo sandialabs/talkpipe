@@ -3,6 +3,7 @@ from collections.abc import Iterable, Iterator
 from typing import Annotated, Any
 
 from talkpipe.chatterlang import register_segment, register_source
+from talkpipe.pipe.signature import IO, declare_io, same
 
 from .core import Metadata, is_metadata, segment, source
 
@@ -12,6 +13,7 @@ class Flush(Metadata):
 
 
 @register_segment("flushN")
+@declare_io(same())
 @segment()
 def flushN(
     items: Iterable[Any], n: Annotated[int, "Number of items between flush operations."]
@@ -31,6 +33,7 @@ def flushN(
 
 
 @register_segment("flushT")
+@declare_io(same())
 @segment()
 def flushT(
     items: Iterable[Any],
@@ -57,6 +60,7 @@ def flushT(
 
 
 @register_source("flushT")
+@declare_io(IO())  # emits only Flush signals, no items
 @source()
 def FlushTSource(
     t: Annotated[float, "Time interval in seconds between flush operations."],

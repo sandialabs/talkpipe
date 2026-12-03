@@ -23,6 +23,7 @@ from talkpipe.pipe.core import (
     segment,
     source,
 )
+from talkpipe.pipe.signature import declare_io, same
 from talkpipe.util import data_manipulation
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,7 @@ class ErrorResilientPromptPipeline(Pipeline):
 
 
 @registry.register_segment(name="print")
+@declare_io(same())
 class Print(AbstractSegment[Any, Any]):
     """
     An operation prints and passes on each item from the input stream.
@@ -122,6 +124,7 @@ class Print(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="log")
+@declare_io(same())
 class Log(AbstractSegment[Any, Any]):
     """
     An operation that logs each item from the input stream.
@@ -162,6 +165,7 @@ class Log(AbstractSegment[Any, Any]):
 
 
 @register_source("prompt")
+@declare_io(emits=str)
 class Prompt(AbstractSource[str]):
     """A source that generates input from a prompt.
 
@@ -287,6 +291,7 @@ def dumpsJsonl(data: Iterable[Any]) -> Iterator[str]:
 
 
 @register_segment("writePickle")
+@declare_io(same())
 @segment()
 def writePickle(
     data: Iterable[Any],
@@ -338,6 +343,7 @@ def writePickle(
 
 
 @register_segment("writeString")
+@declare_io(same())
 @segment()
 def writeString(
     data: Iterable[Any],
@@ -394,6 +400,7 @@ def writeString(
 
 
 @register_segment("fileExistsFilter")
+@declare_io(same())
 @segment()
 def FileExistsFilter(
     items: Any,
@@ -418,6 +425,7 @@ def FileExistsFilter(
 
 
 @register_segment("deleteFile")
+@declare_io(same())
 @segment()
 def DeleteFile(
     items: Any,

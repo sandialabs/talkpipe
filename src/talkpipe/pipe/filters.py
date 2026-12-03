@@ -10,6 +10,17 @@ from talkpipe.pipe.core import (
     AbstractSegment,
     segment,
 )
+from talkpipe.pipe.signature import (
+    BOOL,
+    INPUT,
+    IO,
+    Assigns,
+    Params,
+    With,
+    declare_io,
+    need,
+    same,
+)
 from talkpipe.util.data_manipulation import (
     assign_property,
     compileLambda,
@@ -48,7 +59,17 @@ def _is_truthy(value: Any) -> bool:
     )
 
 
+def _bool_filter_io(p: Params) -> IO:
+    """Shared by isIn, isNotIn, isTrue, isFalse: filter, boolean, or stored."""
+    requirement = need(p, "field")
+    target = p["set_as"]
+    if target:
+        return IO((requirement, Assigns(target, "set_as")), With(INPUT, target, BOOL))
+    return IO((requirement,), INPUT if p["as_filter"] else BOOL)
+
+
 @registry.register_segment("isIn")
+@declare_io(_bool_filter_io)
 @segment()
 def isIn(
     items: Iterable[Any],
@@ -83,6 +104,7 @@ def isIn(
 
 
 @registry.register_segment("isNotIn")
+@declare_io(_bool_filter_io)
 @segment()
 def isNotIn(
     items: Iterable[Any],
@@ -117,6 +139,7 @@ def isNotIn(
 
 
 @registry.register_segment("isTrue")
+@declare_io(_bool_filter_io)
 @segment()
 def isTrue(
     items: Iterable[Any],
@@ -151,6 +174,7 @@ def isTrue(
 
 
 @registry.register_segment("isFalse")
+@declare_io(_bool_filter_io)
 @segment()
 def isFalse(
     items: Iterable[Any],
@@ -228,6 +252,7 @@ class EvalExpression(AbstractFieldSegment[Any, Any]):
 
 
 @registry.register_segment("lambdaFilter")
+@declare_io(same())
 class FilterExpression(AbstractSegment[Any, Any]):
     """Filter items from the input stream based on a Python expression.
 

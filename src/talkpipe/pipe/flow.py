@@ -11,9 +11,11 @@ import talkpipe.chatterlang.registry as registry
 from talkpipe.pipe.core import (
     segment,
 )
+from talkpipe.pipe.signature import declare_io, same
 
 
 @registry.register_segment("sleep")
+@declare_io(same())
 @segment()
 def sleep(
     items: Iterable[Any],
@@ -35,6 +37,7 @@ def sleep(
 
 
 @registry.register_segment(name="firstN")
+@declare_io(same())
 @segment()
 def firstN(
     items: Iterable[Any], n: Annotated[int, "The number of items to yield."] = 1
@@ -57,6 +60,7 @@ def firstN(
 
 
 @registry.register_segment("everyN")
+@declare_io(same())
 @segment()
 def everyN(
     items: Iterable[Any],
@@ -80,6 +84,7 @@ def everyN(
 
 
 @registry.register_segment("debounce")
+@declare_io(same())
 @segment()
 def Debounce(
     items: Any,

@@ -7,6 +7,7 @@ import talkpipe.chatterlang.registry as registry
 from talkpipe.pipe.core import (
     AbstractSegment,
 )
+from talkpipe.pipe.signature import INPUT, ListOf, declare_io
 
 
 @registry.register_segment(name="toDataFrame")
@@ -36,6 +37,7 @@ class ToDataFrame(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="toList")
+@declare_io(emits=ListOf(INPUT))
 class ToList(AbstractSegment[Any, Any]):
     """Drains the input stream and emits a list of all items."""
 

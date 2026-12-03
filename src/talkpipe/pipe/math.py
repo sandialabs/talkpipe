@@ -11,6 +11,7 @@ from numpy import random
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.signature import INPUT, IO, Params, declare_io, need
 from talkpipe.util.data_manipulation import extract_property
 
 
@@ -51,6 +52,11 @@ def arange(
     yield from list(range(lower, upper))
 
 
+def _comparison_io(p: Params) -> IO:
+    return IO((need(p, "field"),), INPUT)
+
+
+@declare_io(_comparison_io)
 class AbstractComparisonFilter(core.AbstractSegment[Any, Any]):
     """Base for comparison segments: filter items where field value op threshold."""
 

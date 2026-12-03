@@ -10,6 +10,7 @@ import talkpipe.chatterlang.registry as registry
 from talkpipe.pipe.core import (
     AbstractSegment,
 )
+from talkpipe.pipe.signature import INPUT, IO, STR, Assigns, Params, With, declare_io
 from talkpipe.util.config import parse_key_value_str
 from talkpipe.util.data_manipulation import (
     assign_property,
@@ -100,7 +101,15 @@ def hash_data(
     return hasher.hexdigest()
 
 
+def _hash_io(p: Params) -> IO:
+    target = p["set_as"]
+    if target:
+        return IO((Assigns(target, "set_as"),), With(INPUT, target, STR))
+    return IO(emits=STR)
+
+
 @registry.register_segment("hash")
+@declare_io(_hash_io)
 class Hash(AbstractSegment[Any, Any]):
     """Hashes the input data using the specified algorithm.
 

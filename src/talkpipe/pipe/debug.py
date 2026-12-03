@@ -11,6 +11,7 @@ from talkpipe.pipe.core import (
     AbstractSegment,
     segment,
 )
+from talkpipe.pipe.signature import declare_io, same
 from talkpipe.util.config import configure_logger, get_config
 from talkpipe.util.data_manipulation import (
     compileLambda,
@@ -20,6 +21,7 @@ from talkpipe.util.data_manipulation import (
 
 
 @registry.register_segment("diagPrint")
+@declare_io(same())
 @segment()
 def DiagPrint(
     items: Iterable[Any],
@@ -122,6 +124,7 @@ def DiagPrint(
 
 
 @registry.register_segment(name="progressTicks")
+@declare_io(same())
 @segment()
 def progressTicks(
     items: Iterable[Any],
@@ -176,6 +179,7 @@ class DescribeData(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("configureLogger")
+@declare_io(same())
 class ConfigureLogger(AbstractSegment[Any, Any]):
     """Configures loggers based on the provided logger levels and files.
 

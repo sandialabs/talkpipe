@@ -10,6 +10,24 @@ from talkpipe.pipe.core import (
     field_segment,
     segment,
 )
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    UNKNOWN,
+    Assigns,
+    ElementOf,
+    FieldSpec,
+    Params,
+    PathOf,
+    Record,
+    Type,
+    With,
+    declare_io,
+    field_io,
+    from_annotation,
+    same,
+)
 from talkpipe.util.config import parse_key_value_str
 from talkpipe.util.data_manipulation import (
     assign_property,
@@ -22,7 +40,66 @@ from talkpipe.util.data_manipulation import (
 )
 
 
+def _field_list(p: Params, param: str = "field_list") -> dict[str, str]:
+    """The parsed ``path:label`` pairs of a field-list parameter."""
+    value = p[param]
+    return parse_key_value_str(value) if isinstance(value, str) else {}
+
+
+def _cast_io(p: Params) -> IO:
+    cast_type = p["cast_type"]
+    if isinstance(cast_type, str):
+        cast_type = get_type_safely(cast_type)
+    return IO(emits=from_annotation(cast_type) if cast_type is not None else UNKNOWN)
+
+
+def _to_dict_io(p: Params) -> IO:
+    fields = {
+        label: FieldSpec(PathOf(INPUT, path)) for path, label in _field_list(p).items()
+    }
+    return IO(emits=Record(fields=fields, open=False, extensible=True, py=dict))
+
+
+def _set_as_io(p: Params) -> IO:
+    if p["field"] or p["set_as"]:
+        return field_io(p)
+    emitted: Type = INPUT
+    for path, label in _field_list(p).items():
+        emitted = With(emitted, label, PathOf(INPUT, path))
+    return IO(tuple(Assigns(label) for label in _field_list(p).values()), emitted)
+
+
+def _value_of(p: Params) -> Type:
+    """The value a field segment reads: the field, or the whole item."""
+    return PathOf(INPUT, p["field"])
+
+
+def _extract_property_io(p: Params) -> IO:
+    return field_io(p, UNKNOWN, PathOf(_value_of(p), p["property"]))
+
+
+def _assign_io(p: Params) -> IO:
+    target, value = p["set_as"], p["value"]
+    kind = (
+        from_annotation(type(value))
+        if isinstance(value, str | int | float | bool)
+        else UNKNOWN
+    )
+    if not target:
+        return same()
+    return IO((Assigns(target, "set_as"),), With(INPUT, target, kind))
+
+
+def _string_or_stored_io(p: Params) -> IO:
+    """Shared by concat and longestStr: a string, or the item with it stored."""
+    target = p["set_as"]
+    if target:
+        return IO((Assigns(target, "set_as"),), With(INPUT, target, STR))
+    return IO(emits=STR)
+
+
 @registry.register_segment(name="cast")
+@declare_io(_cast_io)
 class Cast(AbstractSegment[Any, Any]):
     """Casts the input data to a specified type.
 
@@ -87,6 +164,7 @@ class Cast(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="toDict")
+@declare_io(_to_dict_io)
 class ToDict(AbstractSegment[Any, Any]):
     """Creates a dictionary from each input item.
 
@@ -120,6 +198,7 @@ class ToDict(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("formatItem")
+@declare_io(emits=str)
 class FormattedItem(AbstractSegment[Any, Any]):
     """
     Generate formatted output for specified fields in "Property: Value" format.
@@ -170,6 +249,7 @@ class FormattedItem(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("setAs")
+@declare_io(_set_as_io)
 @field_segment
 def setAs(
     item: Any, field_list: Annotated[str, "Comma-separated list of field:label pairs."]
@@ -189,6 +269,7 @@ def setAs(
 
 
 @registry.register_segment("extractProperty")
+@declare_io(_extract_property_io)
 @field_segment
 def extractProperty(
     item: Any, property: Annotated[str, "The property to extract from the input item."]
@@ -202,6 +283,7 @@ def extractProperty(
 
 
 @registry.register_segment("set")
+@declare_io(_assign_io)
 @segment()
 def assign(
     items: Annotated[Iterable[Any], "The input item to modify"],
@@ -226,6 +308,7 @@ def assign(
 
 
 @registry.register_segment("concat")
+@declare_io(_string_or_stored_io)
 @segment(fields=None, delimiter="\n\n", set_as=None)
 def concat(
     items: Iterable[Any],
@@ -264,6 +347,7 @@ def concat(
 
 
 @registry.register_segment("slice")
+@declare_io(lambda p: field_io(p, UNKNOWN, _value_of(p)))
 @field_segment()
 def slice(
     item: Any,
@@ -306,6 +390,7 @@ def slice(
 
 
 @registry.register_segment("longestStr")
+@declare_io(_string_or_stored_io)
 @segment()
 def longestStr(
     items: Iterable[Any],
@@ -347,6 +432,7 @@ def longestStr(
 
 
 @registry.register_segment("flatten")
+@declare_io(lambda p: field_io(p, UNKNOWN, ElementOf(_value_of(p))))
 @field_segment(multi_emit=True)
 def flatten(item: Any) -> Iterator[Any]:
     """Flatten a nested collection by emitting its individual elements.
@@ -426,6 +512,7 @@ def fillTemplate(
 
 
 @registry.register_segment("copy")
+@declare_io(same())
 @segment
 def copy_segment(items: Iterable[Any]) -> Iterator[Any]:
     """Create shallow copies of each item in the pipeline.
@@ -451,6 +538,7 @@ def copy_segment(items: Iterable[Any]) -> Iterator[Any]:
 
 
 @registry.register_segment("deepCopy")
+@declare_io(same())
 @segment
 def deep_copy_segment(items: Iterable[Any]) -> Iterator[Any]:
     """Create complete independent deep copies of each item in the pipeline.
