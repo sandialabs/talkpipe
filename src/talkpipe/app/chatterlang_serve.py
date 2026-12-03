@@ -40,7 +40,7 @@ from talkpipe.app.server_common import (
     mount_static,
 )
 from talkpipe.chatterlang import compile, register_source
-from talkpipe.chatterlang.compiler import CompileError
+from talkpipe.chatterlang.compiler import CompileError, log_type_warnings_only
 from talkpipe.pipe.core import AbstractSource, describe_error
 from talkpipe.pipe.signature import declare_io
 from talkpipe.util.config import get_config, load_script, script_not_found_hint
@@ -954,6 +954,7 @@ class ChatterlangServerSegment(AbstractSource[Any]):
 
 
 def go() -> None:
+    log_type_warnings_only()
 
     parser = argparse.ArgumentParser(
         description="FastAPI JSON Data Receiver with Configurable Form"

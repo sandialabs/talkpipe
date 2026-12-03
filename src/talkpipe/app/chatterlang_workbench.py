@@ -43,7 +43,7 @@ from talkpipe.app.server_common import (
     mount_static,
 )
 from talkpipe.app.workbench import reference_api, suggest_api, workspace_api
-from talkpipe.chatterlang.compiler import compile
+from talkpipe.chatterlang.compiler import compile, log_type_warnings_only
 from talkpipe.pipe.core import describe_error, raised_in
 from talkpipe.util.config import (
     add_config_values,
@@ -556,6 +556,7 @@ def _exit_without_waiting_for_requests() -> None:
 
 def main() -> None:
     configure_logging()
+    log_type_warnings_only()
     parser = argparse.ArgumentParser(
         description="Start the ChatterLang Workbench, a browser-based IDE "
         "for developing and testing ChatterLang pipelines."

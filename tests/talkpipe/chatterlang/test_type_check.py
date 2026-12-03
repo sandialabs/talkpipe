@@ -112,6 +112,25 @@ class TestChatterLang:
             compiler.compile('INPUT FROM echo[data="a,b"] | tcNeedsNumber | print')
         assert len([w for w in caught if w.category is PipeTypeWarning]) == 1
 
+    def test_apps_show_a_mismatch_once_as_the_log_line(self, mode, caplog):
+        script = 'INPUT FROM echo[data="a,b"] | tcNeedsNumber | print'
+        with warnings.catch_warnings(record=True) as shown:
+            warnings.resetwarnings()
+            compiler.log_type_warnings_only()
+            with caplog.at_level("WARNING", logger="talkpipe.chatterlang.compiler"):
+                compiler.compile(script)
+            echo(data="a") | tc_needs_number()  # from ``|``: never logged
+        assert ["tc_needs_number" in str(w.message) for w in shown] == [True]
+        assert len([r for r in caplog.records if "tcNeedsNumber" in r.message]) == 1
+
+    def test_an_explicit_filter_outranks_the_apps_quieting(self, mode):
+        with warnings.catch_warnings():
+            warnings.resetwarnings()
+            warnings.simplefilter("error", PipeTypeWarning)
+            compiler.log_type_warnings_only()
+            with pytest.raises(PipeTypeWarning):
+                compiler.compile('INPUT FROM echo[data="a,b"] | tcNeedsNumber')
+
     def test_error_mode_raises_located_compile_error(self, mode):
         mode("error")
         with pytest.raises(compiler.CompileError) as excinfo:

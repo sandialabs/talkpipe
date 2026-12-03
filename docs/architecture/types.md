@@ -209,7 +209,10 @@ union where only some members fit, an open model that may or may not have the
 field.
 
 By default a mismatch is a `PipeTypeWarning` (also logged), and the pipeline
-is still built:
+is still built. The command-line applications (`chatterlang_script`,
+`chatterlang_serve`, `chatterlang_workbench`) show it once, as the log line;
+an application of your own gets the same with
+`talkpipe.chatterlang.compiler.log_type_warnings_only()`.
 
 ```python
 import warnings

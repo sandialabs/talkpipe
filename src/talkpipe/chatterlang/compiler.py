@@ -301,6 +301,22 @@ def report_type_issues(script: ParsedScript, runtime: RuntimeComponent) -> None:
         logger.warning(located)
 
 
+def log_type_warnings_only() -> None:
+    """Show the compiler's type warnings once on a console: as the log line.
+
+    :func:`report_type_issues` raises each mismatch as a ``PipeTypeWarning``
+    and logs it. A library user wants both, but a command-line application
+    prints both to the same terminal. Called from an application's ``main``,
+    this stops Python from also printing the warnings this module raises;
+    they are still logged. The filter goes last, so ``-W`` and
+    ``PYTHONWARNINGS`` still win, and it covers this module only: a mismatch
+    reported by ``|`` in user code, which is not logged, is still shown.
+    """
+    warnings.filterwarnings(
+        "ignore", category=PipeTypeWarning, module=re.escape(__name__), append=True
+    )
+
+
 def parse_error_location(
     script: str, error: ParseError
 ) -> tuple[int, int] | tuple[None, None]:

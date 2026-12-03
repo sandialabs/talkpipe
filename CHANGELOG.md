@@ -120,6 +120,11 @@
   A parameter annotated `Annotated[T, "..."]` in a module with postponed
   annotations is shown as `T` with its description instead of the raw
   annotation text (`llmVisionPrompt`, `downloadImageURL`).
+- `chatterlang_script`, `chatterlang_serve` and `chatterlang_workbench` show
+  a type mismatch once, as the log line, instead of also printing the
+  `PipeTypeWarning` with a file path and source line. Library code still
+  gets both; `talkpipe.chatterlang.compiler.log_type_warnings_only()` does
+  the same for an application of your own.
 
 ## 1.4.0 (2026-12-02)
 

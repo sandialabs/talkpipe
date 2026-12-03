@@ -117,6 +117,7 @@ def main() -> None:
         )
 
     config.configure_logger(args.logger_levels, logger_files=args.logger_files)
+    compiler.log_type_warnings_only()
     load_module_files_or_exit(args.load_module)
 
     script_input = args.script
