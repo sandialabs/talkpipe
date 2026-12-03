@@ -13,6 +13,7 @@ classes and the parameters given.
 
 from __future__ import annotations
 
+import logging
 import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -52,6 +53,8 @@ __all__ = [
 ]
 
 Kind = Literal["source", "segment"]
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -180,6 +183,18 @@ def _registry(kind: Kind) -> Any:
     return registry.input_registry if kind == "source" else registry.segment_registry
 
 
+def _lookup(kind: Kind, name: str) -> Any | None:
+    """The class registered as ``name``, or None when there is none."""
+    try:
+        with warnings.catch_warnings():
+            # looking a deprecated alias up is not using it
+            warnings.simplefilter("ignore", DeprecationWarning)
+            return _registry(kind).get(name)
+    except Exception as e:
+        logger.debug(f"No {kind} named '{name}': {e}")
+        return None
+
+
 def signature_of(
     name: str, kind: Kind | None = None, **params: Any
 ) -> ComponentSignature:
@@ -191,12 +206,8 @@ def signature_of(
     """
     kinds: tuple[Kind, ...] = (kind,) if kind else ("segment", "source")
     for candidate_kind in kinds:
-        try:
-            with warnings.catch_warnings():
-                # looking a deprecated alias up is not using it
-                warnings.simplefilter("ignore", DeprecationWarning)
-                cls = _registry(candidate_kind).get(name)
-        except Exception:  # not registered under this kind
+        cls = _lookup(candidate_kind, name)
+        if cls is None:
             continue
         signature, read = _signature(cls, params)
         return ComponentSignature(
