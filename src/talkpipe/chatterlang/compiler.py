@@ -118,7 +118,8 @@ def _construct(component: Any, params: dict[str, Any]) -> Any:
     valid = getattr(component, "_valid_params", None)
     if valid is not None:
         for param in params:
-            if param not in valid:
+            # process_signals: every component takes it (see pipe.core)
+            if param not in valid and param != "process_signals":
                 raise TypeError(
                     f"{component._original_func.__name__}() got an unexpected "
                     f"keyword argument '{param}'"

@@ -388,7 +388,13 @@ def _parse_mode_diagnostics(script: str) -> list[dict[str, Any]]:
             continue
         # Field segments accept field/set_as/append_as via their wrapper, and
         # every function-based component accepts process_metadata.
-        allowed = set(valid) | {"field", "set_as", "append_as", "process_metadata"}
+        allowed = set(valid) | {
+            "field",
+            "set_as",
+            "append_as",
+            "process_metadata",
+            "process_signals",
+        }
         for param in param_names:
             if param not in allowed:
                 line, column = _locate(script, param, used_offsets)

@@ -120,6 +120,30 @@ def is_metadata(obj: Any) -> bool:
     return isinstance(obj, Metadata)
 
 
+#: The documented name for the in-stream control objects. ``Metadata`` is the
+#: same class and keeps working; "metadata" otherwise means the fields that
+#: describe an item (its source, id, score), as opposed to its content.
+Signal = Metadata
+
+
+def is_signal(obj: Any) -> bool:
+    """True for an in-stream control object (a :class:`Signal`).
+
+    The same check as :func:`is_metadata`, under the name that says what
+    these objects are: signals such as :class:`Flush` travel through a
+    pipeline beside the data items and are not themselves data.
+    """
+    return isinstance(obj, Metadata)
+
+
+def create_signal(**kwargs: Any) -> Metadata:
+    """Create a :class:`Signal` with the given fields.
+
+    The same as :func:`create_metadata`.
+    """
+    return Metadata(**kwargs)
+
+
 def create_metadata(**kwargs: Any) -> Metadata:
     """Create a Metadata object with the provided fields.
 
@@ -307,11 +331,24 @@ def _capture_init_params(cls: type) -> None:
     if init is None or getattr(init, "_captures_init_params", False):
         return
 
+    try:
+        own_signals = "process_signals" in inspect.signature(init).parameters
+    except (TypeError, ValueError):
+        own_signals = False
+
     @functools.wraps(init)
     def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
         if "_init_params" not in self.__dict__:
             self.__dict__["_init_params"] = (args, dict(kwargs))
+        # ``process_signals`` is the documented spelling of
+        # ``process_metadata``; every component accepts it, whether or not
+        # its own constructor names it.
+        if own_signals or "process_signals" not in kwargs:
+            init(self, *args, **kwargs)
+            return
+        signals = kwargs.pop("process_signals")
         init(self, *args, **kwargs)
+        self.process_metadata = bool(signals)
 
     __init__._captures_init_params = True  # type: ignore[attr-defined]  # marker on the wrapper
     cls.__init__ = __init__  # type: ignore[misc]  # replacing the constructor is the point
@@ -617,6 +654,16 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
         self.downstream: list[AbstractSegment[Any, Any]] = []
         self.process_metadata = process_metadata
 
+    @property
+    def process_signals(self) -> bool:
+        """Whether signals are passed to this component rather than around
+        it. Another name for ``process_metadata``."""
+        return self.process_metadata
+
+    @process_signals.setter
+    def process_signals(self, value: bool) -> None:
+        self.process_metadata = value
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         _capture_init_params(cls)
@@ -815,6 +862,16 @@ class AbstractSource(ABC, HasRuntimeComponent, Generic[U]):
         self.upstream: list[AbstractSegment[Any, Any] | AbstractSource[Any]] = []
         self.downstream: list[AbstractSegment[Any, Any]] = []
         self.process_metadata = process_metadata
+
+    @property
+    def process_signals(self) -> bool:
+        """Whether signals are passed to this component rather than around
+        it. Another name for ``process_metadata``."""
+        return self.process_metadata
+
+    @process_signals.setter
+    def process_signals(self, value: bool) -> None:
+        self.process_metadata = value
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
