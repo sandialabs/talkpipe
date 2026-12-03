@@ -40,6 +40,7 @@ from talkpipe.pipe.core import (
     Script,
 )
 from talkpipe.pipe.fork import ForkMode, ForkSegment
+from talkpipe.pipe.signature import declare_io, same
 
 logger = logging.getLogger(__name__)
 
@@ -924,6 +925,7 @@ class VariableSetSegment(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="accum")
+@declare_io(same())
 class Accum(AbstractSegment[Any, Any]):
     """Accumulates items from the input stream both in an internal buffer and in the specified variable.
     This is useful for accumulating the results of running the pipeline multiple times.
@@ -931,6 +933,9 @@ class Accum(AbstractSegment[Any, Any]):
     Args:
         variable (Union[VariableName, str], optional): The name of the variable to store the accumulated data in. Defaults to None.
         reset (bool, optional): Whether to reset the accumulator each time the segment is run. Defaults to True."""
+
+    # Read by type inference: the parameter naming the variable items go to.
+    _accumulates_into = "variable"
 
     def __init__(self, variable: VariableName | str | None = None, reset: bool = True):
         super().__init__()

@@ -57,6 +57,9 @@ class InputNode:
     """The source of the input data."""
     params: dict[Identifier, Any]
     """The parameters for the input source.  Used when the handler is created."""
+    pos: tuple[int, int] | None = field(default=None, compare=False)
+    """1-indexed (line, column) where the node starts in the script, when it
+    came from the parser. Not part of equality."""
 
     @property
     def is_variable(self) -> bool:
@@ -89,6 +92,9 @@ class SegmentNode:
     """The operation to perform."""
     params: dict[Identifier, Any]
     """The parameters for the operation.  Used when the handler is created."""
+    pos: tuple[int, int] | None = field(default=None, compare=False)
+    """1-indexed (line, column) where the node starts in the script, when it
+    came from the parser. Not part of equality."""
 
 
 @dataclass
@@ -208,6 +214,11 @@ def _config_value(key: Identifier) -> Any:
         ) from None
 
 
+def _one_based(pos: tuple[int, int]) -> tuple[int, int]:
+    """parsy counts lines and columns from 0; messages count from 1."""
+    return (pos[0] + 1, pos[1] + 1)
+
+
 environmentVariable = (string("$") >> identifier).map(_config_value)
 # quoted_string supports both double and single quotes with escaping
 quoted_string = regex(r'"(?:[^"]|"")*"').map(
@@ -277,17 +288,20 @@ source = (
         | lexeme("NEW")
     )
     >> seq(
+        pos=line_info,
         # A $key used as the input is emitted as text: its configured value
         # may be a number or boolean (TOML and command-line values are typed).
         source=(variable | identifier | quoted_string | environmentVariable.map(str)),
         bracket_content=bracket_parser,
     )
-).map(lambda x: InputNode(x["source"], x["bracket_content"]))
+).map(lambda x: InputNode(x["source"], x["bracket_content"], pos=_one_based(x["pos"])))
 """A parser for the input section of a pipeline.  'INPUT FROM', 'NEW FROM', and 'NEW' are all valid equivalent syntax."""
 
 # Transform section parser
-segment = seq(operation=identifier, bracket_content=bracket_parser).map(
-    lambda x: SegmentNode(x["operation"], x["bracket_content"])
+segment = seq(pos=line_info, operation=identifier, bracket_content=bracket_parser).map(
+    lambda x: SegmentNode(
+        x["operation"], x["bracket_content"], pos=_one_based(x["pos"])
+    )
 )
 """A parser for the transform section of a pipeline."""
 
