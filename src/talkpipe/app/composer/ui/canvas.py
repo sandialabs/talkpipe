@@ -265,7 +265,7 @@ class NodeItem(QGraphicsObject):
         elif self.severity == "mismatch":
             emits, tone = "⚠ does not fit what it receives", theme.FIT_COLOURS["no"]
         elif self.missing:
-            emits, tone = f"✕ needs {', '.join(self.missing)}", theme.FIT_COLOURS["no"]
+            emits, tone = f"! needs {', '.join(self.missing)}", theme.FIT_COLOURS["no"]
         painter.setPen(QColor(tone))
         painter.drawText(
             QRectF(inset, HEADER_HEIGHT + 24, wide, 20),
@@ -278,10 +278,15 @@ class NodeItem(QGraphicsObject):
             painter.setPen(QPen(QColor("#ffffff"), 1.4))
             painter.setBrush(QBrush(QColor(theme.FIT_COLOURS["no"])))
             painter.drawEllipse(badge)
-            cross = badge.adjusted(4.5, 4.5, -4.5, -4.5)
-            painter.setPen(QPen(QColor("#ffffff"), 1.8))
-            painter.drawLine(cross.topLeft(), cross.bottomRight())
-            painter.drawLine(cross.topRight(), cross.bottomLeft())
+            # an exclamation mark, not a cross: a cross reads as "close"
+            centre = badge.center().x()
+            mark = QPen(QColor("#ffffff"), 2.2)
+            mark.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(mark)
+            painter.drawLine(
+                QPointF(centre, badge.top() + 4), QPointF(centre, badge.top() + 9)
+            )
+            painter.drawPoint(QPointF(centre, badge.top() + 12.2))
 
         painter.setPen(QPen(accent, 1.5))
         painter.setBrush(QColor("#ffffff"))

@@ -34,7 +34,7 @@
   not exist both as an error and as a skipped-file warning; the warning
   remains.
 - **Composer: a step that lacks a required parameter no longer reads
-  "default settings"** above its "✕ needs …" line; it reads "settings
+  "default settings"** above its "! needs …" line; it reads "settings
   needed".
 - **Composer: the Compose service export mounts a relative module file.**
   A module named `mymod.py` was written as the volume `mymod.py:/app/…`,
@@ -277,7 +277,7 @@
   come before), and a double click adds there; it used to add an unlinked
   step.
 - **The composer marks a step whose required parameters are not all set**:
-  a light red border, a red ✕ on its corner, and the names of the
+  a light red border, a red ! on its corner, and the names of the
   parameters on the step. It was an amber outline, the same as a doubtful
   type.
 - **The composer uses all of it.** The component list shows segments made

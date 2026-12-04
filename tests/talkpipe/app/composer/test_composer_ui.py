@@ -1650,6 +1650,11 @@ def test_a_step_with_a_required_parameter_unset_is_marked(window, app):
     corner = picture.toImage().pixelColor(20 + int(NODE_WIDTH) - 5, 19)
     assert corner.red() > 180
     assert corner.green() < 120
+    # a white exclamation mark on it, not a cross (which reads as "close")
+    image = picture.toImage()
+    centre = 20 + int(NODE_WIDTH) - 5
+    assert image.pixelColor(centre, 20 - 3 + 6).green() > 200  # the bar
+    assert image.pixelColor(centre - 3, 20 - 3 + 5).green() < 120  # no diagonal
 
     window.composer.set_param(step, "data", "a,b")
     app.processEvents()

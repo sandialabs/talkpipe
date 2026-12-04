@@ -35,7 +35,7 @@ under Problems, but still runs.
 **What can come before** turns the list round: it marks what emits the
 items the selected segment needs, and a double click puts one in front.
 
-A step with a red ✕ on its corner has a required parameter still to set;
+A step with a red ! on its corner has a required parameter still to set;
 the step names it.
 
 Panels can be closed, moved and floated. The **View** menu brings them back.
