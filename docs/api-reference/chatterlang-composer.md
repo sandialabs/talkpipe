@@ -295,6 +295,40 @@ a loop is saved in a newer format that earlier versions of the composer
 decline to open; one of straight pipelines is saved as before. File ▸ Open and the command line take `.tpflow` files only; a
 ChatterLang script comes in through Import Script or Paste Script.
 
+## Settings
+
+**Edit ▸ Settings** (the application menu's Settings on a Mac) has two
+pages.
+
+The **TalkPipe configuration** page shows what talkpipe is running with: every
+key in `~/.talkpipe.toml`, every `TALKPIPE_…` environment variable, and the
+settings talkpipe documents with what each is for and values worth trying.
+Keys the workflow reads as `$key` are listed first, marked *not set* when
+nothing provides them. Choose a setting (or type a key of your own), give a
+value, then:
+
+- **Set for this session** sets the environment variable in the composer
+  and in every workflow it runs or serves from then on, until the composer
+  closes. Nothing is written to disk.
+- **Save to file** writes the key to `~/.talkpipe.toml`, creating the file
+  (readable by you only) if there is none. Only that key's line changes;
+  comments and the rest of the file stay as they are. A key whose value the
+  pane cannot rewrite safely (one spread over several lines, say) is refused
+  with a message and the file is left alone.
+
+An environment variable wins over the file, and the list says which one a
+value comes from. Passwords and keys are listed only as being set. The
+provider keys `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are read from the
+environment under those names, so they can be set for the session but not
+saved to the file.
+
+A change on this page takes effect at once, whether the window is then
+closed with OK or Cancel.
+
+The **Extra modules** page names module files loaded for every workflow
+(see [Components of your own](#components-of-your-own)); those take effect
+with OK.
+
 ## Install
 
 The composer ships inside talkpipe but its desktop toolkit (PySide6) does
@@ -375,7 +409,7 @@ install only plugins you trust.
 
 ### The plugins it comes with
 
-Three plugins ship with the composer. Each is an ordinary plugin, declared
+Two plugins ship with the composer. Each is an ordinary plugin, declared
 in talkpipe's own entry points and reaching the window only through the
 `Composer` object (`talkpipe.app.composer.builtin`), so they are also worked
 examples.
@@ -390,28 +424,6 @@ its script, then **Add to workflow** (or double-click) to put it below what
 is on the canvas, or **Replace workflow** to start from it. Either is one
 step for Edit ▸ Undo. A recipe that needs a component this install lacks
 says so.
-
-**Environment** shows the configuration talkpipe is running with: every
-key in `~/.talkpipe.toml`, every `TALKPIPE_…` environment variable, and the
-settings talkpipe documents with what each is for and values worth trying.
-Keys the workflow reads as `$key` are listed first, marked *not set* when
-nothing provides them. Choose a setting (or type a key of your own), give a
-value, then:
-
-- **Set for this session** sets the environment variable in the composer
-  and in every workflow it runs or serves from then on, until the composer
-  closes. Nothing is written to disk.
-- **Save to file** writes the key to `~/.talkpipe.toml`, creating the file
-  (readable by you only) if there is none. Only that key's line changes;
-  comments and the rest of the file stay as they are. A key whose value the
-  pane cannot rewrite safely (one spread over several lines, say) is refused
-  with a message and the file is left alone.
-
-An environment variable wins over the file, and the list says which one a
-value comes from. Passwords and keys are listed only as being set. The
-provider keys `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are read from the
-environment under those names, so they can be set for the session but not
-saved to the file.
 
 **Export** shows the workflow in a form to use elsewhere, kept current as
 the workflow changes, with **Copy** and **Save…**:

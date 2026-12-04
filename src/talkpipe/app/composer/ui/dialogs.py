@@ -1,7 +1,10 @@
-"""The settings windows: extra modules and the served form."""
+"""The settings windows: talkpipe's configuration, extra modules and the
+served form."""
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -19,9 +22,12 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QTableWidget,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
+
+from talkpipe.app.composer.ui.environment import EnvironmentPage
 
 MODULE_FILTER = "Python files (*.py);;All files (*)"
 MODULE_HELP = (
@@ -109,22 +115,50 @@ class ModuleList(QWidget):
 
 
 class SettingsDialog(QDialog):
-    """Settings that apply to every workflow."""
+    """Settings that apply to every workflow: talkpipe's configuration, and
+    the extra modules the composer loads."""
 
-    def __init__(self, modules: list[str], parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        modules: list[str],
+        parent: QWidget | None = None,
+        used_keys: Iterable[str] = (),
+        config_path: str | Path | None = None,
+        say: Callable[[str], None] | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Settings")
-        self.resize(620, 380)
+        self.resize(760, 620)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("<b>Extra modules for every workflow</b>"))
-        layout.addWidget(
+        self.pages = QTabWidget()
+        layout.addWidget(self.pages, 1)
+
+        configuration = QWidget()
+        page = QVBoxLayout(configuration)
+        page.addWidget(
+            _note(
+                "What talkpipe runs with: which models, where they are, "
+                "timeouts, logging, and any key a workflow reads as $key. "
+                "A change here takes effect at once, whether or not this "
+                "window is then cancelled."
+            )
+        )
+        self.environment = EnvironmentPage(used_keys, config_path, say)
+        page.addWidget(self.environment, 1)
+        self.pages.addTab(configuration, "TalkPipe configuration")
+
+        extra = QWidget()
+        page = QVBoxLayout(extra)
+        page.addWidget(QLabel("<b>Extra modules for every workflow</b>"))
+        page.addWidget(
             _note(
                 MODULE_HELP + " The components they register appear in the "
                 "component list for every workflow you open."
             )
         )
         self.modules = ModuleList(modules)
-        layout.addWidget(self.modules, 1)
+        page.addWidget(self.modules, 1)
+        self.pages.addTab(extra, "Extra modules")
         layout.addWidget(_buttons(self))
 
     def accept(self) -> None:

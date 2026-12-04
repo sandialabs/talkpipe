@@ -69,6 +69,6 @@ Plugins reach the composer only through `talkpipe.app.composer.api.Composer`
 signals as public API when changing the window, and keep anything
 plugin-specific (an agent, a provider) out of talkpipe itself.
 The plugins it ships with (`talkpipe.app.composer.builtin`: recipes,
-environment, export) follow the same rule for the window and may import the
+export) follow the same rule for the window and may import the
 composer's Qt-free modules (`model`, `script`, `importer`); they are declared
 in `pyproject.toml`, so reinstall the checkout (`uv sync`) after adding one.

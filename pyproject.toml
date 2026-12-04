@@ -178,7 +178,6 @@ Homepage = "https://github.com/sandialabs/talkpipe"
 # The plugins chatterlang_composer comes with. They are loaded only by the
 # composer, so they cost an install without the `composer` extra nothing.
 [project.entry-points."talkpipe.composer.plugins"]
-environment = "talkpipe.app.composer.builtin.environment:plugin"
 export = "talkpipe.app.composer.builtin.export:plugin"
 recipes = "talkpipe.app.composer.builtin.recipes:plugin"
 

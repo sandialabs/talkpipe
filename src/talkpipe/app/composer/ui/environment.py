@@ -1,10 +1,10 @@
-"""Environment: the talkpipe configuration in effect, and a way to change it.
+"""The talkpipe configuration in effect, and a way to change it.
 
 talkpipe reads its settings from ``~/.talkpipe.toml`` and from ``TALKPIPE_*``
-environment variables, which win over the file. This pane shows both beside
-what each setting is for, and changes either: the file for good, an
-environment variable for this session (the composer and what it runs, until
-it is closed).
+environment variables, which win over the file. The page of the Settings
+window defined here shows both beside what each setting is for, and changes
+either: the file for good, an environment variable for this session (the
+composer and what it runs, until it is closed).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import json
 import os
 import re
 import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -32,7 +32,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from talkpipe.app.composer.api import Composer
 from talkpipe.util import constants as keys
 from talkpipe.util.config import redact, reset_config
 
@@ -175,8 +174,8 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(
         keys.COMPOSER_NO_PLUGINS,
         "Composer",
-        "Start the composer without its plugins (this pane is one). Takes "
-        "effect the next time the composer starts.",
+        "Start the composer without its plugins. Takes effect the next time "
+        "the composer starts.",
         ("true", "false"),
         "bool",
     ),
@@ -468,14 +467,24 @@ def described(row: Row) -> str:
     return f"{shown(row.setting.key, row.value)}  ({row.origin})"
 
 
-class EnvironmentPane(QWidget):
-    """The settings in effect, and the form that changes the chosen one."""
+class EnvironmentPage(QWidget):
+    """The settings in effect, and the form that changes the chosen one.
 
-    def __init__(self, composer: Composer, path: str | Path = CONFIG_PATH) -> None:
-        super().__init__()
-        self.composer = composer
-        self.path = path
-        self._used: list[str] = []
+    ``used`` are the configuration keys the open workflow reads, listed
+    first. A change takes effect at once; ``say`` is told what was done.
+    """
+
+    def __init__(
+        self,
+        used: Iterable[str] = (),
+        path: str | Path | None = None,
+        say: Callable[[str], None] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.path = CONFIG_PATH if path is None else path
+        self._used = list(used)
+        self._say = say
 
         self.where = QLabel()
         self.where.setWordWrap(True)
@@ -528,7 +537,6 @@ class EnvironmentPane(QWidget):
         self.file_button.clicked.connect(self.save_to_file)
         self.unset_button.clicked.connect(self.clear_for_session)
         self.remove_button.clicked.connect(self.remove_from_file)
-        composer.changed.connect(self._on_workflow_changed)
         self.reload()
 
     # -- showing -----------------------------------------------------------
@@ -542,7 +550,6 @@ class EnvironmentPane(QWidget):
         from talkpipe import __version__
 
         chosen = self.key.text()
-        self._used = used_keys(self.composer.steps())
         values, problem = read_file(self.path)
         target = Path(self.path).expanduser()
         state = "" if target.exists() else " (not there yet: saving creates it)"
@@ -570,10 +577,6 @@ class EnvironmentPane(QWidget):
                 self.tree.setCurrentItem(item)
         self.tree.expandAll()
         self._show(self.key.text())
-
-    def _on_workflow_changed(self) -> None:
-        if used_keys(self.composer.steps()) != self._used:
-            self.reload()
 
     def _on_row(self, item: QTreeWidgetItem | None) -> None:
         key = item.data(0, Qt.ItemDataRole.UserRole) if item is not None else None
@@ -621,7 +624,8 @@ class EnvironmentPane(QWidget):
 
     def _done(self, text: str) -> None:
         self.message.setText(text)
-        self.composer.say(text)
+        if self._say is not None:
+            self._say(text)
         self.reload()
 
     def _key(self) -> str:
@@ -661,14 +665,3 @@ class EnvironmentPane(QWidget):
             self.message.setText(str(e))
             return
         self._done(f"Removed {key} from {Path(self.path).expanduser()}.")
-
-
-def plugin(composer: Composer) -> EnvironmentPane:
-    pane = EnvironmentPane(composer)
-    composer.add_pane("Environment", pane)
-    composer.add_action(
-        "Reload environment",
-        pane.reload,
-        tip="Read the configuration file and the environment again",
-    )
-    return pane

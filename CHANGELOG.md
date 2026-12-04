@@ -30,20 +30,22 @@
   Plugins menu, to show again once closed. A failing plugin is listed under
   Problems; `--no-plugins` or `TALKPIPE_COMPOSER_NO_PLUGINS=1` starts
   without any.
-- **The composer comes with three plugins**, each a tab beside the Selected
+- **The composer comes with two plugins**, each a tab beside the Selected
   step panel (`talkpipe.app.composer.builtin`, declared in the
   `talkpipe.composer.plugins` entry points like any other plugin).
   **Recipes** puts a starter workflow on the canvas in one undoable step.
-  **Environment** lists `~/.talkpipe.toml`, the `TALKPIPE_*` environment
-  variables and the settings talkpipe documents, with what each is for and
-  values to try, and changes them: in the file (only that key's line is
-  rewritten) or as an environment variable for the session, which the
-  workflows the composer runs inherit. **Export** shows the workflow as a
-  ChatterLang script, pipe-API Python, a Python function (made with
-  `as_function`, with its `single_in` and `single_out` to choose), a
-  `chatterlang_script` command or a compose service, to copy or save.
-  `Composer.path()` is new: the file the workflow was opened from or saved
-  to.
+  **Export** shows the workflow as a ChatterLang script, pipe-API Python, a
+  Python function (made with `as_function`, with its `single_in` and
+  `single_out` to choose), a `chatterlang_script` command or a compose
+  service, to copy or save. `Composer.path()` gives the file the workflow
+  was opened from or saved to.
+- **The composer's Settings window shows and changes talkpipe's
+  configuration** (Edit ▸ Settings, the TalkPipe configuration page). It
+  lists `~/.talkpipe.toml`, the `TALKPIPE_*` environment variables and the
+  settings talkpipe documents, with what each is for and values to try, and
+  the `$key`s the open workflow reads. A value is saved to the file (only
+  that key's line is rewritten) or set as an environment variable for the
+  session, which the workflows the composer runs inherit.
 - **Deprecated: `chatterlang_workbench`.** It keeps working and is still
   installed, but prints a deprecation notice on start (and raises a
   `DeprecationWarning` from `main()`), gets no new features and will be

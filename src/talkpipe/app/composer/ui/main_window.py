@@ -62,6 +62,7 @@ from talkpipe.app.composer.ui.dialogs import (
     ServeSettingsDialog,
     SettingsDialog,
 )
+from talkpipe.app.composer.ui.environment import used_keys
 from talkpipe.app.composer.ui.inspector import Inspector
 from talkpipe.app.composer.ui.palette import Palette, suggestion_text
 
@@ -355,7 +356,7 @@ class MainWindow(QMainWindow):
             "Settings…",
             self.settings_dialog,
             QKeySequence.StandardKey.Preferences,
-            "Extra modules to load for every workflow",
+            "talkpipe's configuration, and extra modules for every workflow",
         )
         self.stop_action.setEnabled(False)
         self.browser_action.setEnabled(False)
@@ -522,7 +523,16 @@ class MainWindow(QMainWindow):
         self.reload_library()
 
     def settings_dialog(self) -> None:
-        dialog = SettingsDialog(settings.global_modules(), self)
+        self.inspector.commit()
+        dialog = SettingsDialog(
+            settings.global_modules(),
+            self,
+            # the $keys this workflow reads are listed first
+            used_keys=used_keys(
+                {"params": n.params} for n in self.workflow.nodes.values()
+            ),
+            say=self._say,
+        )
         dialog.accepted.connect(lambda: self.apply_settings(dialog.modules.paths()))
         self._settings_dialog = dialog
         dialog.open()
