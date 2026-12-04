@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import declare_io, same
+from talkpipe.pipe.signature import also_reads, declare_io, same
 from talkpipe.util.data_manipulation import extract_property
 
 logger = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ class BloomFilter:
 
 
 @registry.register_segment("distinctBloomFilter")
-@declare_io(same())
+@declare_io(also_reads(same(), "field_list", lenient=True))
 @core.segment()
 def distinctBloomFilter(
     items: Iterable[Any],

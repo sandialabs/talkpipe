@@ -11,7 +11,15 @@ from talkpipe import segment
 from talkpipe.chatterlang import register_segment
 from talkpipe.pipe.core import is_metadata
 from talkpipe.pipe.metadata import Flush
-from talkpipe.pipe.signature import FLOAT, INPUT, IO, ListOf, declare_io, need
+from talkpipe.pipe.signature import (
+    FLOAT,
+    INPUT,
+    IO,
+    ListOf,
+    also_reads,
+    declare_io,
+    need,
+)
 from talkpipe.util.collections import AdaptiveBuffer
 from talkpipe.util.data_manipulation import (
     DocID,
@@ -149,7 +157,14 @@ def search_lancedb(
 
 
 @register_segment("addToLanceDB", "addToLancDB")
-@declare_io(lambda p: IO((need(p, "vector_field", ListOf(FLOAT)),), INPUT))
+@declare_io(
+    also_reads(
+        lambda p: IO((need(p, "vector_field", ListOf(FLOAT)),), INPUT),
+        "doc_id_field",
+        "metadata_field_list",
+        lenient=True,
+    )
+)
 @segment(process_metadata=True)
 def add_to_lancedb(
     items: Annotated[Iterable[Any], "Items with the vectors and documents"],

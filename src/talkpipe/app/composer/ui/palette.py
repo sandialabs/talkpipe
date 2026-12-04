@@ -15,7 +15,7 @@ from PySide6.QtCore import QEvent, QMimeData, QObject, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QKeyEvent
 from PySide6.QtWidgets import (
     QCheckBox,
-    QHBoxLayout,
+    QGridLayout,
     QLabel,
     QLineEdit,
     QSplitter,
@@ -153,16 +153,19 @@ class Palette(QWidget):
             self._items[(component.kind, component.name)] = item
         self.tree.expandAll()
 
-        legend = QHBoxLayout()
-        legend.setSpacing(10)
-        for status in ("yes", "possible", "unknown", "no"):
+        # two rows: five entries in one would set the pane's minimum width
+        legend = QGridLayout()
+        legend.setContentsMargins(0, 0, 0, 0)
+        legend.setHorizontalSpacing(10)
+        legend.setVerticalSpacing(2)
+        for at, status in enumerate(("yes", "any", "possible", "unknown", "no")):
             entry = QLabel(
                 f'<span style="color:{theme.FIT_COLOURS[status]}">&#9679;</span> '
                 f"{theme.FIT_LABELS[status]}"
             )
             entry.setToolTip(theme.FIT_HELP[status])
-            legend.addWidget(entry)
-        legend.addStretch(1)
+            legend.addWidget(entry, at // 3, at % 3)
+        legend.setColumnStretch(3, 1)
         self.legend = QWidget()
         self.legend.setLayout(legend)
 
@@ -202,15 +205,16 @@ class Palette(QWidget):
             counts = dict.fromkeys(theme.FIT_ORDER, 0)
             for component in self._components:
                 if component.kind == "segment" and component.name in fits:
-                    counts[fits[component.name].status] += 1
-            if counts["yes"] + counts["possible"] + counts["no"] == 0:
+                    counts[fits[component.name].shade] += 1
+            if sum(counts[s] for s in ("yes", "any", "possible", "no")) == 0:
                 self.context.setText(
                     f"After <b>{html.escape(after)}</b>: what it emits is not "
                     "known, so nothing can be ruled in or out."
                 )
             else:
                 self.context.setText(
-                    f"After <b>{html.escape(after)}</b>: {counts['yes']} fit, "
+                    f"After <b>{html.escape(after)}</b>: {counts['yes']} made "
+                    f"for it, {counts['any']} take anything, "
                     f"{counts['possible']} may fit, {counts['no']} do not"
                 )
         self.only_fitting.setEnabled(fits is not None)
@@ -242,8 +246,8 @@ class Palette(QWidget):
         elif fit is None:
             icon = theme.dot_icon(theme.SEGMENT_COLOUR, hollow=True)
         else:
-            icon = theme.dot_icon(theme.FIT_COLOURS[fit.status])
-            if fit.status == "yes":
+            icon = theme.dot_icon(theme.FIT_COLOURS[fit.shade])
+            if fit.shade == "yes":
                 font.setBold(True)
             elif fit.status == "no":
                 font.setStrikeOut(True)
@@ -255,7 +259,7 @@ class Palette(QWidget):
         item.setForeground(0, QBrush(colour))
         item.setToolTip(0, self._tooltip(component, fit))
         # sort key: fitting first, then by name
-        rank = theme.FIT_ORDER[fit.status] if fit else 0
+        rank = theme.FIT_ORDER[fit.shade] if fit else 0
         item.setData(0, _SORT_ROLE, f"{rank}{component.name.lower()}")
 
     def _tooltip(self, component: Component, fit: Fit | None) -> str:
@@ -269,8 +273,8 @@ class Palette(QWidget):
         elif component.kind in ("source", "segment"):
             lines.append("<i>Does not declare its input or output types.</i>")
         if fit is not None:
-            tone = theme.FIT_COLOURS[fit.status]
-            verdict = f'<span style="color:{tone}"><b>{theme.FIT_LABELS[fit.status]}</b></span>'
+            tone = theme.FIT_COLOURS[fit.shade]
+            verdict = f'<span style="color:{tone}"><b>{theme.FIT_LABELS[fit.shade]}</b></span>'
             if self._after:
                 verdict += f" after {html.escape(self._after)}"
             lines.append(verdict)

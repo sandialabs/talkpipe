@@ -17,6 +17,7 @@ from talkpipe.pipe.signature import (
     Assigns,
     Params,
     With,
+    also_reads,
     declare_io,
     need,
     same,
@@ -252,7 +253,7 @@ class EvalExpression(AbstractFieldSegment[Any, Any]):
 
 
 @registry.register_segment("lambdaFilter")
-@declare_io(same())
+@declare_io(also_reads(same(), "field", lenient=True))
 class FilterExpression(AbstractSegment[Any, Any]):
     """Filter items from the input stream based on a Python expression.
 

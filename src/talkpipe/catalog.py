@@ -28,6 +28,8 @@ from talkpipe.pipe.signature import (
     FieldRole,
     Fit,
     Input,
+    ListOf,
+    MapOf,
     OneOf,
     Params,
     Record,
@@ -117,6 +119,9 @@ class Candidate:
     the pipeline would emit with the segment added. ``fit`` is ``"yes"``,
     ``"possible"`` (it depends on which kind of item turns up) or
     ``"unknown"`` (the segment, or the upstream, declares nothing).
+    ``specific`` tells a segment that asks for the kind of item the upstream
+    emits (text, a path, a vector) from one that fits because it takes
+    anything (``print``, ``firstN``).
     """
 
     name: str
@@ -125,6 +130,7 @@ class Candidate:
     params: dict[str, Any] = field(default_factory=dict)
     aliases: tuple[str, ...] = ()
     note: str = ""
+    specific: bool = False
 
     def chatterlang(self) -> str:
         """The segment as it would be written in a script."""
@@ -142,6 +148,7 @@ class Candidate:
             "chatterlang": self.chatterlang(),
             "output": type_to_dict(self.emits),
             "note": self.note,
+            "specific": self.specific,
         }
 
 
@@ -163,6 +170,7 @@ def _requirement_to_dict(requirement: Requires | Assigns) -> dict[str, Any]:
         "path": requirement.path,
         "param": requirement.param,
         "type": type_to_dict(requirement.type),
+        "lenient": requirement.lenient,
     }
 
 
@@ -373,7 +381,9 @@ def can_follow(
     ``fit="unknown"`` unless ``include_unknown`` is False. ``names`` limits
     the answer to those segments.
 
-    Candidates that fit come first, then possible ones, then unknown ones.
+    Candidates that fit come first (those that ask for what the upstream
+    emits before those that take anything), then possible ones, then
+    unknown ones.
     """
     incoming = emitted_type(upstream)
     wanted = set(names) if names is not None else None
@@ -415,6 +425,12 @@ def can_follow(
             verdict, note = "possible", diagnostics[0].message
         elif note:
             verdict = "possible"
+        # it asks for something, and what it asks for is what arrives
+        specific = verdict == "yes" and any(
+            isinstance(r, Requires)
+            and isinstance(r.type, Scalar | ListOf | MapOf | OneOf | Record)
+            for r in signature.requires
+        )
         found.append(
             Candidate(
                 name,
@@ -423,10 +439,11 @@ def can_follow(
                 params,
                 aliases,
                 note,
+                specific,
             )
         )
     order = {"yes": 0, "possible": 1, "unknown": 2}
-    return sorted(found, key=lambda c: (order[c.fit], c.name.lower()))
+    return sorted(found, key=lambda c: (order[c.fit], not c.specific, c.name.lower()))
 
 
 def describe_candidates(candidates: Iterable[Candidate]) -> str:

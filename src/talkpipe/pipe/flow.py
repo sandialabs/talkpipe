@@ -11,7 +11,7 @@ import talkpipe.chatterlang.registry as registry
 from talkpipe.pipe.core import (
     segment,
 )
-from talkpipe.pipe.signature import declare_io, same
+from talkpipe.pipe.signature import also_reads, declare_io, same
 
 
 @registry.register_segment("sleep")
@@ -84,7 +84,7 @@ def everyN(
 
 
 @registry.register_segment("debounce")
-@declare_io(same())
+@declare_io(also_reads(same(), "key_field", lenient=True))
 @segment()
 def Debounce(
     items: Any,

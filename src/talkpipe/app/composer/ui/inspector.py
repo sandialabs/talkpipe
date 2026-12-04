@@ -68,7 +68,7 @@ def configured_note(params: Iterable[Param]) -> str:
     empty = [
         f"{p.name} ({p.configured_by})"
         for p in params
-        if p.configured_by and configured_value(p) is None
+        if p.configured_by and configured_value(p) is None and not p.configured_default
     ]
     parts = []
     if filled:
@@ -106,7 +106,12 @@ def param_hint(param: Param, note: str = "") -> str:
             + (
                 f"now {html.escape(value)}."
                 if value is not None
-                else "which is not set (Edit ▸ Settings)."
+                else (
+                    f"which is not set, so {html.escape(param.configured_default)} "
+                    "is used."
+                    if param.configured_default
+                    else "which is not set (Edit ▸ Settings)."
+                )
             )
         )
     if note:
@@ -356,8 +361,8 @@ class Inspector(QWidget):
         configured = configured_value(param)
         if configured is not None:
             placeholder = f"{configured}  (from settings)"
-        elif default:
-            placeholder = f"default: {default}"
+        elif default or param.configured_default:
+            placeholder = f"default: {default or param.configured_default}"
         else:
             placeholder = "required" if param.required else "not set"
         field = ParamText(param.name, value_text(value), placeholder, _is_long(param))

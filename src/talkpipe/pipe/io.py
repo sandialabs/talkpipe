@@ -31,6 +31,7 @@ from talkpipe.pipe.signature import (
     Params,
     PathOf,
     PathStr,
+    also_reads,
     declare_io,
     need,
     same,
@@ -102,7 +103,7 @@ class ErrorResilientPromptPipeline(Pipeline):
 
 
 @registry.register_segment(name="print")
-@declare_io(same())
+@declare_io(also_reads(same(), "field_list"))
 class Print(AbstractSegment[Any, Any]):
     """
     An operation prints and passes on each item from the input stream.
@@ -140,7 +141,7 @@ class Print(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="log")
-@declare_io(same())
+@declare_io(also_reads(same(), "field_list"))
 class Log(AbstractSegment[Any, Any]):
     """
     An operation that logs each item from the input stream.
@@ -319,7 +320,7 @@ def _written_io(p: Params) -> IO:
 
 
 @register_segment("writePickle")
-@declare_io(_written_io)
+@declare_io(also_reads(_written_io, "field"))
 @segment()
 def writePickle(
     data: Iterable[Any],
@@ -371,7 +372,7 @@ def writePickle(
 
 
 @register_segment("writeString")
-@declare_io(_written_io)
+@declare_io(also_reads(_written_io, "field"))
 @segment()
 def writeString(
     data: Iterable[Any],

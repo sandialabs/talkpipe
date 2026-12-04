@@ -28,7 +28,12 @@ from talkpipe.pipe.signature import (
     field_io,
     from_annotation,
 )
-from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
+from talkpipe.util.constants import (
+    DEFAULT_LLM_TIMEOUT,
+    LLM_TIMEOUT,
+    TALKPIPE_MODEL_NAME,
+    TALKPIPE_SOURCE,
+)
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
 from .config import getPromptAdapter, getPromptSources, resolve_source_and_model
@@ -145,6 +150,7 @@ class LLMPrompt(AbstractSegment[Any, Any]):
         timeout: Annotated[
             float | None,
             "Request timeout in seconds for the model server; defaults to the llm_timeout config value (120 if unset)",
+            ConfiguredBy(LLM_TIMEOUT, DEFAULT_LLM_TIMEOUT),
         ] = None,
         max_tokens: Annotated[
             int | None,

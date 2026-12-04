@@ -6,7 +6,7 @@ from typing import Annotated, Any, TypedDict
 from talkpipe.chatterlang import register_segment
 from talkpipe.data.text.operations import shingle_generator
 from talkpipe.pipe.core import AbstractSegment, field_segment
-from talkpipe.pipe.signature import STR, Content, Meta, declare_io, field_io
+from talkpipe.pipe.signature import STR, Content, Meta, also_reads, declare_io, field_io
 from talkpipe.util.data_manipulation import assign_property
 
 
@@ -71,7 +71,13 @@ def splitText(
 
 
 @register_segment("shingleText")
-@declare_io(lambda p: field_io(p, STR, ShingleDetail if p["emit_detail"] else STR))
+@declare_io(
+    also_reads(
+        lambda p: field_io(p, STR, ShingleDetail if p["emit_detail"] else STR),
+        "key",
+        lenient=True,
+    )
+)
 class ShingleText(AbstractSegment[Any, Any]):
     """Segments text into overlapping shingles of a specified size.
 

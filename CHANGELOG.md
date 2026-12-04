@@ -32,8 +32,11 @@
   without any.
 - **Strings that are file paths or web addresses can say so.** `PathStr`
   and `UrlStr` (`talkpipe.pipe.signature`) are `Annotated[str, ...]`: the
-  values stay ordinary strings and no check gets stricter, because a plain
-  string still fits where a path is wanted. `listFiles`, the file readers,
+  values stay ordinary strings and no pipeline fails a check over them: a
+  plain string where a path or a web address is wanted is "possible", which
+  tools show as doubtful and the compiler does not report.
+  `cast[cast_type="path"]` (also `"url"`, `"link"`) says which kind a string
+  is. `listFiles`, the file readers,
   `ExtractionResult.source`, `downloadURL` and an RSS entry's `link` use
   them, so types read `path` and `url`, and `catalog.can_follow` points a
   file reader at the field that is a path (`readcsv[field="source"]` after
@@ -43,9 +46,28 @@
 - **A parameter can name the configuration key that fills it in**:
   `ConfiguredBy("default_model_name")` after the description in its
   `Annotated[...]`. It shows as `configured_by` in `/api/reference` and in
-  the generated reference. The built-in model, embedding, e-mail and
-  MongoDB parameters are marked.
-- **The composer uses both.** A step's form shows the configured value in
+  the generated reference. A second argument gives the component's own
+  value for when the key is not set (`configured_default`). Every built-in
+  parameter that reads the configuration is marked: models and sources,
+  timeouts, e-mail, MongoDB, the RSS feed address, the download user agent.
+- **Segments declare the fields their parameters make them read**:
+  `print`, `log`, `hash`, `toDict`, `setAs`, `formatItem`, `concat`,
+  `longestStr`, `fillTemplate` (every `{field}` of the template),
+  `sendEmail`, `writeString`, `writePickle`, `mongoInsert`, `indexWhoosh`,
+  `addToLanceDB`, `makeVectorDatabase`, `llmVisionPrompt`, `debounce`,
+  `shingleText`, `lambdaFilter`, `makeLists`, `diagPrint`,
+  `distinctBloomFilter` and `appendRagSources`. A field that is not there
+  is a type mismatch where the segment would fail and only "possible"
+  where it carries on (`Requires(..., lenient=True)`). `also_reads` and
+  `need_each` (`talkpipe.pipe.signature`) declare such fields in one line.
+  As with every type mismatch, the default is a warning at compile time.
+- **`catalog.can_follow` tells a segment that asks for what arrives from
+  one that takes anything** (`Candidate.specific`), and lists the former
+  first.
+- **The composer uses all of it.** The component list shows segments made
+  for the selected step's items in bold green, those that take anything in
+  pale green, and a file reader after a plain string in amber. A step's
+  form shows the configured value in
   an empty field and says which parameters the settings already cover; the
   parameters that point a step at its input are also filled in when a link
   is made by hand.

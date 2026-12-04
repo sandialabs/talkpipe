@@ -22,8 +22,10 @@ the **Problems** found in it (click one to go to the step), and the
 
 Select a step and every segment is marked for the position after it:
 
-- **Green**: fits. It accepts what the selected step emits.
-- **Amber**: may fit, depending on the items that turn up.
+- **Green, bold**: made for this. It asks for what the selected step emits.
+- **Pale green**: takes anything, so it fits here too.
+- **Amber**: may fit. A plain string may be the path a reader wants:
+  `cast[cast_type="path"]` before it says so.
 - **Grey**: cannot tell. One of the two does not declare its types.
 - **Red, struck through**: does not fit.
 

@@ -10,7 +10,16 @@ import talkpipe.chatterlang.registry as registry
 from talkpipe.pipe.core import (
     AbstractSegment,
 )
-from talkpipe.pipe.signature import INPUT, IO, STR, Assigns, Params, With, declare_io
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    Assigns,
+    Params,
+    With,
+    also_reads,
+    declare_io,
+)
 from talkpipe.util.config import parse_key_value_str
 from talkpipe.util.data_manipulation import (
     assign_property,
@@ -109,7 +118,9 @@ def _hash_io(p: Params) -> IO:
 
 
 @registry.register_segment("hash")
-@declare_io(_hash_io)
+@declare_io(
+    also_reads(_hash_io, "field_list", lenient=lambda p: p["fail_on_missing"] is False)
+)
 class Hash(AbstractSegment[Any, Any]):
     """Hashes the input data using the specified algorithm.
 

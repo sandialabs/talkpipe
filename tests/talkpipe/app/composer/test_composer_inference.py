@@ -4,7 +4,9 @@ reads, and what the settings already provide."""
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from talkpipe.app.composer.components import Param
+from talkpipe.app.composer import components
+from talkpipe.app.composer.components import Fit, Param
+from talkpipe.app.composer.ui import theme
 from talkpipe.app.composer.ui.inspector import param_hint
 from talkpipe.app.composer.ui.main_window import MainWindow
 
@@ -97,6 +99,13 @@ def test_the_form_says_what_the_settings_already_provide(window, app, monkeypatc
         inspector.editors["source"].toolTip()
     )
 
+    # a setting with a built-in default is not listed as missing
+    assert "timeout" not in note
+    assert inspector.editors["timeout"].edit.placeholderText() == "default: 120.0"
+    assert "which is not set, so 120.0 is used." in (
+        inspector.editors["timeout"].toolTip()
+    )
+
     # a value typed on the step is the step's own: nothing to say about it
     window.composer.set_param(step, "model", "other")
     window.composer.set_param(step, "source", "ollama")
@@ -112,3 +121,39 @@ def test_the_form_says_what_the_settings_already_provide(window, app, monkeypatc
     assert "(set)" in hint
     # and a parameter with no setting says nothing of settings
     assert "setting" not in param_hint(Param("n", "int"))
+
+
+def test_the_list_tells_made_for_this_from_takes_anything(window, app):
+    assert Fit("yes", specific=True).shade == "yes"
+    assert Fit("yes").shade == "any"
+    assert Fit("possible").shade == "possible"
+    assert Fit("no").shade == "no"
+
+    fits = components.fits_after('INPUT FROM echo[data="x"]')
+    assert fits["splitText"].shade == "yes"  # asks for a string
+    assert fits["print"].shade == "any"  # prints whatever arrives
+    assert fits["readFile"].shade == "possible"  # the string may be a path
+    assert fits["addToLanceDB"].shade == "no"
+    as_path = components.fits_after(
+        'INPUT FROM echo[data="x"] | cast[cast_type="path"]'
+    )
+    assert as_path["readFile"].shade == "yes"
+
+    window.composer.import_script('INPUT FROM echo[data="x"]', True)
+    window.scene.select(next(iter(window.workflow.nodes)))
+    app.processEvents()
+    palette = window.picker
+    made, anything = (
+        palette._items[("segment", name)] for name in ("splitText", "print")
+    )
+    assert made.font(0).bold()
+    assert not anything.font(0).bold()
+    assert "Made for this" in made.toolTip(0)
+    assert "Takes anything" in anything.toolTip(0)
+    assert "made for it" in palette.context.text()
+    assert "take anything" in palette.context.text()
+    # those made for the item are listed before those that take anything
+    group = made.parent()
+    order = [group.child(i).text(0) for i in range(group.childCount())]
+    assert order.index("splitText") < order.index("print")
+    assert set(theme.FIT_COLOURS) == set(theme.FIT_LABELS) == set(theme.FIT_HELP)

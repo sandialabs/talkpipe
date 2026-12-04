@@ -26,6 +26,7 @@ from talkpipe.pipe.signature import (
     PathStr,
     Requires,
     With,
+    also_reads,
     declare_io,
     from_annotation,
     need,
@@ -158,7 +159,7 @@ class ProcessDocumentsSegment(AbstractSegment[Any, Any]):
 
 
 @register_segment("makeVectorDatabase")
-@declare_io(_make_vector_database_io)
+@declare_io(also_reads(_make_vector_database_io, "doc_id_field", lenient=True))
 class MakeVectorDatabaseSegment(AbstractSegment[Any, Any]):
     """Segment to create a vector database in LanceDB.
 

@@ -9,18 +9,21 @@ from talkpipe.app.composer.components import FitStatus
 
 FIT_COLOURS: dict[str, str] = {
     "yes": "#1f9d55",
+    "any": "#8fcfa8",
     "possible": "#d98e04",
     "unknown": "#8b93a1",
     "no": "#d64545",
 }
 FIT_LABELS: dict[str, str] = {
-    "yes": "Fits",
+    "yes": "Made for this",
+    "any": "Takes anything",
     "possible": "May fit",
     "unknown": "Cannot tell",
     "no": "Does not fit",
 }
 FIT_HELP: dict[str, str] = {
-    "yes": "Its input type accepts what the selected step emits.",
+    "yes": "It asks for the kind of item the selected step emits.",
+    "any": "It fits because it works on any item (printing, counting, filtering).",
     "possible": "It depends on which kind of item turns up, or it would read a metadata field.",
     "unknown": (
         "Nothing rules it out: either this component does not declare its "
@@ -28,7 +31,7 @@ FIT_HELP: dict[str, str] = {
     ),
     "no": "It cannot work with the items the selected step emits.",
 }
-FIT_ORDER: dict[str, int] = {"yes": 0, "possible": 1, "unknown": 2, "no": 3}
+FIT_ORDER: dict[str, int] = {"yes": 0, "any": 1, "possible": 2, "unknown": 3, "no": 4}
 
 SOURCE_COLOUR = "#0f7b8a"
 SEGMENT_COLOUR = "#4453b8"

@@ -28,12 +28,13 @@ can validly come next**.
 
   | Marker | Meaning |
   |--------|---------|
-  | green, bold | fits: its input type accepts what the selected step emits |
-  | amber | may fit: it depends on which kind of item turns up |
+  | green, bold | made for this: it asks for the kind of item the selected step emits (text after a step that emits text, a path after `listFiles`) |
+  | pale green | takes anything: it fits because it works on any item (`print`, `firstN`, the filters) |
+  | amber | may fit: it depends on which kind of item turns up, on a field that may not be there, or on whether a plain string is the path or web address the segment wants (put `cast[cast_type="path"]` before it to say so) |
   | grey | cannot tell: the segment does not declare its types, or what the selected step emits is not known, so nothing rules it out |
   | red, struck through | does not fit what the selected step emits |
 
-  Fitting segments are listed first, and "Hide what does not fit" removes the
+  Segments made for the item are listed first, then the ones that take anything, and "Hide what does not fit" removes the
   red ones. **Click a component to read about it before using it**: the pane
   under the list shows what it does, what it needs and emits, how it fits
   here, and every parameter with its type, default and description. Hovering

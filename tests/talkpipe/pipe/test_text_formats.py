@@ -3,11 +3,13 @@ configuration fills in."""
 
 from typing import Annotated, TypedDict
 
+import pytest
 from pydantic import BaseModel
 
 from talkpipe import catalog
 from talkpipe.app import chatterlang_reference_generator as reference
 from talkpipe.chatterlang import compile as compile_script
+from talkpipe.chatterlang.compiler import CompileError
 from talkpipe.data.extraction import ExtractionResult
 from talkpipe.pipe.signature import (
     PATH,
@@ -28,7 +30,8 @@ from talkpipe.pipe.signature import (
 )
 from talkpipe.util.doc_extraction import extract_function_info
 
-LISTED = 'INPUT FROM echo[data="x"] | listFiles'
+TEXT = 'INPUT FROM echo[data="x"]'
+LISTED = TEXT + " | listFiles"
 READ = LISTED + " | readFile"
 FEED = 'INPUT FROM rss[url="https://example.com/feed"]'
 
@@ -57,8 +60,9 @@ def test_a_path_string_is_a_str_with_a_format():
 
 
 def test_a_format_never_makes_a_fit_fail():
-    # any string may be a path, and a path is a string
-    assert fit(STR, PATH) is Fit.YES
+    # a path is a string; a string may be a path, which is not known
+    assert fit(STR, PATH) is Fit.MAYBE
+    assert fit(STR, URL) is Fit.MAYBE
     assert fit(PATH, STR) is Fit.YES
     assert fit(PATH, PATH) is Fit.YES
     # a path where a web address is wanted is only doubtful
@@ -124,6 +128,54 @@ def test_a_reader_is_pointed_at_the_path_field_not_the_text():
     assert suggestion(LISTED, "readFile").params == {}
     assert suggestion(LISTED, "readFile").fit == "yes"
     assert suggestion(LISTED, "downloadURL").fit == "possible"
+    # a string that is not known to be a path may be one
+    assert suggestion(TEXT, "readFile").fit == "possible"
+    assert suggestion(TEXT, "downloadURL").fit == "possible"
+    assert suggestion(TEXT, "loadImage").fit == "possible"
+    # ...and that is never reported when a script is compiled
+    assert not [
+        d for d in _diagnostics(TEXT + " | readFile") if d.severity == "mismatch"
+    ]
+
+
+def test_cast_says_a_string_is_a_path_or_a_web_address():
+    for name, kind in (("path", PATH), ("url", URL), ("link", URL)):
+        cast = f'{TEXT} | cast[cast_type="{name}"]'
+        assert catalog.emitted_type(cast) == kind
+        assert compile_script(cast).as_function()() == ["x"]
+    # the value becomes a string, whatever it was
+    assert compile_script(
+        'INPUT FROM echo[data="7"] | cast[cast_type="int"] | cast[cast_type="path"]'
+    ).as_function()() == ["7"]
+    as_path = TEXT + ' | cast[cast_type="path"]'
+    assert suggestion(as_path, "readFile").fit == "yes"
+    assert suggestion(as_path, "readFile").specific
+    assert suggestion(as_path, "downloadURL").fit == "possible"
+    as_link = TEXT + ' | cast[cast_type="link"]'
+    assert suggestion(as_link, "downloadURL").specific
+    assert not _diagnostics(as_path + " | readFile")
+    with pytest.raises(CompileError, match="did you mean 'path'"):
+        compile_script(TEXT + ' | cast[cast_type="pathh"]')
+
+
+def test_a_candidate_says_whether_it_asks_for_what_arrives():
+    after_text = {c.name: c for c in catalog.can_follow(TEXT)}
+    # asks for a string
+    assert after_text["splitText"].specific
+    assert after_text["regexReplace"].specific
+    # takes anything
+    assert after_text["print"].fit == "yes"
+    assert not after_text["print"].specific
+    assert not after_text["firstN"].specific
+    # doubtful ones are not "made for this"
+    assert not after_text["readFile"].specific
+    assert after_text["splitText"].to_dict()["specific"] is True
+    # those that ask for it are listed first
+    names = [c.name for c in catalog.can_follow(TEXT) if c.fit == "yes"]
+    assert names.index("splitText") < names.index("print")
+    after_file = {c.name: c for c in catalog.can_follow(READ)}
+    assert after_file["splitText"].specific  # pointed at the content field
+    assert after_file["deleteFile"].specific
 
 
 def test_segments_that_read_a_path_field_say_so():
@@ -134,6 +186,12 @@ def test_segments_that_read_a_path_field_say_so():
     assert suggestion(LISTED, "fileExistsFilter") is None
     signature = catalog.signature_of("fileExistsFilter", path_field="source")
     assert not [d for d in _check(READ, signature) if d.severity == "mismatch"]
+
+
+def _diagnostics(script):
+    """What the type check says of the last step of ``script``."""
+    upstream, name = script.rsplit(" | ", 1)
+    return _check(upstream, catalog.signature_of(name))
 
 
 def _check(upstream, signature):
@@ -179,6 +237,16 @@ def test_the_built_in_components_name_their_settings():
     # a module with string annotations
     assert parameters("llmVisionPrompt")["model"].configured_by == "default_model_name"
     assert parameters("readEmail")["password"].configured_by == "email_password"
+    assert prompt["timeout"].configured_by == "llm_timeout"
+    assert prompt["timeout"].configured_default == "120.0"
+    assert prompt["model"].configured_default == ""
+    assert parameters("mongoInsert")["timeout"].configured_default == "30.0"
+    assert parameters("readEmail")["timeout"].configured_by == "email_timeout"
+    send = parameters("sendEmail")
+    assert send["sender_email"].configured_by == "sender_email"
+    assert send["recipient_email"].configured_by == "recipient_email"
+    assert send["timeout"].configured_by == "email_timeout"
+    assert parameters("rss")["url"].configured_by == "rss_url"
     # only a parameter that may be left out: a required one is not filled in
     for item in reference.analyze_registered_items():
         for p in item.parameters:

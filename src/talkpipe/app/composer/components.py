@@ -39,6 +39,8 @@ class Param:
     #: The configuration key talkpipe reads when the parameter is left
     #: unset; empty when there is none.
     configured_by: str = ""
+    #: What applies when that setting is empty too (a built-in timeout).
+    configured_default: str = ""
 
 
 @dataclass(frozen=True)
@@ -66,13 +68,22 @@ class Fit:
     """Whether a segment can follow some point in a workflow.
 
     ``params`` are the parameters talkpipe suggests to make it fit, ``emits``
-    what the pipeline would emit with it added.
+    what the pipeline would emit with it added. ``specific`` is set on a
+    segment that fits because it asks for this kind of item, and not on one
+    that fits because it takes anything.
     """
 
     status: FitStatus
     params: dict[str, Any] = field(default_factory=dict)
     emits: str = ""
     note: str = ""
+    specific: bool = False
+
+    @property
+    def shade(self) -> str:
+        """The status as the component list shows it: ``"yes"`` is split
+        into ``"yes"`` (asks for this) and ``"any"`` (takes anything)."""
+        return "any" if self.status == "yes" and not self.specific else self.status
 
 
 @dataclass(frozen=True)
@@ -168,6 +179,7 @@ def load_components() -> tuple[Component, ...]:
                     p.description or "",
                     bool(getattr(p, "required", False)),
                     getattr(p, "configured_by", "") or "",
+                    getattr(p, "configured_default", "") or "",
                 )
                 for p in item.parameters
                 # older talkpipe lists **kwargs as a parameter
@@ -302,6 +314,7 @@ def fits_after(script: str) -> dict[str, Fit] | None:
             dict(candidate.params),
             describe(candidate.emits),
             candidate.note,
+            getattr(candidate, "specific", False),
         )
         for name in (candidate.name, *candidate.aliases):
             fits[name] = fit

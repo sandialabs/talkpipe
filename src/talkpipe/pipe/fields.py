@@ -2,6 +2,7 @@
 
 import copy
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from typing import Annotated, Any
 
 import talkpipe.chatterlang.registry as registry
@@ -13,16 +14,20 @@ from talkpipe.pipe.core import (
 from talkpipe.pipe.signature import (
     INPUT,
     IO,
+    PATH,
     STR,
     UNKNOWN,
+    URL,
     Assigns,
     ElementOf,
     FieldSpec,
     Params,
     PathOf,
     Record,
+    Requires,
     Type,
     With,
+    also_reads,
     declare_io,
     field_io,
     from_annotation,
@@ -46,9 +51,16 @@ def _field_list(p: Params, param: str = "field_list") -> dict[str, str]:
     return parse_key_value_str(value) if isinstance(value, str) else {}
 
 
+#: Names ``cast`` takes beside Python's types: text of one kind. The value
+#: becomes a ``str``; what changes is what the pipeline knows about it.
+_TEXT_CASTS = {"path": PATH, "url": URL, "link": URL}
+
+
 def _cast_io(p: Params) -> IO:
     cast_type = p["cast_type"]
     if isinstance(cast_type, str):
+        if cast_type in _TEXT_CASTS:
+            return IO(emits=_TEXT_CASTS[cast_type])
         cast_type = get_type_safely(cast_type)
     return IO(emits=from_annotation(cast_type) if cast_type is not None else UNKNOWN)
 
@@ -104,6 +116,9 @@ class Cast(AbstractSegment[Any, Any]):
     """Casts the input data to a specified type.
 
     The type can be specified by passing a type object or a string representation of the type.
+    "path" and "url" (or "link") make the item a string and say what kind of
+    text it is, so that a file reader or a download segment is known to fit:
+    ``echo[data="report.pdf"] | cast[cast_type="path"] | readFile``.
     The cast will optionally fail silently if the data cannot be cast to the specified type.
     This lets this segment also be used as a filter to remove data that cannot be cast.
     The cast occurs by calling the type object on the data.
@@ -119,6 +134,8 @@ class Cast(AbstractSegment[Any, Any]):
         super().__init__()
         if isinstance(cast_type, type):
             self.cast_type = cast_type
+        elif cast_type in _TEXT_CASTS:
+            self.cast_type = str
         else:
             resolved = get_type_safely(cast_type)
             if resolved is None:
@@ -132,6 +149,8 @@ class Cast(AbstractSegment[Any, Any]):
                     "tuple",
                     "dict",
                     "set",
+                    "path",
+                    "url",
                 ]
                 candidates = (
                     [k for k in known if k.startswith(cast_type[:2])]
@@ -164,7 +183,11 @@ class Cast(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="toDict")
-@declare_io(_to_dict_io)
+@declare_io(
+    also_reads(
+        _to_dict_io, "field_list", lenient=lambda p: p["fail_on_missing"] is False
+    )
+)
 class ToDict(AbstractSegment[Any, Any]):
     """Creates a dictionary from each input item.
 
@@ -198,7 +221,9 @@ class ToDict(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("formatItem")
-@declare_io(emits=str)
+@declare_io(
+    also_reads(IO(emits=STR), "field_list", lenient=lambda p: not p["fail_on_missing"])
+)
 class FormattedItem(AbstractSegment[Any, Any]):
     """
     Generate formatted output for specified fields in "Property: Value" format.
@@ -249,7 +274,7 @@ class FormattedItem(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("setAs")
-@declare_io(_set_as_io)
+@declare_io(also_reads(_set_as_io, "field_list"))
 @field_segment
 def setAs(
     item: Any, field_list: Annotated[str, "Comma-separated list of field:label pairs."]
@@ -308,7 +333,7 @@ def assign(
 
 
 @registry.register_segment("concat")
-@declare_io(_string_or_stored_io)
+@declare_io(also_reads(_string_or_stored_io, "fields", lenient=True))
 @segment(fields=None, delimiter="\n\n", set_as=None)
 def concat(
     items: Iterable[Any],
@@ -390,7 +415,7 @@ def slice(
 
 
 @registry.register_segment("longestStr")
-@declare_io(_string_or_stored_io)
+@declare_io(also_reads(_string_or_stored_io, "field_list", lenient=True))
 @segment()
 def longestStr(
     items: Iterable[Any],
@@ -458,7 +483,25 @@ def flatten(item: Any) -> Iterator[Any]:
             yield item
 
 
+def _fill_template_io(p: Params) -> IO:
+    """Reads every ``{path}`` of the template, from the item or from the
+    part of it ``field`` names."""
+    base = field_io(p, UNKNOWN, STR)
+    template, field = p["template"], p["field"]
+    if not isinstance(template, str):
+        return base
+    prefix = f"{field}." if isinstance(field, str) and field not in ("", "_") else ""
+    soft = p["fail_on_missing"] is False
+    reads = tuple(
+        Requires(UNKNOWN, prefix + name, lenient=soft)
+        for name in extract_template_field_names(template)
+        if name != "_"
+    )
+    return replace(base, requires=(*base.requires, *reads))
+
+
 @registry.register_segment("fillTemplate")
+@declare_io(_fill_template_io)
 @field_segment
 def fillTemplate(
     item: Any,

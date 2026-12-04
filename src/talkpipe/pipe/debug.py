@@ -11,7 +11,7 @@ from talkpipe.pipe.core import (
     AbstractSegment,
     segment,
 )
-from talkpipe.pipe.signature import declare_io, same
+from talkpipe.pipe.signature import also_reads, declare_io, same
 from talkpipe.util.config import configure_logger, get_config
 from talkpipe.util.data_manipulation import (
     compileLambda,
@@ -21,7 +21,7 @@ from talkpipe.util.data_manipulation import (
 
 
 @registry.register_segment("diagPrint")
-@declare_io(same())
+@declare_io(also_reads(same(), "field_list", lenient=True))
 @segment()
 def DiagPrint(
     items: Iterable[Any],

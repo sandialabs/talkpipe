@@ -14,7 +14,14 @@ from typing import Annotated, Any, TypedDict
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import ConfiguredBy, Content, Meta, declare_io, same
+from talkpipe.pipe.signature import (
+    ConfiguredBy,
+    Content,
+    Meta,
+    also_reads,
+    declare_io,
+    same,
+)
 from talkpipe.util.config import (
     get_config,
     parse_key_value_str,
@@ -203,7 +210,7 @@ def item_to_text(item: Any, body_fields: str) -> str:
 
 
 @registry.register_segment("sendEmail")
-@declare_io(same())
+@declare_io(also_reads(same(), "subject_field", "body_fields"))
 @core.segment(
     subject_field=None, body_fields=None, sender_email=None, recipient_email=None
 )
@@ -216,10 +223,12 @@ def sendEmail(
     sender_email: Annotated[
         str,
         "Sender's email address. If None, uses config value",
+        ConfiguredBy(SENDER_EMAIL),
     ],
     recipient_email: Annotated[
         str,
         "Recipient's email address. If None, uses config value",
+        ConfiguredBy(RECIPIENT_EMAIL),
     ],
     smtp_server: Annotated[
         str | None,
@@ -230,6 +239,7 @@ def sendEmail(
     timeout: Annotated[
         float | None,
         "SMTP socket timeout in seconds; defaults to the email_timeout config value (30 if unset)",
+        ConfiguredBy(EMAIL_TIMEOUT, DEFAULT_EMAIL_TIMEOUT),
     ] = None,
 ) -> Iterator[Any]:
     """Send emails for each item in the input iterable using SMTP.
@@ -530,6 +540,7 @@ def readEmail(
     timeout: Annotated[
         float | None,
         "IMAP socket timeout in seconds; defaults to the email_timeout config value (30 if unset)",
+        ConfiguredBy(EMAIL_TIMEOUT, DEFAULT_EMAIL_TIMEOUT),
     ] = None,
 ) -> Iterator[dict[str, Any]]:
     """A source that monitors an email inbox and yields new unread emails.

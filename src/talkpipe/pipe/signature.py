@@ -70,6 +70,7 @@ __all__ = [
     "UnresolvedParam",
     "UrlStr",
     "With",
+    "also_reads",
     "as_type",
     "check",
     "conforms",
@@ -82,6 +83,7 @@ __all__ = [
     "from_annotation",
     "is_stream_annotation",
     "need",
+    "need_each",
     "resolve_path",
     "same",
     "stream_item_annotation",
@@ -161,11 +163,15 @@ class ConfiguredBy:
             str | None, "The model's name", ConfiguredBy("default_model_name")
         ] = None
 
+    ``default`` is what the component uses when the key is not set either
+    (a timeout's built-in 120 seconds); leave it out when there is nothing.
+
     It documents the fallback for tools and users; reading the key is still
     the component's own job.
     """
 
     key: str
+    default: Any = None
 
 
 #: A ``str`` that is the path of a file or directory. Usable wherever
@@ -194,7 +200,8 @@ class Scalar(Type):
     """An item that is an instance of one Python class (``str``, ``int``, …).
 
     ``format`` narrows a ``str`` to text of one kind ("path", "url"): see
-    :class:`Format`. It never makes a fit fail: any string may be a path.
+    :class:`Format`. It never makes a fit fail: any string may be a path,
+    so a string of another kind, or of none, fits as ``MAYBE``.
     """
 
     py: type
@@ -729,9 +736,10 @@ def fit(actual: Type, expected: Type) -> Fit:
     if isinstance(expected, Scalar):
         if isinstance(actual, Scalar):
             if _subclass(actual.py, expected.py):
-                # a path is not a web address; a plain string may be either
-                clash = actual.format and expected.format
-                return Fit.MAYBE if clash and clash != actual.format else Fit.YES
+                # a string that is not known to be the kind of text wanted
+                # (a path, a web address) may or may not be
+                wanted = expected.format
+                return Fit.MAYBE if wanted and wanted != actual.format else Fit.YES
             if actual.py is float and expected.py is int:
                 # an ``int`` annotation is routinely fed floats and works
                 return Fit.MAYBE
@@ -786,11 +794,16 @@ class Requires:
 
     ``param`` names the component parameter that supplied ``path`` (usually
     ``field``), which is what lets a tool fill that parameter in.
+
+    ``lenient`` says the component carries on when the field is not there
+    (it reads ``None``): a missing field is then reported as possible, never
+    as a mismatch.
     """
 
     type: Type
     path: str | None = None
     param: str | None = None
+    lenient: bool = False
 
 
 @dataclass(frozen=True)
@@ -930,6 +943,56 @@ def need(params: Params, param: str, value: Any = UNKNOWN) -> Requires:
     if not isinstance(path, str) or path in ("", "_"):
         path = None
     return Requires(type=as_type(value), path=path, param=param)
+
+
+def need_each(
+    params: Params, param: str, value: Any = UNKNOWN, *, lenient: bool = False
+) -> tuple[Requires, ...]:
+    """A requirement for every path a field-list parameter names.
+
+    The parameter holds one path or several separated by commas, each
+    optionally followed by ``:label`` (``"title,meta.author:author"``); ``_``
+    is the whole item and requires nothing.
+    """
+    listed = params[param]
+    if not isinstance(listed, str):
+        return ()
+    paths = (part.split(":", 1)[0].strip() for part in listed.split(","))
+    return tuple(
+        Requires(as_type(value), path, param, lenient)
+        for path in paths
+        if path and path != "_"
+    )
+
+
+def also_reads(
+    declaration: IODeclaration,
+    *params: str,
+    value: Any = UNKNOWN,
+    lenient: bool | Callable[[Params], bool] = False,
+) -> Callable[[Params], IO]:
+    """``declaration``, plus the fields the parameters ``params`` name.
+
+    For a component that reads fields beside its main input: a list of
+    fields to print, the field holding a subject line::
+
+        @declare_io(also_reads(same(), "subject_field", "body_fields"))
+
+    ``lenient`` (a flag, or a function of the parameters) marks fields the
+    component does without when they are missing: see :class:`Requires`.
+    """
+
+    def declared(p: Params) -> IO:
+        base = declaration if isinstance(declaration, IO) else declaration(p)
+        soft = lenient(p) if callable(lenient) else lenient
+        extra = tuple(
+            requirement
+            for name in params
+            for requirement in need_each(p, name, value, lenient=soft)
+        )
+        return replace(base, requires=(*base.requires, *extra))
+
+    return declared
 
 
 def field_io(
@@ -1123,10 +1186,11 @@ def check(upstream: Type, signature: IO, component: str = "") -> list[Diagnostic
         if isinstance(actual, _Missing):
             found.append(
                 Diagnostic(
-                    severity="mismatch",
+                    severity="possible" if req.lenient else "mismatch",
                     message=(
                         f"{label} reads {_where(req)}, but it receives "
                         f"{describe(upstream)}, which has no such field."
+                        + (" It carries on without it." if req.lenient else "")
                     ),
                     component=component,
                     param=req.param,

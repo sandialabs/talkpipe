@@ -123,9 +123,19 @@ print(type(Saved(text="t", file="out/a.txt").file))  # <class 'str'>
 
 Both are `Annotated[str, ...]`: the values are ordinary strings, pydantic
 validates them as `str`, and nothing changes at run time. The format never
-makes a pipeline fail a check, because any string may be a path: `str` fits
-where a path is wanted and a path fits where `str` is wanted. (A path where
-a web address is wanted is reported as possible, not as a mismatch.)
+makes a pipeline fail a check, because any string may be a path. A path
+fits where `str` is wanted. A plain `str` where a path or a web address is
+wanted, like a path where a web address is wanted, is *possible*: tools show
+it as doubtful (amber in the composer), and compiling a script reports
+nothing, since only mismatches are reported.
+
+To say that a string is a path or a web address, cast it: `cast` takes
+`"path"`, `"url"` and `"link"` beside Python's type names. The value becomes
+a `str` and the pipeline knows which kind:
+
+```chatterlang
+INPUT FROM echo[data="notes/a.txt"] | cast[cast_type="path"] | readFile | print
+```
 
 What it changes is which field a tool reaches for. After `readFile`, whose
 items have `content: str` and `source: path`, `llmPrompt` is pointed at
@@ -162,8 +172,13 @@ the component's job. It appears as `configured_by` on a parameter in
 `/api/reference`, as "(configuration: key)" in the generated reference, and
 in the composer, which shows the configured value in the empty field and
 says the parameter need not be entered. Mark only a parameter that may be
-left out. The built-in model, embedding, e-mail and MongoDB parameters are
-marked.
+left out. When the component has a value of its own for when the key is not
+set either, give it as the second argument
+(`ConfiguredBy("llm_timeout", 120.0)`); it is reported as
+`configured_default`. Every built-in parameter that reads the configuration
+is marked: model and embedding names and sources, timeouts, the e-mail
+servers, addresses and password, the MongoDB connection string, the RSS
+feed address and the download user agent.
 
 ## Declaring a component
 
@@ -260,6 +275,11 @@ print(keep_known().describe_io().requires)
   rule; `need(p, "param", type)` is "the path named by this parameter must
   hold this type"; `INPUT` is the incoming item, and `With(INPUT, "name", T)`
   is the incoming item with a field added.
+- `also_reads(declaration, "param", ...)` — the declaration, plus the fields
+  those parameters name (one path or a `path:label` list). For fields read
+  beside the main input: `also_reads(same(), "subject_field", "body_fields")`.
+  With `lenient=True` (or a function of the parameters) a field that is not
+  there is only *possible*, for a segment that carries on without it.
 
 A class can instead override the classmethod `io_signature(cls, params)`.
 

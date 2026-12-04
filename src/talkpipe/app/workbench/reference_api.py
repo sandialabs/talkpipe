@@ -122,6 +122,7 @@ def _build_reference() -> dict[str, Any]:
                             "description": p.description or None,
                             "required": p.required,
                             "configured_by": p.configured_by or None,
+                            "configured_default": p.configured_default or None,
                         }
                         for p in item.parameters
                     ],

@@ -8,7 +8,7 @@ import feedparser
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import Content, Meta, UrlStr, declare_io
+from talkpipe.pipe.signature import ConfiguredBy, Content, Meta, UrlStr, declare_io
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import RSS_URL
 
@@ -154,6 +154,7 @@ def rss_source(
     url: Annotated[
         str,
         "The URL of the RSS feed to monitor. If None, reads from config using key 'RSS_URL'",
+        ConfiguredBy(RSS_URL),
     ],
     db_path: Annotated[
         str, "Path to SQLite database file for storing entry history"

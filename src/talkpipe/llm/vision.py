@@ -16,6 +16,7 @@ from talkpipe.pipe.signature import (
     ConfiguredBy,
     Params,
     With,
+    also_reads,
     declare_io,
     need,
 )
@@ -38,7 +39,7 @@ def _vision_io(p: Params) -> IO:
 
 
 @register_segment("llmVisionPrompt")
-@declare_io(_vision_io)
+@declare_io(also_reads(_vision_io, "context_field", "prompt_field", lenient=True))
 class LLMVisionPrompt(AbstractSegment[Any, Any]):
     """Send a multimodal prompt (text plus image) to a vision-capable LLM.
 

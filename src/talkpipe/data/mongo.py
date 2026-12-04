@@ -25,6 +25,7 @@ from talkpipe.pipe.signature import (
     MapOf,
     Params,
     With,
+    also_reads,
     declare_io,
     need,
 )
@@ -60,7 +61,7 @@ def _mongo_search_io(p: Params) -> IO:
 
 
 @registry.register_segment("mongoInsert")
-@declare_io(_mongo_insert_io)
+@declare_io(also_reads(_mongo_insert_io, "field", "fields", lenient=True))
 class MongoInsert(core.AbstractSegment[Any, Any]):
     """Insert items from the input stream into a MongoDB collection.
 
@@ -92,6 +93,7 @@ class MongoInsert(core.AbstractSegment[Any, Any]):
         timeout: Annotated[
             float | None,
             "Server selection / connect timeout in seconds; defaults to the mongo_timeout config value (30 if unset)",
+            ConfiguredBy(MONGO_TIMEOUT, DEFAULT_MONGO_TIMEOUT),
         ] = None,
     ):
         super().__init__()
@@ -278,6 +280,7 @@ class MongoSearch(core.AbstractSegment[Any, Any]):
         timeout: Annotated[
             float | None,
             "Server selection / connect timeout in seconds; defaults to the mongo_timeout config value (30 if unset)",
+            ConfiguredBy(MONGO_TIMEOUT, DEFAULT_MONGO_TIMEOUT),
         ] = None,
     ):
         super().__init__()

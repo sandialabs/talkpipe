@@ -16,6 +16,7 @@ from talkpipe.pipe.signature import (
     Requires,
     Type,
     With,
+    also_reads,
     declare_io,
     need,
 )
@@ -144,7 +145,11 @@ def fill_null(
 
 
 @register_segment("makeLists")
-@declare_io(lambda p: IO(emits=ListOf(PathOf(INPUT, p["field"]))))
+@declare_io(
+    also_reads(
+        lambda p: IO(emits=ListOf(PathOf(INPUT, p["field"]))), "field", lenient=True
+    )
+)
 class MakeLists(AbstractSegment[Any, Any]):
     """Collect items (or one field of each item) into lists.
 

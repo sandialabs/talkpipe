@@ -18,6 +18,7 @@ from talkpipe.pipe.signature import (
     Requires,
     Type,
     With,
+    also_reads,
     declare_io,
     from_annotation,
     need,
@@ -165,7 +166,7 @@ class ConstructRAGPrompt(AbstractSegment[Any, Any]):
 
 
 @register_segment("appendRagSources")
-@declare_io(_rag_sources_io)
+@declare_io(also_reads(_rag_sources_io, "partial_answer_field", lenient=True))
 class AppendRAGSources(AbstractSegment[Any, Any]):
     """Appends source file paths from _background to the RAG response in _rag_response, storing the result in set_as while preserving the item structure."""
 

@@ -39,6 +39,8 @@ class ParamSpec:
     #: The configuration key the parameter is read from when it is not set
     #: (``ConfiguredBy`` in its annotation); empty when there is none.
     configured_by: str = ""
+    #: What applies when that key is not set either, as text; often empty.
+    configured_default: str = ""
 
 
 @dataclass
@@ -93,17 +95,19 @@ def _split_annotated_string(annotation: str) -> tuple[str, str] | None:
     return ast.unparse(inner), ""
 
 
-def _configured_by(annotation: Any) -> str:
-    """The key of a ``ConfiguredBy`` marker in an ``Annotated`` annotation."""
+def _configured_by(annotation: Any) -> tuple[str, str]:
+    """The key and built-in default of a ``ConfiguredBy`` marker in an
+    ``Annotated`` annotation; empty strings where there is none."""
     from talkpipe.pipe.signature import ConfiguredBy
 
     while get_origin(annotation) is Annotated:
         base, *extras = get_args(annotation)
         for extra in extras:
             if isinstance(extra, ConfiguredBy):
-                return extra.key
+                default = "" if extra.default is None else str(extra.default)
+                return extra.key, default
         annotation = base
-    return ""
+    return "", ""
 
 
 def _is_variadic(param: inspect.Parameter) -> bool:
@@ -183,6 +187,9 @@ def extract_function_info(
                 continue
 
             annotation_str, description = _annotation_and_description(param)
+            configured_by, configured_default = _configured_by(
+                hints.get(param_name, param.annotation)
+            )
 
             param_info = ParamSpec(
                 name=param_name,
@@ -190,7 +197,8 @@ def extract_function_info(
                 default=str(param.default) if param.default != param.empty else "",
                 description=description,
                 required=param.default is param.empty,
-                configured_by=_configured_by(hints.get(param_name, param.annotation)),
+                configured_by=configured_by,
+                configured_default=configured_default,
             )
             params.append(param_info)
 

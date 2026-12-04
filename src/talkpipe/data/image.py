@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import Content, Meta, UrlStr
+from talkpipe.pipe.signature import Content, Meta, PathStr, UrlStr
 
 from .html import can_fetch
 
@@ -190,7 +190,8 @@ def normalize_image(
 @core.field_segment()
 def loadImageSegment(
     item: Annotated[
-        str | Path | bytes | ImageResult, "Image path, URL, bytes, or ImageResult"
+        PathStr | UrlStr | Path | bytes | ImageResult,
+        "Image path, URL, bytes, or ImageResult",
     ],
 ) -> ImageResult:
     """Load an image from a path, URL, or bytes."""
