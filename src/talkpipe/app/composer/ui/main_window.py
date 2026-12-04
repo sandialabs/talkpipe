@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from pathlib import Path
@@ -96,6 +97,8 @@ class MainWindow(QMainWindow):
         self.script = Script()
         self.analysis = Analysis()
         self._shown_node: str | None = None
+        #: the component list shows what can come before a step, not after
+        self.list_before = False
         #: What each step emits, by id; None when talkpipe's stages and the
         #: script's steps do not line up one to one.
         self._emits: dict[str, str] | None = None
@@ -135,6 +138,7 @@ class MainWindow(QMainWindow):
         self.scene.node_linked.connect(self._fill_parameters)
         self.scene.message.connect(self._say)
         self.picker.activated.connect(self._on_palette_activated)
+        self.picker.direction_changed.connect(self._on_list_direction)
         self.inspector.params_changed.connect(self._on_inspector_changed)
         self.inspector.editing_finished.connect(self._end_burst)
         self.runner.output.connect(self._on_output)
@@ -539,6 +543,7 @@ class MainWindow(QMainWindow):
         old = self.picker
         self.picker = Palette(list(self.library.values()))
         self.picker.activated.connect(self._on_palette_activated)
+        self.picker.direction_changed.connect(self._on_list_direction)
         if self.typed:
             self.picker.setMinimumWidth(self.picker.legend.sizeHint().width() + 12)
         self.docks["Components"].setWidget(self.picker)
@@ -871,28 +876,84 @@ class MainWindow(QMainWindow):
             if i.line == line and i.severity != "possible"
         ]
 
+    def list_anchor(self) -> tuple[Node | None, bool, bool]:
+        """The step the component list is about, whether the list is of what
+        can come before it, and whether the step was inferred.
+
+        The selected step; with none selected, the first step of the last
+        pipeline for "what can come before" and its last step otherwise.
+        Only a segment has something before it: for any other selected step
+        the list is of what can follow.
+        """
+        selected = self.scene.selected_node()
+        if isinstance(selected, Loop):
+            return None, False, False
+        if selected is not None:
+            return selected, self.list_before and selected.kind == "segment", False
+        chains = self.workflow.chains()
+        if not chains:
+            return None, False, False
+        chain = chains[-1]
+        if self.list_before:
+            return chain[0], True, True
+        return self.workflow.nodes[self.workflow.tail_of(chain[0].id)], False, True
+
+    def _update_list(self) -> None:
+        """Mark the component list for the step it is about."""
+        selected = self.scene.selected_node()
+        node, before, inferred = self.list_anchor()
+        # a selected source, variable or fork has only one side to list
+        fixed = selected is not None and selected.kind != "segment"
+        self.picker.set_direction(before if fixed else self.list_before, not fixed)
+        if node is None:
+            self.picker.set_context(None, None)
+            return
+        label = self.workflow.label(node.id)
+        if not before:
+            self.picker.set_context(
+                self.fits_after_node(node.id), label, inferred=inferred
+            )
+        elif node.kind != "segment":
+            self.picker.set_context(
+                None,
+                label,
+                before=True,
+                message=(
+                    f"The pipeline starts with <b>{html.escape(label)}</b>, which "
+                    "takes no input. Select a segment to see what can come "
+                    "before it."
+                ),
+            )
+        else:
+            fits = (
+                components.fits_before(node.name, dict(node.params))
+                if self.typed
+                else None
+            )
+            self.picker.set_context(fits, label, before=True, inferred=inferred)
+
+    def _on_list_direction(self, before: bool) -> None:
+        self.list_before = before
+        self._update_list()
+
     def _update_selection(self) -> None:
+        self._update_list()
         node = self.scene.selected_node()
         if node is None:
             self._shown_node = None
             self.inspector.show_node(None, None)
-            self.picker.set_context(None, None)
             return
         if node.id != self._shown_node:
             self._shown_node = node.id
             self.inspector.show_node(node, self.component_for(node))
         if isinstance(node, Loop):
             self.inspector.show_types("", "", self._loop_notes(node))
-            self.picker.set_context(None, None)
             return
         self.inspector.show_types(
             self.emits_of(self.workflow.feeder_of(node.id)),
             self.emits_of(node.id),
             self.issues_for(node.id),
             self.suggestion_for(node),
-        )
-        self.picker.set_context(
-            self.fits_after_node(node.id), self.workflow.label(node.id)
         )
 
     def _on_workflow_changed(self) -> None:
@@ -1004,11 +1065,19 @@ class MainWindow(QMainWindow):
             )
 
     def _on_palette_activated(self, kind: str, name: str) -> None:
+        # at the position the fit marks describe: after the step the list
+        # is about, or in front of it
+        anchor, before, _ = self.list_anchor()
         selected = self.scene.selected_node()
-        # after the selected step: the position the fit marks describe
-        after = selected.id if selected is not None else None
+        if isinstance(selected, Loop):
+            anchor = selected  # into the frame
         chosen: Kind = cast("Kind", kind) if kind in theme.KIND_COLOURS else "segment"
-        self.scene.add_component(chosen, name, None, after)
+        if anchor is not None and before:
+            self.scene.add_component(chosen, name, None, before=anchor.id)
+        else:
+            self.scene.add_component(
+                chosen, name, None, anchor.id if anchor is not None else None
+            )
 
     def _on_problem_clicked(self, item: QListWidgetItem) -> None:
         node_id = item.data(_NODE_ROLE)

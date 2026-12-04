@@ -24,6 +24,7 @@ import types
 import typing
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from pathlib import PurePath
 from typing import Annotated, Any, Literal, TypeVar, get_args, get_origin
 
 from pydantic import BaseModel
@@ -687,6 +688,10 @@ class Fit(enum.IntEnum):
     YES = 2
 
 
+def _is_path(t: Scalar) -> bool:
+    return isinstance(t.py, type) and issubclass(t.py, PurePath)
+
+
 def _is_primitive(t: Type) -> bool:
     return isinstance(t, Scalar) and t.py in _PRIMITIVES
 
@@ -744,15 +749,19 @@ def fit(actual: Type, expected: Type) -> Fit:
                 # an ``int`` annotation is routinely fed floats and works
                 return Fit.MAYBE
             both = _is_primitive(actual) and _is_primitive(expected)
-            return Fit.NO if both else Fit.MAYBE
+            # a number is never a path object; a str may be made into one
+            never = (
+                _is_path(expected) and _is_primitive(actual) and actual.py is not str
+            )
+            return Fit.NO if both or never else Fit.MAYBE
         if (
             isinstance(actual, Record)
             and actual.py is not None
             and _subclass(actual.py, expected.py)
         ):
             return Fit.YES
-        if _is_primitive(expected):
-            return Fit.NO
+        if _is_primitive(expected) or _is_path(expected):
+            return Fit.NO  # nor is a record or a list
         if isinstance(actual, ListOf) and _subclass(list, expected.py):
             return Fit.YES
         if isinstance(actual, MapOf) and _subclass(dict, expected.py):

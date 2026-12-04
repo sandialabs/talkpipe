@@ -614,9 +614,14 @@ class CanvasScene(QGraphicsScene):
         name: str,
         pos: QPointF | None = None,
         after: str | None = None,
+        before: str | None = None,
     ) -> Node:
         """Add a step; a segment, variable or fork given ``after`` is linked
         in after that step. ``kind`` "loop" adds a loop frame.
+
+        With ``before`` the step is put in front of that one instead, which
+        moves along to make room: between it and whatever fed it, or, for a
+        source, at its head when nothing feeds it yet.
 
         If the step it follows already fed another one, the new step goes in
         between; after a fork it starts a new branch. With a loop frame as
@@ -651,6 +656,16 @@ class CanvasScene(QGraphicsScene):
                     pos = QPointF(anchor.x + COLUMN_WIDTH, max(branches) + ROW_HEIGHT)
                 else:
                     pos = QPointF(anchor.x + COLUMN_WIDTH, anchor.y)
+        feeder = None
+        if before not in self.workflow.nodes or after is not None:
+            before = None
+        if before is not None:
+            feeder = self.workflow.upstream_of(before)
+            if kind == "source" and feeder is not None:
+                before = feeder = None  # a source cannot go in the middle
+        if before is not None and pos is None:
+            ahead = self.workflow.nodes[before]
+            pos = QPointF(ahead.x, ahead.y)
         if pos is None:
             pos = self._free_spot()
         node = self.workflow.add(name, kind, pos.x(), pos.y())
@@ -665,6 +680,12 @@ class CanvasScene(QGraphicsScene):
             if following is not None:
                 self.workflow.connect(node.id, following)
                 self._shift_right(following, NODE_WIDTH + GAP)
+        if before is not None:
+            self._shift_right(before, NODE_WIDTH + GAP)
+            if feeder is not None:
+                self.workflow.connect(feeder, node.id)
+            self.workflow.connect(node.id, before)
+            self.node_linked.emit(before)
         self._rebuild_links()
         self.select(node.id)
         self.node_added.emit(node.id)

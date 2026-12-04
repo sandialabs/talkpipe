@@ -9,15 +9,19 @@ it fits after that step: fits, may fit, cannot tell, does not fit.
 from __future__ import annotations
 
 import html
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from PySide6.QtCore import QEvent, QMimeData, QObject, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QKeyEvent
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QCheckBox,
     QGridLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPushButton,
     QSplitter,
     QTextBrowser,
     QTreeWidget,
@@ -53,7 +57,7 @@ _SORT_ROLE = Qt.ItemDataRole.UserRole + 1
 HELP_HINT = (
     "Click a component to read what it does and the parameters it takes. "
     "Drag it onto the canvas, or double-click it (or press Enter) to add it "
-    "after the selected step."
+    "next to the step the list is about."
 )
 
 
@@ -92,12 +96,16 @@ class Palette(QWidget):
     #: A component was double-clicked (or Enter pressed on it): add it after
     #: the selected step.
     activated = Signal(str, str)
+    #: The user switched the list: True for what can come before the step.
+    direction_changed = Signal(bool)
 
     def __init__(self, components: Sequence[Component]) -> None:
         super().__init__()
         self._components = list(components)
-        self._fits: dict[str, Fit] | None = None
+        self._fits: dict[tuple[str, str], Fit] | None = None
         self._after: str | None = None
+        self._before = False
+        self._legend: dict[str, QLabel] = {}
         self._items: dict[tuple[str, str], QTreeWidgetItem] = {}
 
         self.search = QLineEdit()
@@ -111,6 +119,29 @@ class Palette(QWidget):
         self.context = QLabel()
         self.context.setObjectName("muted")
         self.context.setWordWrap(True)
+
+        # which side of the step the list is about
+        self.follows = QPushButton("What can follow")
+        self.follows.setToolTip(
+            "Mark each component by whether it can take what the step emits."
+        )
+        self.precedes = QPushButton("What can come before")
+        self.precedes.setToolTip(
+            "Mark each component by whether it emits what the step needs. "
+            "A source has nothing before it."
+        )
+        self._direction = QButtonGroup(self)
+        for button in (self.follows, self.precedes):
+            button.setCheckable(True)
+            self._direction.addButton(button)
+        self.follows.setChecked(True)
+        self._direction.buttonClicked.connect(
+            lambda button: self.direction_changed.emit(button is self.precedes)
+        )
+        direction = QHBoxLayout()
+        direction.setSpacing(0)
+        direction.addWidget(self.follows)
+        direction.addWidget(self.precedes)
 
         self.only_fitting = QCheckBox("Hide what does not fit")
         self.only_fitting.toggled.connect(self._apply_filter)
@@ -164,6 +195,7 @@ class Palette(QWidget):
                 f"{theme.FIT_LABELS[status]}"
             )
             entry.setToolTip(theme.FIT_HELP[status])
+            self._legend[status] = entry
             legend.addWidget(entry, at // 3, at % 3)
         legend.setColumnStretch(3, 1)
         self.legend = QWidget()
@@ -172,6 +204,7 @@ class Palette(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.addWidget(self.search)
+        layout.addLayout(direction)
         layout.addWidget(self.context)
         split = QSplitter(Qt.Orientation.Vertical)
         split.addWidget(self.tree)
@@ -186,63 +219,123 @@ class Palette(QWidget):
 
     # -- fit context -------------------------------------------------------
 
-    def set_context(self, fits: dict[str, Fit] | None, after: str | None) -> None:
+    def set_direction(self, before: bool, enabled: bool = True) -> None:
+        """Show which list is on, and whether it can be switched."""
+        (self.precedes if before else self.follows).setChecked(True)
+        self.follows.setEnabled(enabled)
+        self.precedes.setEnabled(enabled)
+
+    def set_context(
+        self,
+        fits: Mapping[Any, Fit] | None,
+        after: str | None,
+        *,
+        before: bool = False,
+        inferred: bool = False,
+        message: str = "",
+    ) -> None:
         """Mark every component for the step named ``after`` (None: no step).
 
-        ``fits`` maps segment names to how they fit after that step; ``None``
-        when nothing is selected or no type information is available.
+        ``fits`` says how each component fits after that step (by segment
+        name) or, with ``before``, in front of it (by ``(kind, name)``);
+        ``None`` when there is no step or no type information. ``inferred``
+        says the step was not selected but taken from the pipeline's end.
+        ``message`` replaces the line above the list.
         """
-        self._fits = fits
+        self._fits = (
+            None
+            if fits is None
+            else {
+                (key if isinstance(key, tuple) else ("segment", key)): fit
+                for key, fit in fits.items()
+            }
+        )
         self._after = after
-        if after is None:
+        self._before = before and after is not None
+        side = "Before" if self._before else "After"
+        where = ""
+        if after is not None:
+            where = f"{side} <b>{html.escape(after)}</b>"
+            if inferred:
+                end = "first" if self._before else "last"
+                where += f" (the {end} step, as none is selected)"
+        if message:
+            self.context.setText(message)
+        elif after is None:
             self.context.setText(
                 "Drag a source onto the canvas to start a pipeline, then "
                 "select a step to see what can follow it."
             )
-        elif fits is None:
-            self.context.setText(f"After <b>{html.escape(after)}</b>")
+        elif self._fits is None:
+            self.context.setText(where)
         else:
             counts = dict.fromkeys(theme.FIT_ORDER, 0)
             for component in self._components:
-                if component.kind == "segment" and component.name in fits:
-                    counts[fits[component.name].shade] += 1
+                fit = self.fit_of(component)
+                if fit is not None:
+                    counts[fit.shade] += 1
             if sum(counts[s] for s in ("yes", "any", "possible", "no")) == 0:
                 self.context.setText(
-                    f"After <b>{html.escape(after)}</b>: what it emits is not "
-                    "known, so nothing can be ruled in or out."
+                    f"{where}: "
+                    + (
+                        "what it needs is not known"
+                        if self._before
+                        else "what it emits is not known"
+                    )
+                    + ", so nothing can be ruled in or out."
+                )
+            elif self._before:
+                self.context.setText(
+                    f"{where}: {counts['yes']} emit what it asks for, "
+                    f"{counts['any']} emit something it takes, "
+                    f"{counts['possible']} may fit, {counts['no']} do not"
                 )
             else:
                 self.context.setText(
-                    f"After <b>{html.escape(after)}</b>: {counts['yes']} made "
+                    f"{where}: {counts['yes']} made "
                     f"for it, {counts['any']} take anything, "
                     f"{counts['possible']} may fit, {counts['no']} do not"
                 )
-        self.only_fitting.setEnabled(fits is not None)
-        self.legend.setVisible(fits is not None)
+        self.only_fitting.setEnabled(self._fits is not None)
+        self.legend.setVisible(self._fits is not None)
+        for status, entry in self._legend.items():
+            entry.setText(
+                f'<span style="color:{theme.FIT_COLOURS[status]}">&#9679;</span> '
+                f"{self._label(status)}"
+            )
+            entry.setToolTip(
+                (theme.BEFORE_HELP if self._before else theme.FIT_HELP)[status]
+            )
         for component in self._components:
             self._decorate(component)
-        self._groups["segment"].sortChildren(0, Qt.SortOrder.AscendingOrder)
-        # with a step selected only segments can follow: fold the sources away
-        self._groups["source"].setExpanded(after is None)
+        for kind in ("source", "segment"):
+            self._groups[kind].sortChildren(0, Qt.SortOrder.AscendingOrder)
+        # after a step only segments can follow: fold the sources away
+        self._groups["source"].setExpanded(after is None or self._before)
         self._apply_filter()
         self._show_help()
 
+    def _label(self, shade: str) -> str:
+        if self._before and shade in theme.BEFORE_LABELS:
+            return theme.BEFORE_LABELS[shade]
+        return theme.FIT_LABELS[shade]
+
     def fit_of(self, component: Component) -> Fit | None:
-        if component.kind != "segment" or self._fits is None:
+        if self._fits is None:
             return None
-        return self._fits.get(component.name)
+        return self._fits.get((component.kind, component.name))
 
     def _decorate(self, component: Component) -> None:
         item = self._items[(component.kind, component.name)]
         fit = self.fit_of(component)
         font = QFont()
         colour = QColor(theme.TEXT_COLOUR)
-        if component.kind == "source":
+        if component.kind not in ("source", "segment"):
+            icon = theme.dot_icon(theme.KIND_COLOURS[component.kind])
+        elif component.kind == "source" and fit is None:
             icon = theme.dot_icon(theme.SOURCE_COLOUR, hollow=self._after is not None)
             if self._after is not None:
                 colour = QColor(theme.MUTED_COLOUR)
-        elif component.kind != "segment":
-            icon = theme.dot_icon(theme.KIND_COLOURS[component.kind])
         elif fit is None:
             icon = theme.dot_icon(theme.SEGMENT_COLOUR, hollow=True)
         else:
@@ -274,16 +367,20 @@ class Palette(QWidget):
             lines.append("<i>Does not declare its input or output types.</i>")
         if fit is not None:
             tone = theme.FIT_COLOURS[fit.shade]
-            verdict = f'<span style="color:{tone}"><b>{theme.FIT_LABELS[fit.shade]}</b></span>'
+            verdict = (
+                f'<span style="color:{tone}"><b>{self._label(fit.shade)}</b></span>'
+            )
             if self._after:
-                verdict += f" after {html.escape(self._after)}"
+                side = "before" if self._before else "after"
+                verdict += f" {side} {html.escape(self._after)}"
             lines.append(verdict)
             if fit.params:
                 lines.append(
                     f"Suggested: <code>{html.escape(suggestion_text(fit.params))}</code>"
                 )
-            if fit.status != "no" and fit.emits:
-                lines.append(f"Would then emit: {html.escape(fit.emits)}")
+            if fit.status not in ("no", "unknown") and fit.emits:
+                together = f"{self._after} would" if self._before else "Would"
+                lines.append(f"{together} then emit: {html.escape(fit.emits)}")
             if fit.note:
                 lines.append(html.escape(fit.note))
         return "<br>".join(lines)

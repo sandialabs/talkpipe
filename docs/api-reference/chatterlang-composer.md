@@ -34,6 +34,23 @@ can validly come next**.
   | grey | cannot tell: the segment does not declare its types, or what the selected step emits is not known, so nothing rules it out |
   | red, struck through | does not fit what the selected step emits |
 
+  With no step selected the list is about the last step of the pipeline
+  (the last pipeline, when there are several), so a double click carries on
+  from its end.
+
+  **What can follow / What can come before** switches the list round. When
+  you know the step you want (`readFile`) but not what should feed it,
+  select it and choose *What can come before*: sources and segments are
+  then marked by what they emit, bold green for the ones that emit what the
+  step asks for (`listFiles`), amber for the ones that may (`echo`: a plain
+  string may be a path), red for the ones it cannot take. A component whose
+  output depends on its own input (`print`, `firstN`) is grey. A double
+  click puts the component in front of the step, between it and whatever
+  fed it; a source goes at the head of the pipeline. With no step selected
+  this list is about the first step. A source has nothing before it, so
+  with a source selected the switch is disabled and the list is of what
+  can follow.
+
   Segments made for the item are listed first, then the ones that take anything, and "Hide what does not fit" removes the
   red ones. **Click a component to read about it before using it**: the pane
   under the list shows what it does, what it needs and emits, how it fits

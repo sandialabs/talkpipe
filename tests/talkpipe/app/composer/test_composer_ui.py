@@ -214,8 +214,12 @@ def test_palette_marks_what_fits_after_the_selected_step(window):
     assert "llmPrompt" in picker.visible_names("segment")
     picker.search.setText("prompt")
     assert "print" not in picker.visible_names("segment")
+    # with nothing selected the list is about the last step of the pipeline
     window.scene.clearSelection()
-    assert picker.fit_of(window.library[("segment", "scale")]) is None
+    assert picker.fit_of(window.library[("segment", "scale")]).status == "no"
+    assert "After <b>readFile</b> (the last step, as none is selected)" in (
+        picker.context.text()
+    )
 
 
 def test_dragging_shows_the_fit_on_the_step_it_would_attach_to(window):
@@ -1652,3 +1656,113 @@ def test_a_step_with_a_required_parameter_unset_is_marked(window, app):
     printer = window.composer.add_step("print")
     app.processEvents()
     assert window.scene.items_by_id[printer].missing == ()
+
+
+def test_the_list_can_show_what_comes_before_a_step(window, app):
+    picker = window.picker
+    lib = window.library
+    # nothing on the canvas: nothing to list
+    assert picker.fit_of(lib[("segment", "print")]) is None
+
+    reader = window.scene.add_component("segment", "readFile", QPointF(300, 40))
+    window.scene.select(reader.id)
+    app.processEvents()
+    assert picker.follows.isChecked()
+    assert picker.follows.isEnabled()
+    picker.precedes.click()
+    assert window.list_before
+    assert "Before <b>readFile</b>" in picker.context.text()
+    # listFiles emits the paths it asks for; a plain string may be one
+    assert picker.fit_of(lib[("segment", "listFiles")]).shade == "yes"
+    assert picker.fit_of(lib[("source", "echo")]).shade == "possible"
+    assert picker.fit_of(lib[("source", "rss")]).status == "no"
+    # what a pass-through emits depends on what it is given
+    assert picker.fit_of(lib[("segment", "print")]).status == "unknown"
+    assert "Emits this" in picker._items[("segment", "listFiles")].toolTip(0)
+    assert not picker._groups["source"].isHidden()
+    assert picker._groups["source"].isExpanded()
+    shown = picker.visible_names("segment")
+    assert shown.index("listFiles") < shown.index("llmEmbed")
+    picker.only_fitting.setChecked(True)
+    assert "rss" not in picker.visible_names("source")
+    assert "echo" in picker.visible_names("source")
+    picker.only_fitting.setChecked(False)
+
+    # a double click puts the component in front of the step and links it
+    picker.activated.emit("segment", "listFiles")
+    app.processEvents()
+    lister = window.scene.selected_node()
+    assert lister.name == "listFiles"
+    assert window.workflow.upstream_of(reader.id) == lister.id
+    assert window.scene.items_by_id[reader.id].pos().x() > lister.x
+
+    # ...and a source goes at the head of the pipeline
+    picker.activated.emit("source", "echo")
+    app.processEvents()
+    source = window.scene.selected_node()
+    assert window.workflow.upstream_of(lister.id) == source.id
+    assert [n.name for n in window.workflow.chains()[0]] == [
+        "echo",
+        "listFiles",
+        "readFile",
+    ]
+
+    # a source has nothing before it: the list is of what follows, and fixed
+    assert not picker.precedes.isEnabled()
+    assert picker.follows.isChecked()
+    assert "After <b>echo</b>" in picker.context.text()
+    assert picker.fit_of(lib[("segment", "listFiles")]).status == "yes"
+    assert window.list_before  # the choice is kept for the next segment
+    window.scene.select(reader.id)
+    app.processEvents()
+    assert picker.precedes.isEnabled()
+    assert picker.precedes.isChecked()
+    assert "Before <b>readFile</b>" in picker.context.text()
+
+    # a step between two others
+    picker.activated.emit("segment", "firstN")
+    app.processEvents()
+    assert [n.name for n in window.workflow.chains()[0]] == [
+        "echo",
+        "listFiles",
+        "firstN",
+        "readFile",
+    ]
+    # a source cannot go in the middle: it starts a pipeline of its own
+    window.scene.select(reader.id)
+    picker.activated.emit("source", "echo")
+    app.processEvents()
+    assert len(window.workflow.chains()) == 2
+
+
+def test_with_nothing_selected_the_list_is_about_the_ends_of_the_pipeline(window, app):
+    picker = window.picker
+    lib = window.library
+    chain(window, "echo", "listFiles", "readFile")
+    window.scene.clearSelection()
+    app.processEvents()
+    assert picker.follows.isEnabled()
+    assert "After <b>readFile</b> (the last step" in picker.context.text()
+    assert picker.fit_of(lib[("segment", "llmPrompt")]).status == "yes"
+    # a double click continues the pipeline from there
+    picker.activated.emit("segment", "llmPrompt")
+    app.processEvents()
+    assert [n.name for n in window.workflow.chains()[0]][-1] == "llmPrompt"
+
+    window.scene.clearSelection()
+    picker.precedes.click()
+    app.processEvents()
+    # it starts with a source, which nothing can come before
+    assert "starts with <b>echo</b>" in picker.context.text()
+    assert picker.fit_of(lib[("segment", "listFiles")]) is None
+    assert picker.precedes.isEnabled()  # still switchable
+
+    # a pipeline that starts with a segment: what could feed it
+    window.new_workflow()
+    window.scene.add_component("segment", "readFile", QPointF(300, 40))
+    window.scene.clearSelection()
+    app.processEvents()
+    assert "Before <b>readFile</b> (the first step" in picker.context.text()
+    assert picker.fit_of(lib[("segment", "listFiles")]).shade == "yes"
+    picker.follows.click()
+    assert "After <b>readFile</b> (the last step" in picker.context.text()

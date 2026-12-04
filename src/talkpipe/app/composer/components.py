@@ -327,6 +327,44 @@ def fits_after(script: str) -> dict[str, Fit] | None:
     return fits
 
 
+def fits_before(
+    name: str, params: dict[str, Any] | None = None
+) -> dict[tuple[str, str], Fit] | None:
+    """How each source and segment fits in front of the segment ``name``.
+
+    Keyed by ``(kind, name)``. ``None`` when the installed talkpipe has no
+    type information or cannot answer for what comes before a step.
+    """
+    catalog = _catalog()
+    can_precede = getattr(catalog, "can_precede", None)
+    if can_precede is None:
+        return None
+    try:
+        candidates = can_precede(name, **(params or {}))
+    except Exception as e:
+        logger.warning(f"Could not work out what can come before {name}: {e}")
+        return None
+    describe = _describe()
+    fits: dict[tuple[str, str], Fit] = {}
+    for candidate in candidates:
+        fit = Fit(
+            candidate.fit,
+            {},
+            describe(candidate.emits),
+            candidate.note,
+            candidate.specific,
+        )
+        for alias in (candidate.name, *candidate.aliases):
+            fits[(candidate.kind, alias)] = fit
+    for component in load_components():
+        if component.kind in ("source", "segment"):
+            fits.setdefault(
+                (component.kind, component.name),
+                Fit("no", note=f"{name} cannot work with the items it emits"),
+            )
+    return fits
+
+
 def _describe() -> Any:
     return importlib.import_module("talkpipe.pipe.signature").describe
 

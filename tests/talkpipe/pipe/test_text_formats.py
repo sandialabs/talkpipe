@@ -1,6 +1,7 @@
 """Strings that are paths or web addresses, and parameters the
 configuration fills in."""
 
+from pathlib import Path
 from typing import Annotated, TypedDict
 
 import pytest
@@ -12,6 +13,7 @@ from talkpipe.chatterlang import compile as compile_script
 from talkpipe.chatterlang.compiler import CompileError
 from talkpipe.data.extraction import ExtractionResult
 from talkpipe.pipe.signature import (
+    INT,
     PATH,
     STR,
     URL,
@@ -69,6 +71,11 @@ def test_a_format_never_makes_a_fit_fail():
     assert fit(PATH, URL) is Fit.MAYBE
     assert fit(URL, PATH) is Fit.MAYBE
     # the values are ordinary strings
+    # a number or a record is never a path, though a str may be made into one
+    as_path = from_annotation(PathStr | Path)
+    assert fit(INT, as_path) is Fit.NO
+    assert fit(from_annotation(ExtractionResult), from_annotation(Path)) is Fit.NO
+    assert fit(STR, from_annotation(Path)) is Fit.MAYBE
     assert conforms("docs/a.md", PATH)
     assert not conforms(3, PATH)
 
@@ -123,7 +130,7 @@ def test_a_reader_is_pointed_at_the_path_field_not_the_text():
     # nothing in a feed entry is a path: no guess is made, so a file
     # reader does not follow a feed
     assert suggestion(FEED, "readcsv") is None
-    assert suggestion(FEED, "readFile").params == {}
+    assert suggestion(FEED, "readFile") is None
     # a path on its own needs no pointing at
     assert suggestion(LISTED, "readFile").params == {}
     assert suggestion(LISTED, "readFile").fit == "yes"

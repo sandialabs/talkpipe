@@ -64,6 +64,18 @@
 - **`catalog.can_follow` tells a segment that asks for what arrives from
   one that takes anything** (`Candidate.specific`), and lists the former
   first.
+- **`catalog.can_precede(segment, **params)`** answers the other direction
+  of `can_follow`: the sources and segments whose items a segment can take.
+  A number or a record where a `Path` is wanted is now a definite mismatch
+  (it was "possible"); a `str` there is still only doubtful. A path or web
+  address found in a metadata field is no longer reported as doubtful.
+- **The composer's component list can show what can come before a step**
+  ("What can follow" / "What can come before" above the list): select a
+  segment and the sources and segments that emit what it needs are marked,
+  and a double click puts one in front of it. With no step selected the
+  list is about the last step of the pipeline (the first, for what can
+  come before), and a double click adds there; it used to add an unlinked
+  step.
 - **The composer marks a step whose required parameters are not all set**:
   a light red border, a red ✕ on its corner, and the names of the
   parameters on the step. It was an amber outline, the same as a doubtful

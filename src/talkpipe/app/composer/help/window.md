@@ -1,13 +1,11 @@
 # The window
 
 **Components** (left) lists every source and segment your TalkPipe install
-has, plus *Flow* (Variable, Fork, Loop). Type in Search to narrow it. Click
-one to read about it in the pane underneath; drag it to the canvas, or
-double-click it to add it after the selected step.
+has, plus *Flow* (Variable, Fork, Loop). Search narrows it. Click one to
+read about it underneath; drag it to the canvas, or double-click to add it.
 
-**Canvas** (centre) is the workflow. Each box is a step, each line a link.
-The buttons in its bottom right corner are **Tidy** (lay the steps out),
-**−** and **+** (zoom) and **Fit** (show everything).
+**Canvas** (centre) is the workflow: a box per step, a line per link.
+Bottom right: **Tidy** (lay the steps out), **−** and **+** (zoom), **Fit**.
 
 **Selected step** (right) shows what the selected step receives and emits and
 a form for its parameters. Hover over a parameter to read what it is for.
@@ -20,7 +18,8 @@ the **Problems** found in it (click one to go to the step), and the
 
 ## The colours in the component list
 
-Select a step and every segment is marked for the position after it:
+Every segment is marked for the position after the selected step (the last
+step, when none is selected).
 
 - **Green, bold**: made for this. It asks for what the selected step emits.
 - **Pale green**: takes anything, so it fits here too.
@@ -29,8 +28,11 @@ Select a step and every segment is marked for the position after it:
 - **Grey**: cannot tell. One of the two does not declare its types.
 - **Red, struck through**: does not fit.
 
-Nothing is blocked. A link the types say is wrong is drawn red and listed
-under Problems, but you can still make it and run it.
+Nothing is blocked: a link the types say is wrong is drawn red and listed
+under Problems, but still runs.
+
+**What can come before** turns the list round: it marks what emits the
+items the selected segment needs, and a double click puts one in front.
 
 A step with a red ✕ on its corner has a required parameter still to set;
 the step names it.

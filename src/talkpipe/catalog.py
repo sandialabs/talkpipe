@@ -37,10 +37,12 @@ from talkpipe.pipe.signature import (
     Scalar,
     Type,
     Unknown,
+    _mentions_input,
     as_type,
     check,
     describe,
     fit,
+    resolve_path,
     substitute,
     type_to_dict,
 )
@@ -49,6 +51,7 @@ __all__ = [
     "Candidate",
     "ComponentSignature",
     "can_follow",
+    "can_precede",
     "describe_candidates",
     "emitted_type",
     "segments",
@@ -131,6 +134,7 @@ class Candidate:
     aliases: tuple[str, ...] = ()
     note: str = ""
     specific: bool = False
+    kind: Kind = "segment"
 
     def chatterlang(self) -> str:
         """The segment as it would be written in a script."""
@@ -149,6 +153,7 @@ class Candidate:
             "output": type_to_dict(self.emits),
             "note": self.note,
             "specific": self.specific,
+            "kind": self.kind,
         }
 
 
@@ -337,6 +342,20 @@ def _best_path(
     return name, upstream.fields[name].role is FieldRole.METADATA
 
 
+def _asks_for(signature: IO, incoming: Type) -> bool:
+    """Whether ``signature`` requires a particular kind of value and
+    ``incoming`` is known to supply it: what tells a segment made for the
+    items from one that takes anything."""
+    for requirement in signature.requires:
+        if not isinstance(requirement, Requires):
+            continue
+        if not isinstance(requirement.type, Scalar | ListOf | MapOf | OneOf | Record):
+            continue
+        if not isinstance(resolve_path(incoming, requirement.path), Unknown):
+            return True
+    return False
+
+
 def _suggest_params(cls: Any, upstream: Type) -> tuple[dict[str, Any], str]:
     """Parameters that point ``cls`` at the right part of ``upstream``, and
     a note when the best that could be found is a metadata field.
@@ -361,7 +380,8 @@ def _suggest_params(cls: Any, upstream: Type) -> tuple[dict[str, Any], str]:
         if best is None or best[0] == requirement.path:
             continue
         suggested[requirement.param] = best[0]
-        if best[1]:
+        # a path or a web address is what was asked for, wherever it is kept
+        if best[1] and not _text_format(requirement.type):
             note = f"reads the metadata field '{best[0]}'"
     return suggested, note
 
@@ -426,11 +446,7 @@ def can_follow(
         elif note:
             verdict = "possible"
         # it asks for something, and what it asks for is what arrives
-        specific = verdict == "yes" and any(
-            isinstance(r, Requires)
-            and isinstance(r.type, Scalar | ListOf | MapOf | OneOf | Record)
-            for r in signature.requires
-        )
+        specific = verdict == "yes" and _asks_for(signature, incoming)
         found.append(
             Candidate(
                 name,
@@ -443,6 +459,89 @@ def can_follow(
             )
         )
     order = {"yes": 0, "possible": 1, "unknown": 2}
+    return sorted(found, key=lambda c: (order[c.fit], not c.specific, c.name.lower()))
+
+
+def can_precede(
+    downstream: str, *, include_unknown: bool = True, **params: Any
+) -> list[Candidate]:
+    """The sources and segments whose items the segment ``downstream`` can take.
+
+    The other direction of :func:`can_follow`: for a step that is already
+    chosen (``readFile``), what could be put in front of it (``listFiles``).
+    ``params`` are the parameters ``downstream`` is given. Each candidate's
+    ``kind`` says whether it is a source or a segment, ``emits`` is what the
+    two would emit together, and ``specific`` is set when it emits the kind
+    of item ``downstream`` asks for.
+
+    A candidate is judged by what it emits with its default parameters. One
+    whose output depends on its own input (``print``, ``firstN``) or on
+    parameters not given yet is ``"unknown"``, as is every candidate when
+    ``downstream`` declares nothing. Those that emit something
+    ``downstream`` cannot take are left out. Raises ``KeyError`` when
+    ``downstream`` is not a registered segment.
+    """
+    target = _lookup("segment", downstream)
+    if target is None:
+        raise KeyError(f"No segment named {downstream!r} is registered.")
+    wanted, _ = _signature(target, params)
+    order = {"yes": 0, "possible": 1, "unknown": 2}
+    found = []
+    kinds: tuple[Kind, ...] = ("source", "segment")
+    for kind in kinds:
+        by_class: dict[int, tuple[Any, list[str]]] = {}
+        for name, cls in _registry(kind).all.items():
+            if name not in registry.DEPRECATED_ALIASES:
+                by_class.setdefault(id(cls), (cls, []))[1].append(name)
+        for cls, (name, *aliases) in by_class.values():
+            emitted = _signature(cls, {})[0].emits
+            if (
+                wanted.is_unknown
+                or isinstance(emitted, Unknown)
+                or _mentions_input(emitted)
+            ):
+                if include_unknown:
+                    note = (
+                        f"{downstream} declares no input type"
+                        if wanted.is_unknown
+                        else "what it emits depends on what it is given"
+                    )
+                    found.append(
+                        Candidate(
+                            name,
+                            UNKNOWN,
+                            "unknown",
+                            {},
+                            tuple(aliases),
+                            note,
+                            kind=kind,
+                        )
+                    )
+                continue
+            # the field the downstream would be pointed at, unless it was told
+            suggested, note = _suggest_params(target, emitted)
+            signature, _ = _signature(target, {**suggested, **params})
+            diagnostics = check(emitted, signature, downstream)
+            if any(d.severity == "mismatch" for d in diagnostics):
+                continue
+            verdict: Literal["yes", "possible", "unknown"] = "yes"
+            if diagnostics:
+                verdict, note = "possible", diagnostics[0].message
+            elif note:
+                verdict = "possible"
+            specific = verdict == "yes" and _asks_for(signature, emitted)
+            found.append(
+                Candidate(
+                    name,
+                    substitute(signature.emits, emitted),
+                    verdict,
+                    {},
+                    tuple(aliases),
+                    note,
+                    specific,
+                    kind,
+                )
+            )
     return sorted(found, key=lambda c: (order[c.fit], not c.specific, c.name.lower()))
 
 

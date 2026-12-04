@@ -31,6 +31,21 @@ FIT_HELP: dict[str, str] = {
     ),
     "no": "It cannot work with the items the selected step emits.",
 }
+#: The two greens when the list is about what can come *before* a step.
+BEFORE_LABELS: dict[str, str] = {
+    "yes": "Emits this",
+    "any": "Any will do",
+}
+BEFORE_HELP: dict[str, str] = {
+    "yes": "It emits the kind of item the step asks for.",
+    "any": "The step takes any item, so what this emits will do.",
+    "possible": "What it emits may be what the step needs: a plain string that may be a path, or one kind of item among several.",
+    "unknown": (
+        "Nothing rules it out: what it emits depends on what it is given, "
+        "or one of the two does not declare its types."
+    ),
+    "no": "The step cannot work with the items this emits.",
+}
 FIT_ORDER: dict[str, int] = {"yes": 0, "any": 1, "possible": 2, "unknown": 3, "no": 4}
 
 SOURCE_COLOUR = "#0f7b8a"
