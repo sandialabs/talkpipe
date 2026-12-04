@@ -2,9 +2,9 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main, stable, 'bugfix/**', 'feature/**', "chore/**" ]
+    branches: [ main, stable, io-typing, workbench-refactor, 'bugfix/**', 'feature/**', "chore/**" ]
   pull_request:
-    branches: [ main, 'bugfix/**', 'feature/**', "chore/**" ]
+    branches: [ main, io-typing, workbench-refactor, 'bugfix/**', 'feature/**', "chore/**" ]
   release:
     types: [ published ]
 
