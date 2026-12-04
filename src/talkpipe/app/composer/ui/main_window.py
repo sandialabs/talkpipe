@@ -34,7 +34,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from talkpipe.app.composer import __version__, components, settings
+from talkpipe.app.composer import __version__, components, plugins, settings
+from talkpipe.app.composer.api import Composer
 from talkpipe.app.composer.components import (
     FLOW_NAMES,
     HIDDEN_PARAMS,
@@ -45,6 +46,7 @@ from talkpipe.app.composer.components import (
 )
 from talkpipe.app.composer.importer import add_script
 from talkpipe.app.composer.model import Kind, Loop, Node, Workflow, WorkflowError
+from talkpipe.app.composer.plugins import PluginInfo
 from talkpipe.app.composer.runner import Runner
 from talkpipe.app.composer.script import (
     Reference,
@@ -70,7 +72,9 @@ _VARIABLE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, workflow: Workflow | None = None) -> None:
+    def __init__(
+        self, workflow: Workflow | None = None, load_plugins: bool = True
+    ) -> None:
         super().__init__()
         self.path: Path | None = None
         self.dirty = False
@@ -122,6 +126,14 @@ class MainWindow(QMainWindow):
         self.runner.started.connect(self._on_started)
         self.runner.finished.connect(self._on_finished)
 
+        #: What plugins work with; see talkpipe.app.composer.api.
+        self.composer = Composer(self)
+        self.runner.started.connect(self.composer.run_started)
+        self.runner.output.connect(self.composer.run_output)
+        self.runner.finished.connect(self.composer.run_finished)
+        self.plugins: list[PluginInfo] = []
+        self._load_plugins = load_plugins
+
         self.resize(1360, 860)
         self.setStyleSheet(theme.STYLE)
         if self.typed:
@@ -133,6 +145,19 @@ class MainWindow(QMainWindow):
         self._forget_history()
         self.dirty = False
         self._update_title()
+        self.start_plugins()
+
+    # -- plugins -----------------------------------------------------------
+
+    def start_plugins(self) -> None:
+        """Start the plugins that are on offer and not yet running here."""
+        if not self._load_plugins:
+            return
+        started = plugins.start(self.composer, self.plugins)
+        if started:
+            self.plugins += started
+            if any(info.error for info in started):
+                self.refresh()
 
     # -- construction ------------------------------------------------------
 
@@ -389,7 +414,7 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self._action("Reset Zoom", self.view.reset_zoom, "Ctrl+0"))
         edit_menu.addSeparator()
         edit_menu.addAction(self.settings_action)
-        view_menu = self.menuBar().addMenu("&View")
+        view_menu = self.view_menu = self.menuBar().addMenu("&View")
         for number, dock in enumerate(self.docks.values(), start=1):
             toggle = dock.toggleViewAction()
             toggle.setShortcut(QKeySequence(f"Ctrl+{number}"))
@@ -405,7 +430,7 @@ class MainWindow(QMainWindow):
             self.browser_action,
         ):
             run_menu.addAction(action)
-        help_menu = self.menuBar().addMenu("&Help")
+        help_menu = self.help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction(self._action("About", self.about))
         self.statusBar().showMessage("Ready")
 
@@ -451,6 +476,7 @@ class MainWindow(QMainWindow):
         old.deleteLater()
         self._shown_node = None  # the form may have gained or lost rows
         self.refresh()
+        self.start_plugins()  # a module just loaded may have registered one
         if self.module_problems:
             self._say("Some extra modules could not be loaded: see Problems")
 
@@ -658,6 +684,14 @@ class MainWindow(QMainWindow):
                     f"Extra module not loaded: {problem}",
                 )
             )
+        for info in getattr(self, "plugins", ()):
+            if info.error:
+                self.problems.addItem(
+                    QListWidgetItem(
+                        theme.dot_icon(theme.FIT_COLOURS["no"]),
+                        f"Plugin {info.name} {info.error}",
+                    )
+                )
         self.input_box.setVisible(self.needs_input())
         self.prompt_row.setVisible(self.has_prompt())
         count = self.problems.count()
@@ -665,6 +699,8 @@ class MainWindow(QMainWindow):
         self.scene.refresh_links()
         self.scene.update()
         self._update_selection()
+        if hasattr(self, "composer"):
+            self.composer.changed.emit()
 
     def _list_problems(self, node: Node, messages: list[str]) -> None:
         label = f"@{node.name}" if node.kind == "variable" else node.name
@@ -841,6 +877,8 @@ class MainWindow(QMainWindow):
 
     def _on_selection_changed(self) -> None:
         self._update_selection()
+        node = self.scene.selected_node()
+        self.composer.selection_changed.emit(node.id if node is not None else "")
 
     def _on_node_added(self, node_id: str) -> None:
         """Point a newly attached segment at the right part of its input."""
@@ -1295,7 +1333,17 @@ class MainWindow(QMainWindow):
             f"<b>talkpipe composer {__version__}</b><br>"
             "Build talkpipe workflows by drag and drop.<br><br>"
             f"talkpipe {components.talkpipe_version()}<br>"
-            f"Type guidance: {typed}",
+            f"Type guidance: {typed}<br>Plugins: {self._plugin_summary()}",
+        )
+
+    def _plugin_summary(self) -> str:
+        if not self.plugins:
+            return "none"
+        return ", ".join(
+            f"{info.name}"
+            + (f" ({info.origin})" if info.origin else "")
+            + (" [not running]" if info.error else "")
+            for info in self.plugins
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -1303,6 +1351,7 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self.runner.stop()
+        plugins.close(self.plugins)
         # the scene outlives nothing: stop listening before Qt tears it down
         self.scene.selectionChanged.disconnect(self._on_selection_changed)
         event.accept()

@@ -9,6 +9,8 @@ import os
 import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# plugins installed on the machine running the tests stay out of them
+os.environ.setdefault("TALKPIPE_COMPOSER_NO_PLUGINS", "1")
 
 if importlib.util.find_spec("PySide6") is None:
     collect_ignore_glob = ["test_composer_*.py"]

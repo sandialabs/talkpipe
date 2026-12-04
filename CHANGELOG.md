@@ -13,6 +13,16 @@
   extra is deliberately not part of `all`, so no existing install gains Qt.
   Without it the command is present and says what to install. See
   `docs/api-reference/chatterlang-composer.md`.
+- **Composer plugins.** A package can add to the composer through the
+  `talkpipe.composer.plugins` entry-point group: a callable that receives
+  the window's `Composer` (`talkpipe.app.composer.api`), which reads the
+  workflow (script, steps with their types and problems, what fits after a
+  step), edits it through the same checked, undoable paths as the window
+  (add, link, set parameters, remove, import a script), runs it and listens
+  for changes, and adds panels (`add_pane`, by default a column on the
+  right) and Plugins-menu entries. A failing plugin is listed under
+  Problems; `--no-plugins` or `TALKPIPE_COMPOSER_NO_PLUGINS=1` starts
+  without any.
 - **Deprecated: `chatterlang_workbench`.** It keeps working and is still
   installed, but prints a deprecation notice on start (and raises a
   `DeprecationWarning` from `main()`), gets no new features and will be

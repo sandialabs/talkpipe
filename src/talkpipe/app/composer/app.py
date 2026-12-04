@@ -17,6 +17,11 @@ def main(argv: list[str] | None = None) -> int:
         "workflow", nargs="?", help="a saved workflow (.tpflow) to open"
     )
     parser.add_argument(
+        "--no-plugins",
+        action="store_true",
+        help="start without the installed composer plugins",
+    )
+    parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
@@ -39,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("talkpipe composer")
-    window = MainWindow()
+    window = MainWindow(load_plugins=not args.no_plugins)
     if args.workflow:
         try:
             window.load(args.workflow)

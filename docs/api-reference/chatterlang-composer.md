@@ -313,6 +313,88 @@ give talkpipe its defaults once (`default_model_name` and
 provider's client library is a talkpipe extra, for example
 `pip install 'talkpipe[ollama]'`; a run that lacks one says which to install.
 
+## Plugins
+
+A plugin adds to the composer from a package of its own: a panel, menu
+entries, anything that reads or edits the workflow. The composer knows
+nothing about a plugin beyond how to start it, so a plugin can depend on
+libraries talkpipe does not.
+
+A plugin is a callable that receives the window's `Composer`:
+
+```python
+# my_package/composer.py
+from PySide6.QtWidgets import QPlainTextEdit
+
+
+def plugin(composer):
+    view = QPlainTextEdit(readOnly=True)
+
+    def show():
+        view.setPlainText(
+            "\n".join(f"{s['name']} emits {s['emits']}" for s in composer.steps())
+        )
+
+    composer.changed.connect(show)
+    composer.add_pane("Types", view)  # a column on the right
+    composer.add_action("Tidy and run", lambda: (composer.tidy(), composer.run()))
+```
+
+and a package offers it through an entry point:
+
+```toml
+[project.entry-points."talkpipe.composer.plugins"]
+types = "my_package.composer:plugin"
+```
+
+Installed in the same environment, it starts with every composer window.
+Help ▸ About lists the plugins that are running. One that cannot be imported
+or raises while starting is listed under Problems, and the composer carries
+on without it. `chatterlang_composer --no-plugins`, or the environment
+variable `TALKPIPE_COMPOSER_NO_PLUGINS=1` (or `composer_no_plugins` in `~/.talkpipe.toml`), starts without any. Whatever the
+callable returns is kept for the life of the window, and its `close()`, if
+it has one, is called when the window closes. Code that is already running
+(a module file listed under Settings, a test) can call
+`talkpipe.app.composer.plugins.register(name, plugin)` instead of declaring
+an entry point.
+
+A plugin is Python code running inside the composer with your rights:
+install only plugins you trust.
+
+### What a plugin can do
+
+Everything is on the `Composer` object (`talkpipe.app.composer.api`). Steps
+are named by their id (`"n3"`). Every edit goes through the same code as the
+matching action in the window: it is checked the same way, shows on the
+canvas at once, and the user can undo it. A call that cannot be carried out
+raises `WorkflowError` with the reason and changes nothing.
+
+| | |
+|---|---|
+| **Read** | `script()`, `steps()`, `step(id)`, `workflow()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)` |
+| **Edit** | `add_step(name, kind, after, params)`, `set_param(id, name, value)`, `set_params(id, {...})`, `remove_step(id)`, `link(up, down)`, `unlink(up, down)`, `select(id)`, `import_script(text, replace)`, `clear()`, `tidy()`, `undo()`, `redo()` |
+| **Run** | `run()`, `stop()`, `is_running()`, `output()` |
+| **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `say(text)` |
+| **Signals** | `changed`, `selection_changed(id)`, `run_started(mode)`, `run_output(text)`, `run_finished(mode, code)` |
+
+- `steps()` lists each step with its parameters, the ids of its inputs and
+  outputs, what it receives and emits, and its problems; `fits_after(id)`
+  says for every segment whether it fits after that step and which
+  parameters talkpipe would set to make it fit.
+- `add_step(..., after=id)` links the step in exactly as double-clicking a
+  component does with that step selected, including the automatic `field`
+  suggestion. `kind` may also be `"variable"`, `"fork"` or `"loop"`.
+- `add_pane` puts the widget in a column of its own to the right of the
+  Selected step panel; further panes share that column as tabs.
+  `area="left"` or `"bottom"` adds it as a tab beside the Components or the
+  Workflow panel. The user can move, float and close it like any panel, and
+  it is listed in the View menu.
+- Call all of it from the Qt (main) thread. A plugin that works in another
+  thread, as one that waits on a language model should, hands its results
+  back with a signal.
+- `composer.window` is the main window itself, for whatever the list above
+  does not cover. It is not part of the stable surface.
+
 ## Limits
 
 - Named forks (`-> name`) and a fork branch with its own source are not

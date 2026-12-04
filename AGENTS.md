@@ -64,3 +64,7 @@ absent. Its tests (`tests/talkpipe/app/composer`) are not collected without
 PySide6, so develop with `uv sync --all-extras` or
 `pip install -e ".[dev,all,composer]"`. `chatterlang_workbench` is deprecated
 in its favour: fix bugs there, add features to the composer.
+Plugins reach the composer only through `talkpipe.app.composer.api.Composer`
+(entry-point group `talkpipe.composer.plugins`); treat its methods and
+signals as public API when changing the window, and keep anything
+plugin-specific (an agent, a provider) out of talkpipe itself.

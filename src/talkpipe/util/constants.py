@@ -87,3 +87,6 @@ WORKBENCH_API_KEY = "workbench_api_key"
 WORKBENCH_LLM_SUGGESTIONS = "workbench_llm_suggestions"
 WORKBENCH_SUGGEST_SOURCE = "workbench_suggest_source"
 WORKBENCH_SUGGEST_MODEL = "workbench_suggest_model"
+
+# Start chatterlang_composer without its installed plugins
+COMPOSER_NO_PLUGINS = "composer_no_plugins"
