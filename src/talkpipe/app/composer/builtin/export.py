@@ -18,6 +18,7 @@ from typing import Any
 
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
@@ -215,13 +216,16 @@ def _expression(run: Run, imports: _Imports, indent: str) -> str:
     return f"\n{indent}| ".join(parts)
 
 
-def _pipe_form(workflow: Workflow, imports: _Imports) -> str:
+def _pipe_form(workflow: Workflow, imports: _Imports, function: bool) -> str:
     """The whole workflow as one expression. Raises ``_NoPipeForm``."""
     if workflow.loops:
         raise _NoPipeForm("it has a loop")
     pipelines = [run for run in _pipelines(workflow) if run]
     if len(pipelines) != 1:
         raise _NoPipeForm("it is made of several pipelines")
+    if function and len(pipelines[0]) == 1 and not takes_input(workflow):
+        # only what has a segment in it has as_function
+        raise _NoPipeForm("a source on its own has no as_function")
     return _expression(pipelines[0], imports, "    ")
 
 
@@ -231,7 +235,9 @@ def _script_literal(script: str) -> str:
     return f'"""\\\n{script}\n"""'
 
 
-def _building(workflow: Workflow) -> tuple[list[str], list[str], list[str]]:
+def _building(
+    workflow: Workflow, function: bool = False
+) -> tuple[list[str], list[str], list[str]]:
     """The import lines, what the file sets up once, and the statements
     that leave the pipeline in ``pipeline``: with the pipe API where the
     workflow allows it, else by compiling its script."""
@@ -242,13 +248,12 @@ def _building(workflow: Workflow) -> tuple[list[str], list[str], list[str]]:
         loader = imports.name("talkpipe.util.config", "load_module_file")
         once.append(f"{loader}({module!r}, fail_on_missing=True)")
     try:
-        expression = _pipe_form(workflow, imports)
+        expression = _pipe_form(workflow, imports, function)
     except _NoPipeForm as reason:
         compiler = imports.name("talkpipe.chatterlang", "compile")
         script = workflow_script(workflow).text
         once += [
-            f"# The workflow is compiled from its script: {reason}, which the",
-            "# pipe API has no form of its own for.",
+            f"# The workflow is compiled from its script, because {reason}.",
             f"SCRIPT = {_script_literal(script)}",
         ]
         body.append(f"pipeline = {compiler}(SCRIPT)")
@@ -288,38 +293,80 @@ def python_module(workflow: Workflow, name: str = "workflow") -> str:
     )
 
 
-def python_function(workflow: Workflow, name: str = "workflow") -> str:
-    """A Python function that runs the workflow and returns what it emits."""
-    imports, once, body = _building(workflow)
+def python_function(
+    workflow: Workflow,
+    name: str = "workflow",
+    single_in: bool = False,
+    single_out: bool = False,
+) -> str:
+    """A Python function that runs the workflow, made with the pipeline's
+    ``as_function``.
+
+    ``single_in``: the function takes one item instead of an iterable of
+    items (a workflow that starts with a source takes nothing either way).
+    ``single_out``: it returns the one item emitted instead of a list.
+    """
+    imports, once, body = _building(workflow, function=True)
     indented = "\n".join(body).replace("\n", "\n    ")
-    if takes_input(workflow):
-        signature = f"def {identifier(name)}(items: Iterable[Any]) -> list[Any]:"
-        imports.insert(
-            0, "from collections.abc import Iterable\nfrom typing import Any\n"
+    fed = takes_input(workflow)
+    single_in = single_in and fed
+    argument = ("item: Any" if single_in else "items: Iterable[Any]") if fed else ""
+    returns = "Any" if single_out else "list[Any]"
+    given = (" on one item" if single_in else " on ``items``") if fed else ""
+    doc = [
+        f"Run the workflow{given} and return "
+        + ("the one item it emits." if single_out else "what it emits, as a list."),
+        "",
+    ]
+    if single_out:
+        doc += [
+            "Raises ``ValueError`` when it emits no item, or more than one.",
+            "",
+        ]
+    doc += [
+        "The pipeline is built on every call, so nothing (a conversation,",
+        "an accumulated list) carries over from one call to the next.",
+    ]
+    typing = ["from typing import Any"]
+    if fed and not single_in:
+        typing.insert(0, "from collections.abc import Iterable")
+    options = [
+        "# as_function makes a plain function of the pipeline. Change its",
+        "# options to change what that function takes and returns:",
+    ]
+    if fed:
+        options.append(
+            "#   single_in=True   it takes one item; False: an iterable of items"
         )
-        doc = "Run the workflow on ``items`` and return what it emits."
-        call = "return list(pipeline(items))"
-    else:
-        signature = f"def {identifier(name)}() -> list[Any]:"
-        imports.insert(0, "from typing import Any\n")
-        doc = "Run the workflow and return what it emits."
-        call = "return list(pipeline())"
+    options += [
+        "#   single_out=True  it returns the one item emitted, and raises",
+        "#                    ValueError unless there is exactly one;",
+        "#                    False: a list of everything emitted",
+    ]
+    if not fed:
+        options.append(
+            "# (single_in does not apply: this workflow starts with a source.)"
+        )
+    arguments = (f"single_in={single_in}, " if fed else "") + f"single_out={single_out}"
+    passed = ("item" if single_in else "items") if fed else ""
     return "\n".join(
         [
             f'"""{name}: a workflow exported from the ChatterLang Composer."""',
+            "",
+            *typing,
             "",
             *imports,
             *(["", *once] if once else []),
             "",
             "",
-            signature,
-            f'    """{doc}',
-            "",
-            "    The pipeline is built on every call, so nothing (a conversation,",
-            "    an accumulated list) carries over from one call to the next.",
+            f"def {identifier(name)}({argument}) -> {returns}:",
+            f'    """{doc[0]}',
+            *(f"    {line}" if line else "" for line in doc[1:]),
             '    """',
             f"    {indented}",
-            f"    {call}",
+            *(f"    {line}" for line in options),
+            f"    run = pipeline.as_function({arguments})",
+            f"    return run({passed})",
             "",
         ]
     )
@@ -402,14 +449,22 @@ def compose_service(workflow: Workflow, name: str = "workflow") -> str:
     return "\n".join(lines) + "\n"
 
 
-def export(kind: str, workflow: Workflow, name: str = "workflow") -> str:
-    """The workflow in one of :data:`FORMATS`."""
+def export(
+    kind: str,
+    workflow: Workflow,
+    name: str = "workflow",
+    single_in: bool = False,
+    single_out: bool = False,
+) -> str:
+    """The workflow in one of :data:`FORMATS`. ``single_in`` and
+    ``single_out`` are for the Python function: see :func:`python_function`.
+    """
     if not any(flatten(run) for run in _pipelines(workflow)) and not workflow.loops:
         return EMPTY
     if kind == PYTHON:
         return python_module(workflow, name)
     if kind == FUNCTION:
-        return python_function(workflow, name)
+        return python_function(workflow, name, single_in, single_out)
     if kind == SHELL:
         return shell_command(workflow)
     if kind == COMPOSE:
@@ -431,6 +486,17 @@ class ExportPane(QWidget):
             "What the function, the service and the saved file are called. "
             "Empty: the workflow's file name."
         )
+        self.single_in = QCheckBox("Takes one item")
+        self.single_in.setToolTip(
+            "The function takes one item instead of a list of items "
+            "(as_function's single_in)"
+        )
+        self.single_out = QCheckBox("Returns one item")
+        self.single_out.setToolTip(
+            "The function returns the one item the workflow emits instead of "
+            "a list, and raises ValueError unless there is exactly one "
+            "(as_function's single_out)"
+        )
         self.text = QPlainTextEdit()
         self.text.setReadOnly(True)
         self.text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
@@ -446,11 +512,18 @@ class ExportPane(QWidget):
         buttons.addWidget(self.copy_button)
         buttons.addWidget(self.save_button)
         layout = QVBoxLayout(self)
+        options = QHBoxLayout()
+        options.addWidget(self.single_in)
+        options.addWidget(self.single_out)
+        options.addStretch(1)
         layout.addLayout(top)
+        layout.addLayout(options)
         layout.addWidget(self.text, 1)
         layout.addLayout(buttons)
         self.kind.currentTextChanged.connect(lambda _text: self.refresh())
         self.name.textChanged.connect(lambda _text: self.refresh())
+        self.single_in.toggled.connect(lambda _on: self.refresh())
+        self.single_out.toggled.connect(lambda _on: self.refresh())
         self.copy_button.clicked.connect(self.copy)
         self.save_button.clicked.connect(self.save_dialog)
         composer.changed.connect(self.refresh)
@@ -466,7 +539,18 @@ class ExportPane(QWidget):
 
     def refresh(self) -> None:
         workflow = Workflow.from_dict(self.composer.workflow())
-        text = export(self.kind.currentText(), workflow, self.chosen_name())
+        function = self.kind.currentText() == FUNCTION
+        self.single_in.setVisible(function)
+        self.single_out.setVisible(function)
+        # a workflow that starts with a source is given nothing
+        self.single_in.setEnabled(takes_input(workflow))
+        text = export(
+            self.kind.currentText(),
+            workflow,
+            self.chosen_name(),
+            self.single_in.isChecked(),
+            self.single_out.isChecked(),
+        )
         if text != self.text.toPlainText():
             self.text.setPlainText(text)
 

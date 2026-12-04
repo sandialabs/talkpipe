@@ -36,7 +36,8 @@
   values to try, and changes them: in the file (only that key's line is
   rewritten) or as an environment variable for the session, which the
   workflows the composer runs inherit. **Export** shows the workflow as a
-  ChatterLang script, pipe-API Python, a Python function, a
+  ChatterLang script, pipe-API Python, a Python function (made with
+  `as_function`, with its `single_in` and `single_out` to choose), a
   `chatterlang_script` command or a compose service, to copy or save.
   `Composer.path()` is new: the file the workflow was opened from or saved
   to.

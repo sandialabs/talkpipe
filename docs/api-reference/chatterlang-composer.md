@@ -411,9 +411,16 @@ the workflow changes, with **Copy** and **Save…**:
 |---|---|
 | ChatterLang script | The script, as File ▸ Export writes it |
 | Python (pipe API) | A Python file that builds the same pipeline with talkpipe's classes and `\|`, and runs it |
-| Python function | A function that runs the workflow and returns what it emits as a list; it takes `items` when the workflow starts with a segment |
+| Python function | A function that runs the workflow, made with the pipeline's `as_function`; it takes `items` when the workflow starts with a segment and returns what the workflow emits as a list |
 | Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |
 | Compose service | A compose file for talkpipe's container image: `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
+
+For the Python function, **Takes one item** and **Returns one item** set
+`as_function`'s `single_in` and `single_out`: the function then takes one
+item instead of an iterable, and returns the one item the workflow emits
+instead of a list (raising `ValueError` unless there is exactly one). The
+exported code carries a comment on both options, so they can be changed
+there as well.
 
 **Name** sets what the function, the service and the saved file are called;
 left empty it is the workflow's file name. A workflow with variables, a
