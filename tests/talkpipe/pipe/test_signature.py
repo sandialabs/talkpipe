@@ -14,6 +14,7 @@ from talkpipe.pipe.signature import (
     IO,
     MISSING,
     NONE,
+    PATH,
     STR,
     UNKNOWN,
     UNRESOLVED,
@@ -472,6 +473,18 @@ class TestCheck:
     def test_union_is_only_possible(self):
         (diag,) = check(union(STR, NONE), IO(requires=(Requires(STR),)))
         assert diag.severity == "possible"
+
+    def test_text_where_a_number_is_needed_suggests_cast(self):
+        (diag,) = check(STR, IO(requires=(Requires(union(INT, FLOAT)),)), "scale")
+        assert diag.severity == "mismatch"
+        assert 'cast[cast_type="int"]' in diag.message
+
+    def test_plain_text_where_a_path_is_needed_reads_as_possible(self):
+        (diag,) = check(STR, IO(requires=(Requires(PATH),)), "readFile")
+        assert diag.severity == "possible"
+        assert "but receives" not in diag.message
+        assert "may or may not be" in diag.message
+        assert 'cast[cast_type="path"]' in diag.message
 
     def test_set_as_on_union_of_record_and_string(self):
         sig = field_io(Params({"set_as": "x"}), UNKNOWN, STR)

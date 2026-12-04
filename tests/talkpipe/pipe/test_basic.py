@@ -904,6 +904,17 @@ def test_concat_with_set_as():
     assert result == {"a": "hello", "b": "world", "combined": "hello world"}
 
 
+def test_concat_warns_about_a_missing_field(caplog):
+    """A missing field still reads as "None", but is reported."""
+    import logging
+
+    c = basic.concat(fields="a,missing", delimiter=" ")
+    c = c.as_function(single_in=True, single_out=True)
+    with caplog.at_level(logging.WARNING):
+        assert c({"a": "hello"}) == "hello None"
+    assert any("no field 'missing'" in r.getMessage() for r in caplog.records)
+
+
 def test_longestStr_with_none_field():
     """Test longestStr when field is None or missing."""
     f = basic.longestStr(field_list="x,y,z")

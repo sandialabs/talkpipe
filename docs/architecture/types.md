@@ -126,7 +126,8 @@ validates them as `str`, and nothing changes at run time. The format never
 makes a pipeline fail a check, because any string may be a path. A path
 fits where `str` is wanted. A plain `str` where a path or a web address is
 wanted, like a path where a web address is wanted, is *possible*: tools show
-it as doubtful (amber in the composer), and compiling a script reports
+it as doubtful (amber in the composer, explained as "may or may not be
+that", with the `cast` that settles it), and compiling a script reports
 nothing, since only mismatches are reported.
 
 To say that a string is a path or a web address, cast it: `cast` takes
@@ -387,7 +388,7 @@ print(list(pipeline()))
 The message names the segment, what it needs and what it receives:
 
 ```text
-ChatterLang, line 1, column 31: scale needs int | float in the incoming item, but receives str. (Type check: if the component's declared types are wrong, fix its item annotations or its @declare_io; to turn the check off set TALKPIPE_type_check=off.)
+ChatterLang, line 1, column 31: scale needs int | float in the incoming item, but receives str. Convert it first, e.g. cast[cast_type="int"]. (Type check: if the component's declared types are wrong, fix its item annotations or its @declare_io; to turn the check off set TALKPIPE_type_check=off.)
 ```
 
 - **The pipeline is wrong** (the usual case): change it so the segment gets

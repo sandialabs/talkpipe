@@ -524,6 +524,40 @@ def test_parse_unknown_args():
     assert kwargs == expected_kwargs
 
 
+def test_parse_unknown_args_key_equals_value():
+    """--key=value is the same as --key value, not a flag named "key=value"."""
+    args = ["--greeting=hello world", "--count=3", "--ratio=0.5", "--on=true"]
+    args += ["--url=http://h/?a=b", "--next", "x", "--empty="]
+    assert talkpipe.util.config.parse_unknown_args(args) == {
+        "greeting": "hello world",
+        "count": 3,
+        "ratio": 0.5,
+        "on": True,
+        "url": "http://h/?a=b",
+        "next": "x",
+        "empty": "",
+    }
+
+
+def test_get_config_ignore_env_is_not_cached(monkeypatch, tmp_path):
+    """A file-only read must not become the configuration everyone else sees."""
+    path = tmp_path / "talkpipe.toml"
+    path.write_text('in_file = "yes"\n')
+    monkeypatch.setenv("TALKPIPE_FROM_ENV", "set")
+    try:
+        talkpipe.util.config.reset_config()
+        file_only = talkpipe.util.config.get_config(path=str(path), ignore_env=True)
+        assert file_only == {"in_file": "yes"}
+        cfg = talkpipe.util.config.get_config(path=str(path))
+        assert cfg["from_env"] == "set"
+        # and a cached configuration does not leak into a file-only read
+        assert "from_env" not in talkpipe.util.config.get_config(
+            path=str(path), ignore_env=True
+        )
+    finally:
+        talkpipe.util.config.reset_config()
+
+
 def test_configure_logging_files_only(tmp_path):
     """logger_files without logger_levels must not fail and must log at the
     logger's effective level."""

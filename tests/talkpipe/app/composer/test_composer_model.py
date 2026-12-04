@@ -10,6 +10,7 @@ from talkpipe.app.composer.script import (
     parse_value,
     script_into,
     script_up_to,
+    value_text,
     workflow_script,
 )
 
@@ -94,12 +95,20 @@ def test_round_trips_through_json():
         ("true", "str", "true"),
         ("@docs", "str", Reference("@docs")),
         ("$model", "str | None", Reference("$model")),
+        ('""', "str", ""),
     ],
 )
 def test_parse_value(text, annotation, expected):
     value = parse_value(text, annotation)
     assert value == expected
     assert type(value) is type(expected)
+
+
+def test_the_empty_string_survives_the_form():
+    # shown as "" so that storing the form again keeps it, not "not set"
+    assert value_text("") == '""'
+    assert parse_value(value_text(""), "str") == ""
+    assert value_text(None) == ""
 
 
 def test_values_are_written_as_chatterlang_literals():

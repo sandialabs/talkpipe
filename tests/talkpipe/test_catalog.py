@@ -160,3 +160,10 @@ class TestCanFollow:
         json.dumps([c.to_dict() for c in catalog.can_follow(READ_FILE)])
         text = catalog.describe_candidates(catalog.can_follow(READ_FILE))
         assert 'llmPrompt[field="content"] -> str' in text
+
+
+def test_an_unknown_fit_that_waits_on_a_required_parameter_says_so():
+    found = {c.name: c for c in catalog.can_follow('INPUT FROM echo[data="1"]')}
+    assert found["cast"].fit == "unknown"
+    assert found["cast"].note == "what it emits depends on cast_type, not set yet"
+    assert found["lambda"].note == "declares no input or output types"

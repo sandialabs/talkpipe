@@ -24,7 +24,7 @@ chatterlang_script --script "script_content" [options]
 | `--logger_files` | string | Logger file output configuration in format 'logger:file,logger:file,...' |
 | `--verbose` | flag | Show the full Python traceback on compile and runtime errors instead of just the one-line `Error: ...` message |
 | `--stdin` | flag | Feed each line of standard input (trailing newline stripped) to the script as one input item. The script must start with `\|` (no `INPUT FROM` source); see [Reading standard input](#reading-standard-input) |
-| `--<key>` | any | Any additional argument becomes a configuration value accessible via `$key` syntax in the script |
+| `--<key>` | any | Any additional argument (`--key value` or `--key=value`) becomes a configuration value accessible via `$key` syntax in the script |
 
 ## Script Sources
 
@@ -66,8 +66,10 @@ printf 'hello\nworld\n' | chatterlang_script --stdin --script '| print'
 # hello
 # world
 
-cat notes.txt | chatterlang_script --stdin --script '| llmPrompt[system_prompt="Summarize"] | print'
+cat notes.txt | chatterlang_script --stdin --script '| llmPrompt[model="llama3.2", source="ollama", system_prompt="Summarize"] | print'
 ```
+
+(The second example uses Ollama; any provider works with its own `model` and `source`, or leave both out once `default_model_name` and `default_model_source` are configured.)
 
 Without `--stdin`, standard input is not read. Passing `--stdin` with a script that has its own `INPUT FROM` source is an error (exit status 1), since one of the two inputs would otherwise be silently ignored.
 

@@ -365,6 +365,11 @@ def save_to_file(key: str, value: Any, path: str | Path = CONFIG_PATH) -> None:
     be. Raises ``ValueError`` or ``OSError``, leaving the file as it was."""
     if setting_for(key).variable:
         raise ValueError(f"{key} is read from the environment only.")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", key):
+        raise ValueError(
+            f"'{key}' cannot be the name of a setting: use letters, digits and _, "
+            "starting with a letter, so that a step can read it as $name."
+        )
     _rewrite(path, key, value, remove=False)
 
 

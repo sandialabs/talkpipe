@@ -281,6 +281,8 @@ def test_runtime_error_names_the_step_it_came_from(capsys, tmp_path):
 def test_reading_an_unset_variable_says_so_and_names_it(capsys):
     """INPUT FROM @name before anything was stored there names the variable
     and the fix, and is not blamed on the segment after it."""
+    from talkpipe.chatterlang.compiler import UnsetVariableError
+
     with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
         mock_args.return_value = (_mock_namespace("INPUT FROM @nothing | print"), [])
         with pytest.raises(SystemExit) as excinfo:
@@ -290,3 +292,29 @@ def test_reading_an_unset_variable_says_so_and_names_it(capsys):
     assert first.startswith("Error: Nothing has been stored in @nothing")
     assert "'| @nothing'" in first
     assert first.endswith("(in segment '@nothing')")
+    assert issubclass(UnsetVariableError, KeyError)  # what it raised before
+
+
+def test_key_equals_value_on_the_command_line_sets_the_value(capsys, monkeypatch):
+    # --name=value used to become a flag called "name=value"
+    from talkpipe.util.config import reset_config
+
+    reset_config()
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "chatterlang_script",
+            "--script",
+            "INPUT FROM $greeting | print",
+            "--greeting=hi there",
+        ],
+    )
+    main()
+    assert capsys.readouterr().out == "hi there\n"
+
+
+def test_help_says_how_to_pass_a_configuration_value(capsys, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["chatterlang_script", "--help"])
+    with pytest.raises(SystemExit):
+        main()
+    assert "$name" in capsys.readouterr().out

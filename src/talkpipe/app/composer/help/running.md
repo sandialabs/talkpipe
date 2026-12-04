@@ -9,7 +9,8 @@ one runs silently.
 - Several pipelines run one after another, top of the canvas first. The
   Script tab shows the order.
 - A pipeline that **starts with a segment** takes its input from the box
-  under the output, one item per line.
+  under the output, one item per line. Each line is plain text, so a first
+  step that reads a form field gets nothing: test that with Serve.
 - A pipeline that starts with the **prompt** source is a conversation: type a
   line under the output and press Enter, as often as you like. *End input*
   finishes it.

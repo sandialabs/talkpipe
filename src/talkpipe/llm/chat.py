@@ -40,6 +40,9 @@ from .prompt_adapter_base import AbstractLLMPromptAdapter
 
 logger = logging.getLogger(__name__)
 
+#: What a field the item does not have reads as, to tell it from None.
+_MISSING = object()
+
 PROMPT_ADAPTER_COMPAT_KWARG_DEFAULTS = {
     "memory_mode": "full",
     "unsummarized_message_count": 6,
@@ -280,7 +283,16 @@ class LLMPrompt(AbstractSegment[Any, Any]):
         for item in input_iter:
             logger.debug(f"Processing input item: {item}")
             if self.field is not None:
-                prompt = extract_property(item, self.field)
+                prompt = extract_property(item, self.field, default=_MISSING)
+                if prompt is _MISSING:
+                    # kept as None for compatibility, but never silently: the
+                    # model would otherwise be sent the text "None"
+                    logger.warning(
+                        f"{type(self).__name__}: the item has no field "
+                        f"'{self.field}' (its type is {type(item).__name__}), so the "
+                        "model is sent 'None'. Check field=."
+                    )
+                    prompt = None
                 logger.debug(f"Extracted prompt from field {self.field}: {prompt}")
             else:
                 prompt = item

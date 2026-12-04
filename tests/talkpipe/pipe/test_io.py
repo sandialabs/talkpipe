@@ -825,3 +825,10 @@ def test_deleteFile_compiler_integration(tmpdir):
     # Files should be deleted
     assert not os.path.exists(str(file1))
     assert not os.path.exists(str(file2))
+
+
+def test_echo_with_an_empty_delimiter_emits_the_whole_string():
+    """delimiter="" is how ChatterLang says "do not split" (None cannot be written)."""
+    script = compiler.compile('INPUT FROM echo[data="a, b", delimiter=""]')
+    assert list(script()) == ["a, b"]
+    assert list(io.echo(data="a, b", delimiter=None)()) == ["a, b"]

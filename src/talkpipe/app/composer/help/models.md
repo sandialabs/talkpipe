@@ -25,7 +25,8 @@ lasts until the composer is closed.
 - **Ollama**: Ollama running, and the model pulled (`ollama pull llama3.2`).
   If it runs on another machine, set `OLLAMA_SERVER_URL` in Settings.
 - **OpenAI** and **Anthropic**: the provider's API key in the environment
-  (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) before the composer starts.
+  (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) before the composer starts, or
+  set for this session in Settings.
 
 Each provider is also an install extra, for example
 `pip install "talkpipe[ollama]"`.

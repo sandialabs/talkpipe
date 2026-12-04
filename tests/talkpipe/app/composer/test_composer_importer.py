@@ -44,9 +44,24 @@ def test_several_pipelines_are_rows():
 
 
 def test_a_quoted_source_is_the_echo_source():
-    w = workflow_from_script('INPUT FROM "a,b" | print')
+    w = workflow_from_script('INPUT FROM "ab" | print')
     assert w.chains()[0][0].name == "echo"
-    assert w.chains()[0][0].params == {"data": "a,b"}
+    assert w.chains()[0][0].params == {"data": "ab"}
+
+
+def test_a_quoted_source_with_commas_still_emits_one_item():
+    """INPUT FROM "a, b" emits the text whole; echo would split it at commas."""
+    from talkpipe.chatterlang import compile as compile_
+
+    w = workflow_from_script('INPUT FROM "Hello, World!" | print')
+    assert w.chains()[0][0].params == {"data": "Hello, World!", "delimiter": ""}
+    script = workflow_script(w).text
+    assert list(compile_(script)()) == ["Hello, World!"]
+    keyed = workflow_from_script("INPUT FROM $greeting | print")
+    assert keyed.chains()[0][0].params == {
+        "data": Reference("$greeting"),
+        "delimiter": "",
+    }
 
 
 def test_references_constants_and_arrays_are_kept():

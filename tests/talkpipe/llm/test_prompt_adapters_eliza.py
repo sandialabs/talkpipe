@@ -132,3 +132,18 @@ def test_eliza_segment_ignores_max_tokens_without_warning(caplog):
     assert list(prompt(["hello"]))
     assert isinstance(next(iter(score(["hello"]))), LlmScore.Score)
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def test_llmprompt_warns_when_its_field_is_missing(caplog):
+    # a misspelled field used to send the text "None" to the model silently
+    prompt = LLMPrompt(model="eliza", source="eliza", field="contents")
+    with caplog.at_level(logging.WARNING):
+        assert len(list(prompt([{"content": "hello"}]))) == 1
+    warned = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert any("no field 'contents'" in m and "dict" in m for m in warned)
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        # a field that is there but holds None is not a missing field
+        list(LLMPrompt(model="eliza", source="eliza", field="x")([{"x": None}]))
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]

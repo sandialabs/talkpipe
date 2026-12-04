@@ -583,6 +583,55 @@ def test_parse_error_without_missing_separator_has_no_separator_hint():
 
 
 @pytest.mark.parametrize(
+    ("script", "hint"),
+    [
+        ('INPUT FROM "say \\"hi\\"" | print', "no backslash escapes"),
+        ('| lambda[expression="item[\\"text\\"]"] | print', "no backslash escapes"),
+        (
+            (
+                "CONST n = 2; INPUT FROM range[lower=0, upper=2] | @d; "
+                "LOOP n TIMES { INPUT FROM @d | print }"
+            ),
+            "LOOP takes a whole number",
+        ),
+        ('input from echo[data="a"] | print', "INPUT, not input"),
+        ('const x = 1; INPUT FROM echo[data="a"] | print', "CONST, not const"),
+        (
+            "INPUT FROM range[lower=0, upper=2] | @d; loop 2 times { INPUT FROM @d }",
+            "LOOP, not loop",
+        ),
+    ],
+)
+def test_parse_error_hints_for_quotes_loop_counts_and_keywords(script, hint):
+    with pytest.raises(compiler.CompileError) as excinfo:
+        compiler.compile(script)
+    assert hint in str(excinfo.value)
+
+
+def test_doubled_quotes_put_a_quote_in_a_string():
+    """The documented way to write a quote inside a string."""
+    assert list(compiler.compile('INPUT FROM "say ""hi""" | print')()) == ['say "hi"']
+    assert list(compiler.compile("INPUT FROM 'it''s' | print")()) == ["it's"]
+
+
+def test_a_constant_used_as_a_source_is_named_as_a_constant():
+    with pytest.raises(compiler.CompileError) as excinfo:
+        compiler.compile('CONST p = "x"; INPUT FROM p | print')
+    msg = str(excinfo.value)
+    assert "'p' is a CONST" in msg
+    assert "Available sources" not in msg
+
+
+def test_an_unset_variable_suggests_a_stored_one():
+    script = compiler.compile(
+        'INPUT FROM echo[data="a"] | @data; INPUT FROM @Data | print'
+    )
+    with pytest.raises(compiler.UnsetVariableError, match="Did you mean @data") as e:
+        list(script())
+    assert "case-sensitive" in str(e.value)
+
+
+@pytest.mark.parametrize(
     ("script", "column", "expected"),
     [
         (

@@ -64,13 +64,16 @@ def format_value(value: Any) -> str:
 def parse_value(text: str, annotation: str = "") -> Any:
     """What the user typed for a parameter, as the value to store.
 
-    Empty text means "not set" (``None``). ``@name`` and ``$name`` are kept
-    as references. Otherwise the parameter's type decides: a number or a
+    Empty text means "not set" (``None``); ``""`` is the empty string, for a
+    parameter such as echo's ``delimiter`` where that differs. ``@name`` and
+    ``$name`` are kept as references. Otherwise the parameter's type decides: a number or a
     boolean when it takes one and the text is one, else the text itself.
     """
     stripped = text.strip()
     if not stripped:
         return None
+    if stripped == '""':
+        return ""
     if _REFERENCE.fullmatch(stripped):
         return Reference(stripped)
     kinds = {part.strip() for part in annotation.replace("Optional", "").split("|")}
@@ -90,6 +93,8 @@ def value_text(value: Any) -> str:
     """The text to show in an editor for a stored value."""
     if value is None:
         return ""
+    if value == "":
+        return '""'
     return str(value)
 
 

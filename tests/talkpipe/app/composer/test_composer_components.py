@@ -39,6 +39,16 @@ def test_components_carry_their_types():
     assert not components.find_component("lambda", "segment").declared
 
 
+def test_types_that_wait_on_a_required_parameter_are_not_called_undeclared():
+    """cast emits whatever cast_type says: not "does not declare its types"."""
+    by_name = {(c.kind, c.name): c for c in components.load_components()}
+    cast = by_name[("segment", "cast")]
+    assert cast.declared
+    assert cast.emits == "depends on cast_type"
+    # lambda's types are unknown whatever its optional parameters say
+    assert not by_name[("segment", "lambda")].declared
+
+
 def test_fits_after_a_pipeline():
     fits = components.fits_after('INPUT FROM echo[data="a.pdf"]\n| readFile')
     assert fits["llmPrompt"].status == "yes"

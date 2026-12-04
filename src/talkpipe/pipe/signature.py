@@ -1229,13 +1229,42 @@ def check(upstream: Type, signature: IO, component: str = "") -> list[Diagnostic
                 severity="mismatch" if verdict is Fit.NO else "possible",
                 message=(
                     f"{label} needs {describe(req.type)} in {_where(req)}, "
-                    f"but receives {describe(actual)}."
+                    + (
+                        f"but receives {describe(actual)}."
+                        if verdict is Fit.NO
+                        else f"and receives {describe(actual)}, which may or "
+                        "may not be that."
+                    )
+                    + _conversion_hint(actual, req.type, verdict)
                 ),
                 component=component,
                 param=req.param,
             )
         )
     return found
+
+
+def _conversion_hint(actual: Type, wanted: Type, verdict: Fit) -> str:
+    """How to turn plain text into what a segment wants, when ``cast`` can:
+    a number, or the path or web address a plain string may be."""
+    given = actual.members if isinstance(actual, OneOf) else (actual,)
+    if not all(isinstance(t, Scalar) and t.py is str and not t.format for t in given):
+        return ""
+    wants = [
+        t
+        for t in (wanted.members if isinstance(wanted, OneOf) else (wanted,))
+        if isinstance(t, Scalar)
+    ]
+    kinds = [t.format for t in wants if t.py is str and t.format]
+    if verdict is Fit.MAYBE and kinds:
+        return (
+            f' Plain text may be a {kinds[0]}; put cast[cast_type="{kinds[0]}"] '
+            "before it to say so."
+        )
+    numbers = [t.py.__name__ for t in wants if t.py in (int, float)]
+    if verdict is Fit.NO and numbers:
+        return f' Convert it first, e.g. cast[cast_type="{numbers[0]}"].'
+    return ""
 
 
 def _can_assign(t: Type, name: str) -> Fit:

@@ -90,6 +90,9 @@ def test_the_file_is_created_private_and_read_back(tmp_path):
     assert "not valid TOML" in problem
     with pytest.raises(ValueError, match="environment only"):
         env.save_to_file("OPENAI_API_KEY", "sk", path)
+    with pytest.raises(ValueError, match="cannot be the name of a setting"):
+        env.save_to_file("my flag", "x", path)
+    assert not path.read_text().count("my flag")
 
 
 # -- environment: the session and the listing ------------------------------

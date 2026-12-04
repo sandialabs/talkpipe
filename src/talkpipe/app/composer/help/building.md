@@ -19,7 +19,8 @@ The exception is a fork: see [Forks, loops and variables](topic:flow).
 Select a step and fill in the form on the right. There is nothing to confirm:
 the script follows each keystroke.
 
-- An **empty field** keeps the component's default, shown in grey.
+- An **empty field** keeps the component's default, shown in grey. Type
+  `""` for an empty text value (echo's `delimiter=""`: do not split).
 - **(required)** marks a parameter the step cannot run without.
 - `$name` reads a configuration value, `@name` a variable. Anything else is
   taken as text, a number or true/false according to the parameter's type.

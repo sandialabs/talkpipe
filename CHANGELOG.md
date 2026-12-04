@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+- **Fixed: a file-only configuration read no longer hides the environment.**
+  `get_config(ignore_env=True)` stored its result as the cached
+  configuration, so every later `get_config()` in the process missed all
+  `TALKPIPE_*` variables. In the composer this happened on closing Edit ▸
+  Settings: a value set "for this session" showed as not set in the step
+  form. A file-only read is now made fresh each time and never cached.
+- **`--name=value` works on the command line** wherever `--name value` sets
+  a configuration value for `$name` (`chatterlang_script`,
+  `chatterlang_serve`). It used to become a flag called `name=value`, so the
+  value was silently ignored. `chatterlang_script --help` now mentions
+  these values.
+- **Fixed: Paste Script and Import Script keep a quoted-text source whole.**
+  `INPUT FROM "Hello, World!"` (and `INPUT FROM $key`) became
+  `echo[data=...]`, which split the text at its commas. It now becomes
+  `echo[data=..., delimiter=""]`, and a step's form shows that value as
+  `""` and keeps it (typing `""` sets an empty text value; an empty field
+  is still "not set").
+- **`echo[delimiter=""]` emits the string whole.** The documented way,
+  `delimiter=None`, cannot be written in ChatterLang; an empty delimiter
+  used to fail with "empty separator".
+- **A missing field is no longer silent in `llmPrompt` and `concat`.** A
+  misspelled `field` (`readFile | llmPrompt[field="contents"]`) sent the
+  model the text `None`, and `concat` wrote `None` into its result, without
+  a word. Both still do, for compatibility, but log a warning naming the
+  field and the item's type.
+- **Clearer ChatterLang errors.** A syntax error now gets a hint for a
+  backslash before a quote (strings have no escapes; double the quote), for
+  `LOOP` followed by a constant or `$key` (it takes a number written in the
+  script), and for keywords written in lower case. `INPUT FROM name` where
+  `name` is a `CONST` says it is a constant, and reading an unset
+  `@variable` suggests a stored one with a similar name.
+- **Clearer type-check messages.** A segment that needs a number and
+  receives text is told to `cast[cast_type="int"]` first; a plain string
+  where a path or web address is wanted is described as "may or may not
+  be that", with the `cast` that settles it, instead of reading like a
+  definite mismatch.
+- **Composer: `cast` is no longer called undeclared.** A component whose
+  types depend on a required parameter not yet set is shown as emitting
+  "depends on cast_type" instead of "does not declare its input or output
+  types"; `catalog.can_follow` gives the same note.
+- **Composer: Settings refuses a key that cannot be a `$name`** (one with a
+  space, say) with a message saying so, instead of blaming the file.
+- **Composer: the Python export forms say where each `$key` comes from**, as
+  the shell command already did.
+- **Docs:** ChatterLang's quoting rules (both quote kinds, a doubled quote
+  for a quote inside, no backslash escapes), that keywords are capitals,
+  that `LOOP` takes a literal number, and the `snippet` segment (whose
+  documentation now names its real parameter, `script_source`); that a
+  value from the environment is always text; the composer's Run feeds
+  plain text lines, and a key of your own is saved as text; the composer
+  help agrees with Settings about provider keys; `chatterlang_script`'s
+  standard-input example names a model; the pipe API decorator examples run
+  as written; a reference docstring example no longer uses `->` as an arrow.
 - **Fixed: a dictionary field named like a dict method is read as the
   field.** `field`, `field_list` and the other field paths looked up an
   attribute before the dictionary key, so a field called `items`, `keys` or

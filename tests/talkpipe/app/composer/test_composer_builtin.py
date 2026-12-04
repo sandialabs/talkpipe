@@ -238,6 +238,10 @@ def test_a_configuration_key_is_read_when_the_code_runs(monkeypatch):
     assert "firstN(n=config['how_many'])" in source
     # the function compiles the script, which reads the key itself
     assert "firstN[n=$how_many]" in ex.export(ex.FUNCTION, workflow, "made")
+    # both Python forms say where the value comes from, as the shell form does
+    note = "# $how_many: set how_many = ... in ~/.talkpipe.toml, or TALKPIPE_HOW_MANY"
+    assert note in source
+    assert note in ex.export(ex.FUNCTION, workflow, "made")
     shell = ex.export(ex.SHELL, workflow)
     assert "# $how_many: pass --how_many VALUE, or set TALKPIPE_HOW_MANY." in shell
     compose = yaml.safe_load(ex.export(ex.COMPOSE, workflow))

@@ -14,7 +14,7 @@ import re
 import warnings
 from collections.abc import Iterable, Iterator
 from functools import singledispatch
-from typing import Any
+from typing import Annotated, Any
 
 import networkx as nx
 from parsy import ParseError
@@ -490,6 +490,28 @@ def _format_parse_error(script: str, error: ParseError) -> str:
             "\n    Hint: statements (pipelines, CONST definitions, LOOP blocks) are "
             "separated by `;`, not by newlines. Add a `;` after the previous statement."
         )
+    # A backslash before a quote: ChatterLang strings have no escapes.
+    if re.search(r"\\[\"'][^\"']*$", before):
+        hint = (
+            "\n    Hint: ChatterLang strings have no backslash escapes. To put a "
+            'quote inside a string, double it ("say ""hi""") or use the other '
+            "kind of quote ('say \"hi\"')."
+        )
+    # LOOP takes a number written in the script, not a CONST or a $key.
+    if re.search(r"\bLOOP\s+$", before):
+        hint = (
+            "\n    Hint: LOOP takes a whole number written in the script, e.g. "
+            "LOOP 3 TIMES { ... }; a CONST or $key cannot be used there."
+        )
+    # Keywords are capitals: `input from`, `const`, `loop` read as names.
+    statement = re.split(r"[;{}]", before)[-1]
+    keyword = re.fullmatch(r"\s*(input|new|const|set|loop)\s+", statement)
+    if keyword:
+        hint = (
+            f"\n    Hint: keywords are written in capitals: "
+            f"{keyword.group(1).upper()}, not {keyword.group(1)} "
+            "(INPUT FROM, NEW FROM, CONST, SET, LOOP ... TIMES)."
+        )
     return (
         f"Syntax error in ChatterLang script at line {line_no}, column {col_no}.{exp}\n"
         f"    {line_text}\n"
@@ -808,6 +830,15 @@ def _(
             try:
                 source_cls = registry.input_registry.get(source_name)
             except KeyError:
+                if source_name in runtime.const_store:
+                    raise CompileError(
+                        f"'{source_name}' is a CONST, and a constant is used as a "
+                        "parameter value, not as a source. To start a pipeline "
+                        'with a piece of text, write it quoted (INPUT FROM "...") '
+                        f'or pass the constant to a source: INPUT FROM echo[data={source_name}, delimiter=""].',
+                        kind="unknown_name",
+                        bad_name=source_name,
+                    ) from None
                 raise CompileError(
                     _not_found_message("Source", source_name, registry.input_registry),
                     kind="unknown_name",
@@ -1119,10 +1150,14 @@ class VariableSource(AbstractSource[Any]):
         store = _variable_store(self)
         if self.variable_name not in store:
             name = self.variable_name
+            close = difflib.get_close_matches(name, list(store), n=1)
+            hint = f" Did you mean @{close[0]}?" if close else ""
+            if close and close[0].lower() == name.lower():
+                hint += " Variable names are case-sensitive."
             raise UnsetVariableError(
                 f"Nothing has been stored in @{name}: a pipeline that ends with "
                 f"'| @{name}' has to run before 'INPUT FROM @{name}' reads it "
-                "(pipelines run in the order they are written)."
+                "(pipelines run in the order they are written)." + hint
             )
         yield from store[self.variable_name]
 
@@ -1201,15 +1236,22 @@ def _looks_like_script_path(text: str) -> bool:
 
 @registry.register_segment(name="snippet")
 class Snippet(AbstractSegment[Any, Any]):
-    """A segment that loads a chatterlang script from a file and compiles it, after which it
-    functions as a normal segment that can be integrated into a pipeline.
+    """A segment that runs another chatterlang script as one step of this pipeline.
 
-    Args:
-        file (str): The path to the chatterlang script file.
-        runtime (RuntimeComponent, optional): The runtime component to use. Defaults to None.
+    The script is read from a file, or, when ``script_source`` is not an
+    existing file, taken as the script text itself. It is compiled the first
+    time items arrive and shares this script's variables and constants. It
+    should start with ``|``: it receives the items that reach the snippet.
+
+    Example: ``INPUT FROM echo[data="1,2"] | snippet[script_source="double.script"] | print``
     """
 
-    def __init__(self, script_source: str):
+    def __init__(
+        self,
+        script_source: Annotated[
+            str, "Path of the script file, or the script text itself"
+        ],
+    ):
         super().__init__()
         self.script_source = script_source
         self.script: AbstractSegment[Any, Any] | None = None

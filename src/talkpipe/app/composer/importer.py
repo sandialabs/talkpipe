@@ -136,8 +136,12 @@ class _Builder:
             if type(origin).__name__ == "VariableName":
                 tails = [self._node(origin.name, "variable", {}, [])]
             elif isinstance(origin, str):
-                # INPUT FROM "text" is shorthand for the echo source
-                data = {"data": _value(origin, constants)}
+                # INPUT FROM "text" (or $key) emits the text whole: echo,
+                # told not to split it at commas
+                value = _value(origin, constants)
+                data = {"data": value}
+                if isinstance(value, Reference) or "," in str(value):
+                    data["delimiter"] = ""
                 tails = [self._node("echo", "source", data, [])]
             else:
                 params = _params(source.params, constants)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib
 import logging
 import warnings
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -140,7 +141,9 @@ def _first_line(text: str) -> str:
     return ""
 
 
-def _signature_text(name: str, kind: Kind) -> tuple[str, str, bool]:
+def _signature_text(
+    name: str, kind: Kind, required: Iterable[str] = ()
+) -> tuple[str, str, bool]:
     catalog = _catalog()
     if catalog is None:
         return "", "", False
@@ -150,7 +153,13 @@ def _signature_text(name: str, kind: Kind) -> tuple[str, str, bool]:
         logger.debug(f"No signature for {kind} {name}: {e}")
         return "", "", False
     if not signature.declared:
-        return "", "", False
+        # declared, but as a function of a required parameter not given yet
+        # (cast's cast_type): say so rather than "does not declare"
+        shape = [p for p in getattr(signature, "shape_params", ()) if p in required]
+        if not shape:
+            return "", "", False
+        depends = "depends on " + ", ".join(shape)
+        return ("anything" if kind == "segment" else ""), depends, True
     requires = "" if kind == "source" else signature.requires_text()
     return requires, signature.emits_text(), True
 
@@ -192,7 +201,9 @@ def load_components() -> tuple[Component, ...]:
             for name in names:
                 if not name or name in deprecated:
                     continue
-                requires, emits, declared = _signature_text(name, kind)
+                requires, emits, declared = _signature_text(
+                    name, kind, [p.name for p in params if p.required]
+                )
                 found[(kind, name)] = Component(
                     name,
                     kind,

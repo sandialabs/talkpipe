@@ -1,6 +1,7 @@
 """Item-shaping segments: convert, extract, assign, format, and copy fields of each item."""
 
 import copy
+import logging
 from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from typing import Annotated, Any
@@ -43,6 +44,11 @@ from talkpipe.util.data_manipulation import (
     get_type_safely,
     toDict,
 )
+
+logger = logging.getLogger(__name__)
+
+#: What a field the item does not have reads as, to tell it from None.
+_MISSING = object()
 
 
 def _field_list(p: Params, param: str = "field_list") -> dict[str, str]:
@@ -363,7 +369,15 @@ def concat(
         for i, prop in enumerate(props.items()):
             if i > 0:
                 ans += delimiter
-            ans += str(extract_property(item, prop[0]))
+            value = extract_property(item, prop[0], default=_MISSING)
+            if value is _MISSING:
+                # kept as the text "None" for compatibility, but not silently
+                logger.warning(
+                    f"concat: the item has no field '{prop[0]}' (its type is "
+                    f"{type(item).__name__}); 'None' is written in its place."
+                )
+                value = None
+            ans += str(value)
         if set_as:
             assign_property(item, set_as, ans)
             yield item

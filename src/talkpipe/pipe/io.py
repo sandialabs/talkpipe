@@ -239,16 +239,18 @@ class Prompt(AbstractSource[str]):
 def echo(
     data: Annotated[str, "The input string to split and generate items from"],
     delimiter: Annotated[
-        str | None, "The delimiter to split the string on; None emits the whole string"
+        str | None,
+        'The delimiter to split the string on; "" (or None) emits the whole string',
     ] = ",",
     n: Annotated[int, "Number of times to emit the data"] = 1,
 ) -> Iterator[str]:
     """A source that generates input from a string.
 
     This source will generate input from a string, splitting it on a delimiter,
-    and optionally repeating the output n times.
+    and optionally repeating the output n times. With ``delimiter=""`` the
+    string is emitted whole, commas and all.
     """
-    items = [data] if delimiter is None else data.split(delimiter)
+    items = [data] if not delimiter else data.split(delimiter)
 
     for _ in range(n):
         yield from items

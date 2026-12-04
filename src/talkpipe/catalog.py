@@ -443,16 +443,24 @@ def can_follow(
     found = []
     for cls, cls_names in by_class.values():
         name, aliases = cls_names[0], tuple(cls_names[1:])
-        signature, _ = _signature(cls, {})
+        signature, read = _signature(cls, {})
         if signature.is_unknown:
             if include_unknown:
+                # cast: declared, but by a required parameter not given yet
+                defaults = effective_params(cls)
+                waiting = [p for p in read if p not in defaults]
                 found.append(
                     Candidate(
                         name,
                         UNKNOWN,
                         "unknown",
                         aliases=aliases,
-                        note="declares no input or output types",
+                        note=(
+                            f"what it emits depends on {', '.join(waiting)}, "
+                            "not set yet"
+                            if waiting
+                            else "declares no input or output types"
+                        ),
                     )
                 )
             continue

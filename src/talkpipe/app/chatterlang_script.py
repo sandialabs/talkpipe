@@ -65,7 +65,9 @@ def main() -> None:
         None - Executes the compiled script function
     """
     parser = argparse.ArgumentParser(
-        description="Run a talkpipe script provided on the command line."
+        description="Run a talkpipe script provided on the command line.",
+        epilog="Any other --name VALUE (or --name=VALUE) sets a configuration "
+        "value the script reads as $name, e.g. --greeting hello for $greeting.",
     )
     parser.add_argument(
         "--script",

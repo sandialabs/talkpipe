@@ -347,8 +347,8 @@ def my_segment(item: str, multiplier: int = 1,
         Processed text string
         
     Examples:
-        | mySegment[multiplier=3] -> repeats text 3 times
-        | mySegment[enabled=false] -> passes through unchanged
+        | mySegment[multiplier=3]       # repeats the text 3 times
+        | mySegment[enabled=false]      # passes it through unchanged
     """
     if not enabled:
         return item

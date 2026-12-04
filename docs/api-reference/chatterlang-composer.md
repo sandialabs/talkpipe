@@ -34,7 +34,7 @@ can validly come next**.
   | green, bold | made for this: it asks for the kind of item the selected step emits (text after a step that emits text, a path after `listFiles`) |
   | pale green | takes anything: it fits because it works on any item (`print`, `firstN`, the filters) |
   | amber | may fit: it depends on which kind of item turns up, on a field that may not be there, or on whether a plain string is the path or web address the segment wants (put `cast[cast_type="path"]` before it to say so) |
-  | grey | cannot tell: the segment does not declare its types, or what the selected step emits is not known, so nothing rules it out |
+  | grey | cannot tell: the segment does not declare its types, its types depend on a required parameter not set yet (`cast` before its `cast_type`), or what the selected step emits is not known, so nothing rules it out |
   | red, struck through | does not fit what the selected step emits |
 
   With no step selected the list is about the last step of the pipeline
@@ -85,7 +85,8 @@ can validly come next**.
 - **Selected step** (right): what the step receives, needs and emits, any
   problem with it, and a form for its parameters (for a variable its name,
   for a loop frame how many times it runs). Leave a field empty to
-  keep the component's default. `@name` and `$name` are written as
+  keep the component's default; type `""` for an empty text value (echo's
+  `delimiter=""`, which emits the text without splitting it). `@name` and `$name` are written as
   ChatterLang variables and configuration values rather than as text. A
   parameter the component does not take (a misspelling in a pasted script,
   say) is shown in red and listed as a problem; clear its field to remove
@@ -248,7 +249,9 @@ they rejoin, a loop as a frame around its pipelines), either replacing what
 is there or adding to it. File ▸ Import
 Script does the same from a file. Comments are dropped, `CONST` values are
 filled in where they are used, and `@variable` and `$config` parameter
-values are kept as written.
+values are kept as written. A quoted-text source (`INPUT FROM "a, b"`) or a
+`$config` source becomes an `echo` step with `delimiter=""`, so the text is
+still emitted whole rather than split at its commas.
 
 Paste the script alone: not the `chatterlang_script --script '...'` command
 around it, and not the quotes of a Python string.
@@ -268,7 +271,10 @@ follow are drawn (and written) as part of that branch, `fork(a) | b` as
 - **Run** (F5) executes the workflow with talkpipe's `chatterlang_script` in
   a separate process and streams its output. A workflow that starts with a
   segment instead of a source takes its input from the box under the output,
-  one item per line. An empty box means no items.
+  one item per line. An empty box means no items. Each line is plain text, so
+  a first step that reads a field (`llmPrompt[field="query"]`, the shape a
+  served form needs) finds nothing there: talkpipe logs a warning and the
+  model is sent `None`. Test such a workflow with Serve.
 
   A workflow that starts with the **`prompt`** source is interactive: after
   Run, type in the line under the output and press Enter. Each line goes
@@ -367,8 +373,10 @@ value, then:
   pane cannot rewrite safely (one spread over several lines, say) is refused
   with a message and the file is left alone.
 
-An environment variable wins over the file, and the list says which one a
-value comes from. Passwords and keys are listed only as being set. The
+A key of your own is saved as text: `3` is written as `count = "3"`, which
+a number parameter refuses, so write a number into the file by hand (the
+command line's `--count 3` is a number). An environment variable wins over
+the file, and the list says which one a value comes from. Passwords and keys are listed only as being set. The
 provider keys `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are read from the
 environment under those names, so they can be set for the session but not
 saved to the file.

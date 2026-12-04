@@ -26,8 +26,9 @@ FIT_HELP: dict[str, str] = {
     "any": "It fits because it works on any item (printing, counting, filtering).",
     "possible": "It depends on which kind of item turns up, or it would read a metadata field.",
     "unknown": (
-        "Nothing rules it out: either this component does not declare its "
-        "types, or what the selected step emits is not known."
+        "Nothing rules it out: this component does not declare its types, "
+        "its types depend on a parameter not set yet (cast's cast_type), or "
+        "what the selected step emits is not known."
     ),
     "no": "It cannot work with the items the selected step emits.",
 }
@@ -41,8 +42,9 @@ BEFORE_HELP: dict[str, str] = {
     "any": "The step takes any item, so what this emits will do.",
     "possible": "What it emits may be what the step needs: a plain string that may be a path, or one kind of item among several.",
     "unknown": (
-        "Nothing rules it out: what it emits depends on what it is given, "
-        "or one of the two does not declare its types."
+        "Nothing rules it out: what it emits depends on what it is given or "
+        "on a parameter not set yet, or one of the two does not declare its "
+        "types."
     ),
     "no": "The step cannot work with the items this emits.",
 }

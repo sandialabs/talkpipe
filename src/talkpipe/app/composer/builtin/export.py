@@ -100,6 +100,15 @@ def config_keys(workflow: Workflow) -> list[str]:
 # -- Python ----------------------------------------------------------------
 
 
+def _config_notes(workflow: Workflow) -> list[str]:
+    """Comment lines saying where each ``$key`` the workflow reads comes from."""
+    return [
+        f"# ${key}: set {key} = ... in ~/.talkpipe.toml, or TALKPIPE_{key.upper()} "
+        "in the environment."
+        for key in config_keys(workflow)
+    ]
+
+
 class _Imports:
     """The names the generated code imports, each under a name of its own."""
 
@@ -280,6 +289,7 @@ def python_module(workflow: Workflow, name: str = "workflow") -> str:
             "",
             *imports,
             "",
+            *_config_notes(workflow),
             *body,
             "",
             'if __name__ == "__main__":',
@@ -348,6 +358,7 @@ def python_function(
             *imports.lines(),
             *(["", *once] if once else []),
             "",
+            *_config_notes(workflow),
             "# The workflow, as its ChatterLang script.",
             *body,
             "",

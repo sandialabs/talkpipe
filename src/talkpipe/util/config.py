@@ -150,6 +150,23 @@ def add_config_values(values_dict: dict[str, Any], override: bool = True) -> Non
             logger.debug(f"Added config value: {key} = {redact({key: value})[key]}")
 
 
+def _read_config_file(path: str) -> _CaseInsensitiveDict:
+    """The settings in the TOML file at ``path``; empty when there is none."""
+    config_path = os.path.expanduser(path)
+    if not os.path.exists(config_path):
+        logger.debug(f"Config file {config_path} not found, using empty config")
+        return _CaseInsensitiveDict()
+    logger.info(f"Reading config from {config_path}")
+    with open(config_path, "rb") as f:
+        try:
+            loaded = _CaseInsensitiveDict(tomllib.load(f))
+        except tomllib.TOMLDecodeError as e:
+            e.add_note(f"while reading the TalkPipe config {config_path}")
+            raise
+    logger.debug(f"Loaded config: {redact(loaded)}")
+    return loaded
+
+
 def get_config(
     reload: bool = False, path: str = "~/.talkpipe.toml", ignore_env: bool = False
 ) -> _CaseInsensitiveDict:
@@ -163,6 +180,8 @@ def get_config(
         reload: Force reload from disk, bypassing cache.
         path: Path to TOML config file. Defaults to ``~/.talkpipe.toml``.
         ignore_env: If True, skip loading TALKPIPE_* environment variables.
+            The file is then read afresh every time and the result is not
+            cached, so it never replaces the configuration other callers see.
 
     Returns:
         Configuration dict combining file and environment settings.
@@ -174,35 +193,24 @@ def get_config(
         - If config file does not exist, starts with empty dict.
     """
     global _config
+    if ignore_env:
+        return _read_config_file(path)
     if _config is not None and not reload:
         return _config
     with _config_lock:
         if _config is None or reload:
             logger.debug("Loading configuration")
-            config_path = os.path.expanduser(path)
-            if os.path.exists(config_path):
-                logger.info(f"Reading config from {config_path}")
-                with open(config_path, "rb") as f:
-                    try:
-                        loaded = _CaseInsensitiveDict(tomllib.load(f))
-                    except tomllib.TOMLDecodeError as e:
-                        e.add_note(f"while reading the TalkPipe config {config_path}")
-                        raise
-                    logger.debug(f"Loaded config: {redact(loaded)}")
-            else:
-                logger.debug(f"Config file {config_path} not found, using empty config")
-                loaded = _CaseInsensitiveDict()
+            loaded = _read_config_file(path)
 
-            if not ignore_env:
-                logger.debug("Checking environment variables")
-                # Override with environment variables
-                for env_var in os.environ:
-                    if env_var.startswith("TALKPIPE_"):
-                        config_key = env_var[9:]  # Remove TALKPIPE_ prefix
-                        loaded[config_key] = os.environ[env_var]
-                        logger.debug(
-                            f"Set {config_key} from environment variable {env_var}"
-                        )
+            logger.debug("Checking environment variables")
+            # Override with environment variables
+            for env_var in os.environ:
+                if env_var.startswith("TALKPIPE_"):
+                    config_key = env_var[9:]  # Remove TALKPIPE_ prefix
+                    loaded[config_key] = os.environ[env_var]
+                    logger.debug(
+                        f"Set {config_key} from environment variable {env_var}"
+                    )
             # Publish only once fully built, so other threads never observe a
             # half-populated config.
             _config = loaded
@@ -412,7 +420,7 @@ def load_module_files_or_exit(
 
 
 def parse_unknown_args(unknown_args: list[str]) -> dict[str, Any]:
-    """Parse ``--key value`` and ``--flag`` style args into a dict.
+    """Parse ``--key value``, ``--key=value`` and ``--flag`` style args into a dict.
 
     Values are parsed as bool (true/false), int, float, or str. Flags
     without a value are set to True.
@@ -428,10 +436,17 @@ def parse_unknown_args(unknown_args: list[str]) -> dict[str, Any]:
     while i < len(unknown_args):
         if unknown_args[i].startswith("--"):
             const_name = unknown_args[i][2:]  # Remove '--' prefix
+            # --key=value carries its value in the same argument
+            inline = "=" in const_name
+            given = ""
+            if inline:
+                const_name, given = const_name.split("=", 1)
 
             # Check if next arg exists and is not another flag
-            if i + 1 < len(unknown_args) and not unknown_args[i + 1].startswith("--"):
-                const_value = unknown_args[i + 1]
+            if inline or (
+                i + 1 < len(unknown_args) and not unknown_args[i + 1].startswith("--")
+            ):
+                const_value = given if inline else unknown_args[i + 1]
 
                 # Try to parse value as different types (similar to ChatterLang parameter parsing)
                 if const_value.lower() in ("true", "false"):
@@ -447,7 +462,7 @@ def parse_unknown_args(unknown_args: list[str]) -> dict[str, Any]:
                         constants[const_name] = const_value
                 else:
                     constants[const_name] = const_value
-                i += 2
+                i += 1 if inline else 2
             else:
                 # Binary flag (no value provided)
                 constants[const_name] = True

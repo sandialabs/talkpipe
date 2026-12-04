@@ -102,7 +102,7 @@ Each TalkPipe application accepts standard command-line arguments:
 
 ### Unknown Arguments as Constants
 
-TalkPipe applications support passing arbitrary constants via unknown command-line arguments:
+TalkPipe applications support passing arbitrary constants via unknown command-line arguments, written `--name value` or `--name=value`:
 
 ```bash
 # These become available as constants in ChatterLang scripts
@@ -139,7 +139,7 @@ INPUT FROM echo[data=$base_url] | print
 https://example.com
 ```
 
-`--count 3` arrives as the integer `3` (see the type inference rules above), so it can be used where a number is expected.
+`--count 3` (or `--count=3`) arrives as the integer `3` (see the type inference rules above), so it can be used where a number is expected. A value from the environment is always text: the environment variable for `count` set to `3` gives the string `"3"`, which a number parameter such as `range`'s `upper` refuses. For a number, pass it on the command line or write `count = 3` (unquoted) in `~/.talkpipe.toml`.
 
 Separate the pipelines with `;` (a newline alone does not end a statement). A `$key` that is not set anywhere stops the script with a one-line `Error: Unknown configuration value '$key'...` that names the key and the three places it can be set (the command line, a `TALKPIPE_`-prefixed environment variable, `~/.talkpipe.toml`).
 

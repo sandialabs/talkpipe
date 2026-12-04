@@ -25,7 +25,8 @@ step, when none is selected).
 - **Pale green**: takes anything, so it fits here too.
 - **Amber**: may fit. A plain string may be the path a reader wants:
   `cast[cast_type="path"]` before it says so.
-- **Grey**: cannot tell. One of the two does not declare its types.
+- **Grey**: cannot tell: undeclared types, or types that wait on a
+  parameter (`cast` before its `cast_type`).
 - **Red, struck through**: does not fit.
 
 Nothing is blocked: a link the types say is wrong is drawn red and listed

@@ -41,12 +41,15 @@ hello
 | **Statements end with `;`** | A script is a list of statements — `CONST` definitions, pipelines, and `LOOP` blocks — separated by `;`. A newline does **not** end a statement, which is why a pipeline can be spread over several lines. The last statement needs no `;`. |
 | **`INPUT FROM <source>`** | Starts a pipeline with a source. The source can be a registered one with parameters (`echo[data="1,2,3"]`), a quoted string (`INPUT FROM "Hello"` emits that one string), a variable (`@numbers`), or a configuration value (`$greeting`, emitted as one item of text — a number or boolean value becomes its text). `NEW FROM` is a synonym for `INPUT FROM`. |
 | **`\| segment[param=value, ...]`** | Each `\|` hands the items to the next segment. Parameters go in `[...]`; leave the brackets off when there are none (`\| print`). String values are quoted, numbers and `true`/`false` are not. |
+| **Quoting** | A string goes in double or single quotes. To put the quote character itself inside, double it (`"say ""hi"""`) or use the other kind (`'say "hi"'`). There are no backslash escapes (`"\n"` is a backslash and an `n`), a string may span lines, and `#`, `;`, `$name` and `@name` inside quotes are plain text. |
+| **Keywords** | `INPUT FROM`, `NEW FROM`, `CONST`, `SET`, `LOOP` and `TIMES` are written in capitals. Names (segments, variables, constants, configuration keys) are case-sensitive, except that a `$key` is matched case-insensitively. |
 | **A pipeline that starts with `\|`** | Has no source: its input is supplied by whoever runs it — the argument of the Python function, a `chatterlang_serve` request, or the workbench's input box. |
 | **`@name`** | A variable. As a segment (`\| @numbers`) it stores every item that passes; as a source (`INPUT FROM @numbers`) it replays them. |
 | **`CONST name = value`** | A constant, used as a bare word in a parameter (`multiplier=factor`). `SET` is a synonym. Constants come first in a script. |
 | **`$name`** | A configuration value: `--name value` on the command line, a `TALKPIPE_`-prefixed environment variable, or `name = ...` in `~/.talkpipe.toml` (see [Configuration](configuration.md)). An unset `$name` is an error that names the key. |
-| **`LOOP n TIMES { ... }`** | Runs the statements in the braces `n` times. |
+| **`LOOP n TIMES { ... }`** | Runs the statements in the braces `n` times. `n` is a whole number written in the script (`LOOP 3 TIMES`); a `CONST` or `$key` cannot be used there. |
 | **`fork(a, b)` and `-> name`** | Send the stream down several branches; see [Forking](#forking) below. |
+| **`snippet[script_source="..."]`** | A segment that runs another script, from a file or given inline, as one step: `\| snippet[script_source="clean.script"] \| print`. The script it loads should start with `\|`. |
 
 To see which sources and segments exist and what parameters they take, run `chatterlang_reference_browser` (see [reference tools](../api-reference/talkpipe-ref.md)). The rest of this page explains how the language is implemented and covers a few features in more depth.
 

@@ -123,13 +123,16 @@ pipeline = data_source | transform1 | transform2
 ### Execution
 
 ```python
-# skip-extract  (illustrative fragment)
+from talkpipe.pipe import io
+
+pipeline = io.echo(data="a,b")
+
 # Execute pipeline and collect results
 results = list(pipeline())
 
 # Or iterate through results
 for item in pipeline():
-    process(item)
+    print(item)
 ```
 
 ## Decorator-Based DSL
@@ -175,7 +178,7 @@ source_instance = parameterized_source(count=5, prefix="data")
 Converts a function into a segment class:
 
 ```python
-# skip-extract  (data_source from pipeline context)
+from talkpipe.pipe import io
 from talkpipe.pipe.core import segment
 
 @segment()
@@ -184,19 +187,25 @@ def uppercase(items):
         yield item.upper()
 
 # Usage
+data_source = io.echo(data="hello,world")
 pipeline = data_source | uppercase()
+print(list(pipeline()))  # ['HELLO', 'WORLD']
 ```
 
 **With Parameters**:
 ```python
-# skip-extract  (data_source from pipeline context)
+from talkpipe.pipe.core import segment
+from talkpipe.pipe.math import arange
+
 @segment(multiplier=2)
 def scale(items, multiplier):
     for item in items:
         yield item * multiplier
 
 # Usage
+data_source = arange(lower=1, upper=3)
 pipeline = data_source | scale(multiplier=3)
+print(list(pipeline()))  # [3, 6]
 ```
 
 ### @field_segment Decorator
@@ -206,15 +215,19 @@ pipeline = data_source | scale(multiplier=3)
 Creates segments that process specific fields and optionally append results:
 
 ```python
-# skip-extract  (data_source from pipeline context)
+from talkpipe.pipe import io
 from talkpipe.pipe.core import field_segment
+from talkpipe.pipe.fields import ToDict
 
 @field_segment(field="text", set_as="word_count")
 def count_words(text):
     return len(text.split())
 
 # Usage - appends word_count field to each item
+data_source = io.echo(data="one two,three") | ToDict(field_list="_:text")
 pipeline = data_source | count_words()
+print(list(pipeline()))
+# [{'text': 'one two', 'word_count': 2}, {'text': 'three', 'word_count': 1}]
 ```
 
 ## Runtime Components
@@ -346,10 +359,14 @@ The registry enables:
 Converts segments to callable functions:
 
 ```python
-# skip-extract  (my_segment from pipeline context)
+from talkpipe.pipe.math import scale
+
+my_segment = scale(multiplier=2)
+
 # Convert segment to function
 func = my_segment.as_function(single_in=True, single_out=True)
-result = func(input_item)
+result = func(21)
+print(result)  # 42
 ```
 
 **Parameters**:
