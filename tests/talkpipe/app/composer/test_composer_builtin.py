@@ -121,7 +121,7 @@ def run_function(script, *arguments, name="made", **options):
     source = ex.export(ex.FUNCTION, workflow_from_script(script), name, **options)
     namespace = {}
     exec(compile(source, "exported.py", "exec"), namespace)
-    return source, namespace[name](*arguments)
+    return source, namespace["run"](*arguments)
 
 
 def test_a_straight_pipeline_is_written_with_the_pipe_api():
@@ -145,7 +145,12 @@ def test_a_fork_keeps_its_mode_and_a_builtin_name_is_not_shadowed():
 
 def test_a_workflow_that_takes_input_becomes_a_function_of_items():
     source, result = run_function(FED, ["p", "q", "r"])
-    assert "def made(items: Iterable[Any]) -> list[Any]:" in source
+    # no function around it: the pipeline, then the optional part
+    assert "def " not in source
+    assert source.index("\npipeline = (") < source.index("# Optional")
+    assert '#     result = run(["an item", "another"])' in source
+    assert "#     print(result)    # a list of the items the workflow emits" in source
+    assert "# or from another file: from made import run" in source
     assert "run = pipeline.as_function(single_in=False, single_out=False)" in source
     assert "#   single_in=True   it takes one item" in source
     assert "#   single_out=True  it returns the one item emitted" in source
@@ -155,13 +160,12 @@ def test_a_workflow_that_takes_input_becomes_a_function_of_items():
 def test_the_function_can_take_and_return_one_item():
     one = '| toDict[field_list="_:t"]'
     source, result = run_function(one, "p", single_in=True, single_out=True)
-    assert "def made(item: Any) -> Any:" in source
+    assert '#     result = run("an item")' in source
+    assert "#     print(result)    # the one item the workflow emits" in source
     assert "as_function(single_in=True, single_out=True)" in source
-    assert "Iterable" not in source
     assert result == {"t": "p"}
 
     source, result = run_function(one, "p", single_in=True)
-    assert "def made(item: Any) -> list[Any]:" in source
     assert result == [{"t": "p"}]
 
     # nothing is emitted for one item out: as_function says so
@@ -169,12 +173,12 @@ def test_the_function_can_take_and_return_one_item():
     namespace = {}
     exec(compile(source, "exported.py", "exec"), namespace)
     with pytest.raises(ValueError, match="Expected 1 result"):
-        namespace["made"](["p", "q", "r"])
+        namespace["run"](["p", "q", "r"])
 
 
 def test_a_workflow_with_a_source_takes_nothing_whatever_is_asked():
     source, result = run_function(LINEAR, single_in=True, single_out=False)
-    assert "def made() -> list[Any]:" in source
+    assert "#     result = run()" in source
     assert "run = pipeline.as_function(single_out=False)" in source
     assert "single_in does not apply" in source
     assert result == [{"t": "a"}, {"t": "b"}]
@@ -199,9 +203,9 @@ def test_what_the_pipe_api_cannot_say_is_compiled_from_the_script(script, reason
     exec(compile(source, "exported.py", "exec"), namespace)
     assert namespace["SCRIPT"].strip() == ex.workflow_script(workflow).text
     if script is VARIABLES:
-        assert namespace["made"](["p", "q", "r"]) == [{"t": "p"}, {"t": "q"}]
+        assert namespace["run"](["p", "q", "r"]) == [{"t": "p"}, {"t": "q"}]
     else:
-        assert namespace["made"]() == [{"t": {"t": "a"}}]
+        assert namespace["run"]() == [{"t": {"t": "a"}}]
 
 
 def test_the_python_file_builds_the_same_pipeline():
@@ -302,18 +306,18 @@ def test_the_pane_follows_the_workflow_and_saves(window, tmp_path):
 
     assert pane.single_out.isHidden()
     pane.kind.setCurrentText(ex.FUNCTION)
-    assert "def workflow() -> list[Any]:" in pane.text.toPlainText()
+    assert "run = pipeline.as_function(single_out=False)" in pane.text.toPlainText()
     assert not pane.single_out.isHidden()
     assert not pane.single_in.isEnabled()
     pane.single_out.setChecked(True)
-    assert "def workflow() -> Any:" in pane.text.toPlainText()
+    assert "# the one item the workflow emits" in pane.text.toPlainText()
     assert "as_function(single_out=True)" in pane.text.toPlainText()
     pane.single_out.setChecked(False)
     window.save_to(tmp_path / "Find things.tpflow")
     pane.refresh()
-    assert "def find_things() -> list[Any]:" in pane.text.toPlainText()
+    assert "from find_things import run" in pane.text.toPlainText()
     pane.name.setText("chosen")
-    assert "def chosen() -> list[Any]:" in pane.text.toPlainText()
+    assert "from chosen import run" in pane.text.toPlainText()
 
     composer.add_step("print", after=composer.steps()[-1]["id"])
     assert "| Print()" in pane.text.toPlainText()

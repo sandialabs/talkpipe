@@ -299,40 +299,20 @@ def python_function(
     single_in: bool = False,
     single_out: bool = False,
 ) -> str:
-    """A Python function that runs the workflow, made with the pipeline's
-    ``as_function``.
+    """The workflow as a pipeline, then, as the optional part, ``run``: a
+    function made of it with ``as_function``, and an example of calling it.
 
-    ``single_in``: the function takes one item instead of an iterable of
-    items (a workflow that starts with a source takes nothing either way).
+    ``single_in``: ``run`` takes one item instead of an iterable of items
+    (a workflow that starts with a source takes nothing either way).
     ``single_out``: it returns the one item emitted instead of a list.
     """
     imports, once, body = _building(workflow, function=True)
-    indented = "\n".join(body).replace("\n", "\n    ")
     fed = takes_input(workflow)
     single_in = single_in and fed
-    argument = ("item: Any" if single_in else "items: Iterable[Any]") if fed else ""
-    returns = "Any" if single_out else "list[Any]"
-    given = (" on one item" if single_in else " on ``items``") if fed else ""
-    doc = [
-        f"Run the workflow{given} and return "
-        + ("the one item it emits." if single_out else "what it emits, as a list."),
-        "",
-    ]
-    if single_out:
-        doc += [
-            "Raises ``ValueError`` when it emits no item, or more than one.",
-            "",
-        ]
-    doc += [
-        "The pipeline is built on every call, so nothing (a conversation,",
-        "an accumulated list) carries over from one call to the next.",
-    ]
-    typing = ["from typing import Any"]
-    if fed and not single_in:
-        typing.insert(0, "from collections.abc import Iterable")
     options = [
-        "# as_function makes a plain function of the pipeline. Change its",
-        "# options to change what that function takes and returns:",
+        "# Optional, for when you want to call the workflow from Python:",
+        "# as_function makes a plain function of the pipeline. Its options",
+        "# decide what that function takes and returns:",
     ]
     if fed:
         options.append(
@@ -348,25 +328,34 @@ def python_function(
             "# (single_in does not apply: this workflow starts with a source.)"
         )
     arguments = (f"single_in={single_in}, " if fed else "") + f"single_out={single_out}"
-    passed = ("item" if single_in else "items") if fed else ""
+    passed = ('"an item"' if single_in else '["an item", "another"]') if fed else ""
+    result = (
+        "the one item the workflow emits"
+        if single_out
+        else "a list of the items the workflow emits"
+    )
     return "\n".join(
         [
             f'"""{name}: a workflow exported from the ChatterLang Composer."""',
             "",
-            *typing,
-            "",
             *imports,
             *(["", *once] if once else []),
             "",
+            "# The workflow.",
+            *body,
             "",
-            f"def {identifier(name)}({argument}) -> {returns}:",
-            f'    """{doc[0]}',
-            *(f"    {line}" if line else "" for line in doc[1:]),
-            '    """',
-            f"    {indented}",
-            *(f"    {line}" for line in options),
-            f"    run = pipeline.as_function({arguments})",
-            f"    return run({passed})",
+            *options,
+            f"run = pipeline.as_function({arguments})",
+            "",
+            "# An example of using it:",
+            "#",
+            f"#     result = run({passed})",
+            f"#     print(result)    # {result}",
+            "#",
+            f"# or from another file: from {identifier(name)} import run",
+            "#",
+            "# The pipeline is built once, so a step that remembers (a multi-turn",
+            "# llmPrompt, an accumulating step) remembers from one call to the next.",
             "",
         ]
     )

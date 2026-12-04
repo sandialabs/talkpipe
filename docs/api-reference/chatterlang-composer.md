@@ -452,7 +452,7 @@ the workflow changes, with **Copy** and **Save…**:
 |---|---|
 | ChatterLang script | The script, as File ▸ Export writes it |
 | Python (pipe API) | A Python file that builds the same pipeline with talkpipe's classes and `\|`, and runs it |
-| Python function | A function that runs the workflow, made with the pipeline's `as_function`; it takes `items` when the workflow starts with a segment and returns what the workflow emits as a list |
+| Python function | The pipeline, then the optional part: `run`, a function made of it with `as_function`, and an example of calling it |
 | Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |
 | Compose service | A compose file for talkpipe's container image: `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
 
@@ -463,7 +463,36 @@ instead of a list (raising `ValueError` unless there is exactly one). The
 exported code carries a comment on both options, so they can be changed
 there as well.
 
-**Name** sets what the function, the service and the saved file are called;
+The file has no function wrapped around the workflow. It defines
+`pipeline`, and then the part to keep only if you want to call it:
+
+```python
+from talkpipe.pipe.fields import Cast
+from talkpipe.pipe.math import scale
+
+# The workflow.
+pipeline = (
+    Cast(cast_type='int')
+    | scale(multiplier=2)
+)
+
+# Optional, for when you want to call the workflow from Python: ...
+run = pipeline.as_function(single_in=True, single_out=True)
+
+# An example of using it:
+#
+#     result = run("an item")
+#     print(result)    # the one item the workflow emits
+#
+# or from another file: from my_flow import run
+```
+
+The pipeline is built once, when the file is imported, so a step that
+remembers (a multi-turn `llmPrompt`) remembers from one call of `run` to
+the next.
+
+**Name** sets what the module in that example, the service and the saved
+file are called;
 left empty it is the workflow's file name. A workflow with variables, a
 loop or several pipelines has no direct pipe API form, so the two Python
 forms compile its script instead (`compile(SCRIPT)`) and say why in a

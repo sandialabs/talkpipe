@@ -43,8 +43,9 @@
   `talkpipe.composer.plugins` entry points like any other plugin).
   **Recipes** puts a starter workflow on the canvas in one undoable step.
   **Export** shows the workflow as a ChatterLang script, pipe-API Python, a
-  Python function (made with `as_function`, with its `single_in` and
-  `single_out` to choose), a `chatterlang_script` command or a compose
+  Python function (the pipeline, then optionally `run`, made of it with
+  `as_function` with its `single_in` and `single_out` to choose, and an
+  example of calling it), a `chatterlang_script` command or a compose
   service, to copy or save. `Composer.path()` gives the file the workflow
   was opened from or saved to.
 - **The composer's Settings window shows and changes talkpipe's
