@@ -32,4 +32,7 @@ Select a step and every segment is marked for the position after it:
 Nothing is blocked. A link the types say is wrong is drawn red and listed
 under Problems, but you can still make it and run it.
 
+A step with a red ✕ on its corner has a required parameter still to set;
+the step names it.
+
 Panels can be closed, moved and floated. The **View** menu brings them back.

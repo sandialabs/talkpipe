@@ -73,6 +73,17 @@ _NODE_ROLE = Qt.ItemDataRole.UserRole
 _VARIABLE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
+def missing_params(node: Node, component: Component | None) -> list[str]:
+    """The required parameters of a step that have no value yet."""
+    if component is None or node.kind == "variable":
+        return []
+    return [
+        param.name
+        for param in component.params
+        if param.required and node.params.get(param.name) is None
+    ]
+
+
 class MainWindow(QMainWindow):
     def __init__(
         self, workflow: Workflow | None = None, load_plugins: bool = True
@@ -727,7 +738,12 @@ class MainWindow(QMainWindow):
             if noted:
                 messages.extend(noted)
                 severity = severity or "possible"
-            item.set_analysis(self.emits_of(node_id), severity, messages)
+            item.set_analysis(
+                self.emits_of(node_id),
+                severity,
+                messages,
+                missing_params(node, component),
+            )
             self._list_problems(node, messages)
         for loop in self.workflow.loops.values():
             self._list_problems(loop, self._loop_notes(loop))
@@ -797,10 +813,9 @@ class MainWindow(QMainWindow):
                 )
         elif component is not None:
             notes.extend(
-                f"{node.name} needs a value for '{param.name}'. Set it in the "
+                f"{node.name} needs a value for '{name}'. Set it in the "
                 "step's parameters."
-                for param in component.params
-                if param.required and node.params.get(param.name) is None
+                for name in missing_params(node, component)
             )
             # a component that takes **kwargs accepts any parameter name
             if not component.accepts_extra:

@@ -11,7 +11,7 @@ body.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from PySide6.QtCore import QEvent, QLineF, QPointF, QRect, QRectF, Qt, Signal
@@ -68,6 +68,7 @@ from talkpipe.app.composer.ui.palette import MIME_TYPE, decode
 
 HEADER_HEIGHT = 26.0
 PORT_RADIUS = 6.0
+BADGE_SIZE = 16.0
 GAP = COLUMN_WIDTH - NODE_WIDTH
 #: What a variable or a fork is called when it comes from the component list.
 _NEW_NAMES = {"variable": "x", "fork": "fork", "loop": "LOOP"}
@@ -92,6 +93,8 @@ class NodeItem(QGraphicsObject):
         self.node = node
         self.emits = ""
         self.severity: str | None = None
+        #: required parameters that have no value yet
+        self.missing: tuple[str, ...] = ()
         self.drop_hint: FitStatus | None = None
         self.setPos(node.x, node.y)
         self.setFlags(
@@ -126,10 +129,15 @@ class NodeItem(QGraphicsObject):
     # -- state -------------------------------------------------------------
 
     def set_analysis(
-        self, emits: str, severity: str | None, messages: list[str]
+        self,
+        emits: str,
+        severity: str | None,
+        messages: list[str],
+        missing: Iterable[str] = (),
     ) -> None:
         self.emits = emits
         self.severity = severity
+        self.missing = tuple(missing)
         tip = ["fork(...)" if self.node.kind == "fork" else node_text(self.node)]
         if emits:
             tip.append(f"Emits: {emits}")
@@ -197,6 +205,8 @@ class NodeItem(QGraphicsObject):
         width = 1.2
         if self.severity in ("mismatch", "error"):
             border, width = QColor(theme.FIT_COLOURS["no"]), 2.4
+        elif self.missing:
+            border, width = QColor(theme.MISSING_COLOUR), 2.4
         elif self.severity == "possible":
             border, width = QColor(theme.FIT_COLOURS["possible"]), 2.0
         if self.isSelected():
@@ -253,12 +263,24 @@ class NodeItem(QGraphicsObject):
             emits, tone = "⚠ not known to this talkpipe", theme.FIT_COLOURS["no"]
         elif self.severity == "mismatch":
             emits, tone = "⚠ does not fit what it receives", theme.FIT_COLOURS["no"]
+        elif self.missing:
+            emits, tone = f"✕ needs {', '.join(self.missing)}", theme.FIT_COLOURS["no"]
         painter.setPen(QColor(tone))
         painter.drawText(
             QRectF(inset, HEADER_HEIGHT + 24, wide, 20),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
             metrics.elidedText(emits, Qt.TextElideMode.ElideRight, wide),
         )
+        if self.missing:
+            # a mark on the corner, seen even when the step is selected
+            badge = QRectF(NODE_WIDTH - BADGE_SIZE + 3, -3, BADGE_SIZE, BADGE_SIZE)
+            painter.setPen(QPen(QColor("#ffffff"), 1.4))
+            painter.setBrush(QBrush(QColor(theme.FIT_COLOURS["no"])))
+            painter.drawEllipse(badge)
+            cross = badge.adjusted(4.5, 4.5, -4.5, -4.5)
+            painter.setPen(QPen(QColor("#ffffff"), 1.8))
+            painter.drawLine(cross.topLeft(), cross.bottomRight())
+            painter.drawLine(cross.topRight(), cross.bottomLeft())
 
         painter.setPen(QPen(accent, 1.5))
         painter.setBrush(QColor("#ffffff"))

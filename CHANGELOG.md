@@ -64,6 +64,10 @@
 - **`catalog.can_follow` tells a segment that asks for what arrives from
   one that takes anything** (`Candidate.specific`), and lists the former
   first.
+- **The composer marks a step whose required parameters are not all set**:
+  a light red border, a red ✕ on its corner, and the names of the
+  parameters on the step. It was an amber outline, the same as a doubtful
+  type.
 - **The composer uses all of it.** The component list shows segments made
   for the selected step's items in bold green, those that take anything in
   pale green, and a file reader after a plain string in amber. A step's

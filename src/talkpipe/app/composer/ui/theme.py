@@ -47,6 +47,8 @@ KIND_COLOURS: dict[str, str] = {
 }
 SELECTION_COLOUR = "#1a73e8"
 NEUTRAL_COLOUR = "#c3c8d1"
+#: the border of a step with a required parameter still to set (a light red)
+MISSING_COLOUR = "#ee9a9a"
 CANVAS_COLOUR = "#f5f6f8"
 GRID_COLOUR = "#e4e7ec"
 TEXT_COLOUR = "#1f2430"

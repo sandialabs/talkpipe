@@ -4,6 +4,7 @@ import json
 
 import pytest
 from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -1625,3 +1626,29 @@ def test_the_composer_starts_behind_a_splash_unless_told_not_to(app, monkeypatch
     assert len(made) == 1
     assert main(["--no-plugins", "--no-splash"]) == 0
     assert len(made) == 1
+
+
+def test_a_step_with_a_required_parameter_unset_is_marked(window, app):
+    step = window.composer.add_step("echo", "source")
+    app.processEvents()
+    item = window.scene.items_by_id[step]
+    assert item.missing == ("data",)
+    assert "echo needs a value for 'data'" in item.toolTip()
+    # it paints, with the mark on its corner
+    picture = QPixmap(400, 200)
+    picture.fill(QColor("#ffffff"))
+    painter = QPainter(picture)
+    painter.translate(20, 20)
+    item.paint(painter, None, None)
+    painter.end()
+    corner = picture.toImage().pixelColor(20 + int(NODE_WIDTH) - 5, 19)
+    assert corner.red() > 180
+    assert corner.green() < 120
+
+    window.composer.set_param(step, "data", "a,b")
+    app.processEvents()
+    assert item.missing == ()
+    # an optional parameter left empty is not marked
+    printer = window.composer.add_step("print")
+    app.processEvents()
+    assert window.scene.items_by_id[printer].missing == ()

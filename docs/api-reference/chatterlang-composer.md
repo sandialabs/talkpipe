@@ -75,8 +75,9 @@ can validly come next**.
   with its type and default.
 
   A parameter the step cannot run without is labelled "(required)", and a
-  step missing one is outlined and listed under Problems until it has a
-  value.
+  step missing one has a light red border, a small red ✕ on its corner and
+  "✕ needs …" naming the parameters, and is listed under Problems until
+  each has a value.
 
   The script, the fit marks and the problem list follow each keystroke;
   there is nothing to confirm. A run of typing in one field is undone as one
