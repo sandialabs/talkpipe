@@ -66,6 +66,11 @@ class Composer(QObject):
         """The whole workflow as saved in a ``.tpflow`` file (a copy)."""
         return self.window.workflow.to_dict()
 
+    def path(self) -> str | None:
+        """The file the workflow was opened from or last saved to, if any."""
+        path = self.window.path
+        return str(path) if path is not None else None
+
     def steps(self) -> list[dict[str, Any]]:
         """Every step, in the order the script runs them.
 

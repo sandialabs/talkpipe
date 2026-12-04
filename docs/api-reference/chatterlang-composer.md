@@ -361,6 +361,63 @@ an entry point.
 A plugin is Python code running inside the composer with your rights:
 install only plugins you trust.
 
+### The plugins it comes with
+
+Three plugins ship with the composer. Each is an ordinary plugin, declared
+in talkpipe's own entry points and reaching the window only through the
+`Composer` object (`talkpipe.app.composer.builtin`), so they are also worked
+examples.
+They share a column on the right as tabs; close one and it stays listed in
+the View menu.
+
+**Recipes** lists starter workflows: ask a model, chat, summarize files,
+score and filter, a news feed digest, indexing documents and asking them
+questions, a fork, a loop with a variable. Pick one to read what it does and
+its script, then **Add to workflow** (or double-click) to put it below what
+is on the canvas, or **Replace workflow** to start from it. Either is one
+step for Edit ▸ Undo. A recipe that needs a component this install lacks
+says so.
+
+**Environment** shows the configuration talkpipe is running with: every
+key in `~/.talkpipe.toml`, every `TALKPIPE_…` environment variable, and the
+settings talkpipe documents with what each is for and values worth trying.
+Keys the workflow reads as `$key` are listed first, marked *not set* when
+nothing provides them. Choose a setting (or type a key of your own), give a
+value, then:
+
+- **Set for this session** sets the environment variable in the composer
+  and in every workflow it runs or serves from then on, until the composer
+  closes. Nothing is written to disk.
+- **Save to file** writes the key to `~/.talkpipe.toml`, creating the file
+  (readable by you only) if there is none. Only that key's line changes;
+  comments and the rest of the file stay as they are. A key whose value the
+  pane cannot rewrite safely (one spread over several lines, say) is refused
+  with a message and the file is left alone.
+
+An environment variable wins over the file, and the list says which one a
+value comes from. Passwords and keys are listed only as being set. The
+provider keys `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are read from the
+environment under those names, so they can be set for the session but not
+saved to the file.
+
+**Export** shows the workflow in a form to use elsewhere, kept current as
+the workflow changes, with **Copy** and **Save…**:
+
+| Form | What you get |
+|---|---|
+| ChatterLang script | The script, as File ▸ Export writes it |
+| Python (pipe API) | A Python file that builds the same pipeline with talkpipe's classes and `\|`, and runs it |
+| Python function | A function that runs the workflow and returns what it emits as a list; it takes `items` when the workflow starts with a segment |
+| Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |
+| Compose service | A compose file for talkpipe's container image: `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
+
+**Name** sets what the function, the service and the saved file are called;
+left empty it is the workflow's file name. A workflow with variables, a
+loop or several pipelines has no direct pipe API form, so the two Python
+forms compile its script instead (`compile(SCRIPT)`) and say why in a
+comment. A `$key` becomes `config["key"]` in Python, a note on how to pass
+it in the shell command, and an environment entry in the compose file.
+
 ### What a plugin can do
 
 Everything is on the `Composer` object (`talkpipe.app.composer.api`). Steps
@@ -371,7 +428,7 @@ raises `WorkflowError` with the reason and changes nothing.
 
 | | |
 |---|---|
-| **Read** | `script()`, `steps()`, `step(id)`, `workflow()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)` |
+| **Read** | `script()`, `path()`, `steps()`, `step(id)`, `workflow()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)` |
 | **Edit** | `add_step(name, kind, after, params)`, `set_param(id, name, value)`, `set_params(id, {...})`, `remove_step(id)`, `link(up, down)`, `unlink(up, down)`, `select(id)`, `import_script(text, replace)`, `clear()`, `tidy()`, `undo()`, `redo()` |
 | **Run** | `run()`, `stop()`, `is_running()`, `output()` |
 | **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `say(text)` |

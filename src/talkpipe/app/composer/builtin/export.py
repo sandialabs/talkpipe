@@ -1,0 +1,496 @@
+"""Export: the workflow as something to run outside the composer.
+
+The pane shows the workflow in the chosen form and keeps it current as the
+workflow changes: the ChatterLang script, Python that builds the same
+pipeline, a Python function, a shell command, or a compose service.
+"""
+
+from __future__ import annotations
+
+import ast
+import builtins
+import keyword
+import re
+import shlex
+from importlib import import_module
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from talkpipe.app.composer.api import Composer
+from talkpipe.app.composer.model import Loop, Node, Run, Workflow, branches_at, flatten
+from talkpipe.app.composer.script import Reference, _writable, workflow_script
+
+SCRIPT = "ChatterLang script"
+PYTHON = "Python (pipe API)"
+FUNCTION = "Python function"
+SHELL = "Shell command"
+COMPOSE = "Compose service"
+FORMATS = (SCRIPT, PYTHON, FUNCTION, SHELL, COMPOSE)
+#: The file name each format is saved under by default.
+FILE_NAMES = {
+    SCRIPT: "{name}.script",
+    PYTHON: "{name}.py",
+    FUNCTION: "{name}.py",
+    SHELL: "{name}.sh",
+    COMPOSE: "compose.yaml",
+}
+IMAGE = "ghcr.io/sandialabs/talkpipe:latest"
+SERVE_PORT = 2025
+EMPTY = "There is nothing to export yet: add a source and some segments."
+
+_CONFIG_KEY = re.compile(r"\$([A-Za-z][A-Za-z0-9_]*)")
+_VARIABLE = re.compile(r"@[A-Za-z_][A-Za-z0-9_]*")
+_BUILTINS = frozenset(dir(builtins))
+
+
+def identifier(name: str) -> str:
+    """``name`` as a Python name: ``"My flow.tpflow"`` gives ``my_flow``."""
+    stem = re.sub(r"\W+", "_", Path(name).stem).strip("_").lower() or "workflow"
+    if stem[0].isdigit() or keyword.iskeyword(stem):
+        stem = f"workflow_{stem}"
+    return stem
+
+
+class _NoPipeForm(Exception):
+    """Why the workflow cannot be written with the pipe API alone."""
+
+
+def _pipelines(workflow: Workflow) -> list[Run]:
+    """The workflow's pipelines, when it is made of nothing else."""
+    return [
+        _writable(workflow.run_from(item.id))
+        for item in workflow.outline()
+        if not isinstance(item, Loop)
+    ]
+
+
+def takes_input(workflow: Workflow) -> bool:
+    """Whether the workflow starts with a segment, so is fed items."""
+    for item in workflow.outline():
+        return isinstance(item, Loop) is False and item.kind == "segment"
+    return False
+
+
+def config_keys(workflow: Workflow) -> list[str]:
+    """The ``$key`` configuration values the workflow's steps refer to."""
+    found: dict[str, None] = {}
+    for node in (*workflow.nodes.values(), *workflow.loops.values()):
+        for value in node.params.values():
+            match = _CONFIG_KEY.fullmatch(value) if isinstance(value, str) else None
+            if match and isinstance(value, Reference):
+                found.setdefault(match.group(1))
+    return list(found)
+
+
+# -- Python ----------------------------------------------------------------
+
+
+class _Imports:
+    """The names the generated code imports, each under a name of its own."""
+
+    def __init__(self) -> None:
+        self.names: dict[tuple[str, str], str] = {}
+
+    def name(self, module: str, attribute: str) -> str:
+        """The local name for ``module.attribute``, importing it if new."""
+        key = (module, attribute)
+        if key not in self.names:
+            local = attribute + "_" if attribute in _BUILTINS else attribute
+            while local in self.names.values():
+                local += "_"
+            self.names[key] = local
+        return self.names[key]
+
+    def lines(self) -> list[str]:
+        by_module: dict[str, list[str]] = {}
+        for (module, attribute), local in self.names.items():
+            by_module.setdefault(module, []).append(
+                attribute if local == attribute else f"{attribute} as {local}"
+            )
+        return [
+            f"from {module} import {', '.join(sorted(names))}"
+            for module, names in sorted(by_module.items())
+        ]
+
+
+def _location(node: Node) -> tuple[str, str]:
+    """The module and name a step's component is imported from."""
+    from talkpipe.chatterlang import registry
+
+    found = (
+        registry.input_registry if node.kind == "source" else registry.segment_registry
+    )
+    component = found.all.get(node.name)
+    if component is None:
+        raise _NoPipeForm(f"{node.name} is not installed here")
+    candidates = [(component.__module__, component.__qualname__)]
+    entry = found.list_entry_points().get(node.name, "")
+    if ":" in entry:
+        module, _, attribute = entry.partition(":")
+        candidates.append((module, attribute))
+    for module, attribute in candidates:
+        if not attribute.isidentifier() or keyword.iskeyword(attribute):
+            continue
+        try:
+            if getattr(import_module(module), attribute, None) is component:
+                return module, attribute
+        except ImportError:
+            continue
+    raise _NoPipeForm(f"{node.name} cannot be imported by name")
+
+
+def _value(value: Any, imports: _Imports) -> str:
+    """A parameter's value as Python source."""
+    if isinstance(value, Reference):
+        key = _CONFIG_KEY.fullmatch(value)
+        if key:
+            imports.name("talkpipe.util.config", "get_config")
+            return f"config[{key.group(1)!r}]"
+        if _VARIABLE.fullmatch(value):
+            raise _NoPipeForm("a parameter reads a variable")
+        try:
+            return repr(ast.literal_eval(value))
+        except (ValueError, SyntaxError):
+            raise _NoPipeForm("a parameter holds a list ChatterLang reads") from None
+    if value == "<content>":
+        raise _NoPipeForm('a parameter is "<content>", which ChatterLang resolves')
+    return repr(value)
+
+
+def _call(node: Node, imports: _Imports) -> str:
+    local = imports.name(*_location(node))
+    arguments = ", ".join(
+        f"{name}={_value(value, imports)}"
+        for name, value in node.params.items()
+        if value is not None
+    )
+    return f"{local}({arguments})"
+
+
+def _fork(node: Node, branches: list[Run], imports: _Imports, indent: str) -> str:
+    fork = imports.name("talkpipe.pipe.fork", "fork")
+    mode = imports.name("talkpipe.pipe.fork", "ForkMode")
+    options = {k: v for k, v in node.params.items() if v is not None}
+    # ChatterLang's fork broadcasts unless told otherwise
+    chosen = str(options.pop("mode", "broadcast")).upper()
+    if chosen not in ("BROADCAST", "ROUND_ROBIN") or set(options) - {
+        "max_queue_size",
+        "num_threads",
+    }:
+        raise _NoPipeForm("the fork has options the pipe API does not take")
+    inner = indent + "    "
+    lines = [f"{fork}("]
+    lines += [f"{inner}{_expression(branch, imports, inner)}," for branch in branches]
+    lines.append(f"{inner}mode={mode}.{chosen},")
+    lines += [f"{inner}{k}={_value(v, imports)}," for k, v in options.items()]
+    lines.append(f"{indent})")
+    return "\n".join(lines)
+
+
+def _expression(run: Run, imports: _Imports, indent: str) -> str:
+    """A run of steps as one ``a(...) | b(...)`` expression."""
+    parts: list[str] = []
+    for index, entry in enumerate(run):
+        if isinstance(entry, list):
+            continue
+        if entry.kind == "variable":
+            raise _NoPipeForm("it uses variables")
+        if entry.kind == "fork":
+            parts.append(_fork(entry, branches_at(run, index), imports, indent))
+        else:
+            parts.append(_call(entry, imports))
+    return f"\n{indent}| ".join(parts)
+
+
+def _pipe_form(workflow: Workflow, imports: _Imports) -> str:
+    """The whole workflow as one expression. Raises ``_NoPipeForm``."""
+    if workflow.loops:
+        raise _NoPipeForm("it has a loop")
+    pipelines = [run for run in _pipelines(workflow) if run]
+    if len(pipelines) != 1:
+        raise _NoPipeForm("it is made of several pipelines")
+    return _expression(pipelines[0], imports, "    ")
+
+
+def _script_literal(script: str) -> str:
+    if "\\" in script or '"""' in script or script.endswith('"'):
+        return repr(script)
+    return f'"""\\\n{script}\n"""'
+
+
+def _building(workflow: Workflow) -> tuple[list[str], list[str], list[str]]:
+    """The import lines, what the file sets up once, and the statements
+    that leave the pipeline in ``pipeline``: with the pipe API where the
+    workflow allows it, else by compiling its script."""
+    imports = _Imports()
+    once: list[str] = []
+    body: list[str] = []
+    for module in workflow.modules:
+        loader = imports.name("talkpipe.util.config", "load_module_file")
+        once.append(f"{loader}({module!r}, fail_on_missing=True)")
+    try:
+        expression = _pipe_form(workflow, imports)
+    except _NoPipeForm as reason:
+        compiler = imports.name("talkpipe.chatterlang", "compile")
+        script = workflow_script(workflow).text
+        once += [
+            f"# The workflow is compiled from its script: {reason}, which the",
+            "# pipe API has no form of its own for.",
+            f"SCRIPT = {_script_literal(script)}",
+        ]
+        body.append(f"pipeline = {compiler}(SCRIPT)")
+    else:
+        if ("talkpipe.util.config", "get_config") in imports.names:
+            body.append("config = get_config()")
+        body.append(f"pipeline = (\n    {expression}\n)")
+    return imports.lines(), once, body
+
+
+def python_module(workflow: Workflow, name: str = "workflow") -> str:
+    """A Python file that builds the workflow's pipeline and runs it."""
+    imports, once, body = _building(workflow)
+    body = [*once, *body]
+    if takes_input(workflow):
+        imports.insert(0, "import sys\n")
+        run = [
+            "    # one item for each line of standard input",
+            '    lines = (line.rstrip("\\n") for line in sys.stdin)',
+            "    for _item in pipeline(lines):",
+            "        pass",
+        ]
+    else:
+        run = ["    for _item in pipeline():", "        pass"]
+    return "\n".join(
+        [
+            f'"""{name}: a workflow exported from the ChatterLang Composer."""',
+            "",
+            *imports,
+            "",
+            *body,
+            "",
+            'if __name__ == "__main__":',
+            *run,
+            "",
+        ]
+    )
+
+
+def python_function(workflow: Workflow, name: str = "workflow") -> str:
+    """A Python function that runs the workflow and returns what it emits."""
+    imports, once, body = _building(workflow)
+    indented = "\n".join(body).replace("\n", "\n    ")
+    if takes_input(workflow):
+        signature = f"def {identifier(name)}(items: Iterable[Any]) -> list[Any]:"
+        imports.insert(
+            0, "from collections.abc import Iterable\nfrom typing import Any\n"
+        )
+        doc = "Run the workflow on ``items`` and return what it emits."
+        call = "return list(pipeline(items))"
+    else:
+        signature = f"def {identifier(name)}() -> list[Any]:"
+        imports.insert(0, "from typing import Any\n")
+        doc = "Run the workflow and return what it emits."
+        call = "return list(pipeline())"
+    return "\n".join(
+        [
+            f'"""{name}: a workflow exported from the ChatterLang Composer."""',
+            "",
+            *imports,
+            *(["", *once] if once else []),
+            "",
+            "",
+            signature,
+            f'    """{doc}',
+            "",
+            "    The pipeline is built on every call, so nothing (a conversation,",
+            "    an accumulated list) carries over from one call to the next.",
+            '    """',
+            f"    {indented}",
+            f"    {call}",
+            "",
+        ]
+    )
+
+
+# -- outside Python ----------------------------------------------------------
+
+
+def shell_command(workflow: Workflow) -> str:
+    """The ``chatterlang_script`` command that runs the workflow."""
+    script = workflow_script(workflow).text
+    lines = ["#!/bin/sh"]
+    stdin = takes_input(workflow)
+    if stdin:
+        lines.append("# Reads its items from standard input, one per line.")
+    lines += [
+        f"# ${key}: pass --{key} VALUE, or set TALKPIPE_{key.upper()}."
+        for key in config_keys(workflow)
+    ]
+    command = ["chatterlang_script"]
+    if stdin:
+        command.append("--stdin")
+    command += [f"--load-module {shlex.quote(m)}" for m in workflow.modules]
+    command.append(f"--script {shlex.quote(script)}")
+    return "\n".join(lines) + "\n" + " \\\n  ".join(command) + "\n"
+
+
+def _yaml(text: str) -> str:
+    """``text`` as a double-quoted YAML scalar."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def compose_service(workflow: Workflow, name: str = "workflow") -> str:
+    """A compose file that runs the workflow in talkpipe's container image:
+    served behind a web form when it takes input, run once when it does not.
+    """
+    script = workflow_script(workflow).text
+    service = identifier(name).replace("_", "-")
+    serve = takes_input(workflow)
+    port = int(workflow.serve_settings.get("port") or SERVE_PORT)
+    if serve:
+        command = ["chatterlang_serve", "-o", "0.0.0.0", "-p", str(port)]  # nosec B104
+    else:
+        command = ["chatterlang_script"]
+    mounts = []
+    for module in workflow.modules:
+        inside = f"/app/modules/{Path(module).name}"
+        mounts.append(f"{module}:{inside}:ro")
+        command += ["--load-module", inside]
+    lines = [
+        "services:",
+        f"  {service}:",
+        f"    image: {IMAGE}",
+        "    command:",
+        *(f"      - {_yaml(part)}" for part in command),
+        '      - "--script"',
+        "      - |-",
+        *(f"        {line}" if line else "" for line in script.split("\n")),
+    ]
+    if serve:
+        lines += ["    ports:", f'      - "127.0.0.1:{port}:{port}"']
+    if mounts:
+        lines += ["    volumes:", *(f"      - {_yaml(mount)}" for mount in mounts)]
+    environment = [
+        "      # where the models are, for example:",
+        "      # TALKPIPE_DEFAULT_MODEL_SOURCE: ollama",
+        "      # TALKPIPE_OLLAMA_SERVER_URL: http://host.containers.internal:11434",
+    ]
+    for key in config_keys(workflow):
+        variable = f"TALKPIPE_{key.upper()}"
+        environment.append(f"      {variable}: ${{{variable}}}")
+    lines += (
+        ["    environment:", *environment]
+        if config_keys(workflow)
+        else [
+            "    # environment:",
+            *(line.replace("      # ", "    #   ", 1) for line in environment),
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+def export(kind: str, workflow: Workflow, name: str = "workflow") -> str:
+    """The workflow in one of :data:`FORMATS`."""
+    if not any(flatten(run) for run in _pipelines(workflow)) and not workflow.loops:
+        return EMPTY
+    if kind == PYTHON:
+        return python_module(workflow, name)
+    if kind == FUNCTION:
+        return python_function(workflow, name)
+    if kind == SHELL:
+        return shell_command(workflow)
+    if kind == COMPOSE:
+        return compose_service(workflow, name)
+    return workflow_script(workflow).text + "\n"
+
+
+class ExportPane(QWidget):
+    """The workflow in the chosen form, to copy or save."""
+
+    def __init__(self, composer: Composer) -> None:
+        super().__init__()
+        self.composer = composer
+        self.kind = QComboBox()
+        self.kind.addItems(FORMATS)
+        self.name = QLineEdit()
+        self.name.setPlaceholderText("workflow")
+        self.name.setToolTip(
+            "What the function, the service and the saved file are called. "
+            "Empty: the workflow's file name."
+        )
+        self.text = QPlainTextEdit()
+        self.text.setReadOnly(True)
+        self.text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.copy_button = QPushButton("Copy")
+        self.save_button = QPushButton("Save…")
+        top = QHBoxLayout()
+        top.addWidget(self.kind, 1)
+        top.addWidget(QLabel("Name"))
+        top.addWidget(self.name, 1)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        buttons.addWidget(self.copy_button)
+        buttons.addWidget(self.save_button)
+        layout = QVBoxLayout(self)
+        layout.addLayout(top)
+        layout.addWidget(self.text, 1)
+        layout.addLayout(buttons)
+        self.kind.currentTextChanged.connect(lambda _text: self.refresh())
+        self.name.textChanged.connect(lambda _text: self.refresh())
+        self.copy_button.clicked.connect(self.copy)
+        self.save_button.clicked.connect(self.save_dialog)
+        composer.changed.connect(self.refresh)
+        self.refresh()
+
+    def chosen_name(self) -> str:
+        """The name typed, else the workflow's file name, else "workflow"."""
+        typed = self.name.text().strip()
+        if typed:
+            return typed
+        path = self.composer.path()
+        return Path(path).stem if path else "workflow"
+
+    def refresh(self) -> None:
+        workflow = Workflow.from_dict(self.composer.workflow())
+        text = export(self.kind.currentText(), workflow, self.chosen_name())
+        if text != self.text.toPlainText():
+            self.text.setPlainText(text)
+
+    def copy(self) -> None:
+        QGuiApplication.clipboard().setText(self.text.toPlainText())
+        self.composer.say(f"Copied the {self.kind.currentText()}")
+
+    def save_to(self, path: str | Path) -> None:
+        Path(path).write_text(self.text.toPlainText(), encoding="utf-8")
+        self.composer.say(f"Exported {Path(path).name}")
+
+    def save_dialog(self) -> None:
+        suggested = FILE_NAMES[self.kind.currentText()].format(
+            name=identifier(self.chosen_name())
+        )
+        chosen, _ = QFileDialog.getSaveFileName(self, "Export", suggested)
+        if chosen:
+            try:
+                self.save_to(chosen)
+            except OSError as e:
+                self.composer.say(f"Could not save: {e}")
+
+
+def plugin(composer: Composer) -> ExportPane:
+    pane = ExportPane(composer)
+    composer.add_pane("Export", pane)
+    return pane
