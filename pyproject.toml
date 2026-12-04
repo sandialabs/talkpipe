@@ -68,6 +68,12 @@ dependencies = [
     # uvicorn[standard] (through fastapi[standard]), which sets no floor that
     # clears its advisory: <17.4 has a resource-exhaustion advisory.
     "websockets>=17.4",
+    # Compatibility cap, not a security floor: opentelemetry-api 1.46.0 made
+    # the arguments of opentelemetry._logs.get_logger keyword-only, and
+    # FastAPI (0.165.1, through fastapi[standard]) still passes them by
+    # position, so every request to a FastAPI app fails with a TypeError.
+    # Remove the cap once a FastAPI release calls it by keyword.
+    "opentelemetry-api<1.46",
 ]
 dynamic = ["version"]
 

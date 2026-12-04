@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed: every request to `chatterlang_serve`, the workbench and the other
+  FastAPI apps failed in a fresh install** with `TypeError: get_logger()
+  takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI
+  installs, changed a call signature FastAPI still uses. talkpipe now
+  requires `opentelemetry-api<1.46` until a FastAPI release fixes the call.
 - **Fixed: the options of an inline `fork(...)` were parsed and then
   ignored.** `fork([mode="round_robin"] a, b)` broadcast every item to every
   branch whatever was written. `mode`, `max_queue_size` and `num_threads`
