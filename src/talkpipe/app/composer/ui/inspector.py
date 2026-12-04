@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Iterable
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
@@ -25,7 +26,9 @@ from talkpipe.app.composer.components import HIDDEN_PARAMS, Component, Param
 from talkpipe.app.composer.model import Node
 from talkpipe.app.composer.script import parse_value, value_text
 from talkpipe.app.composer.ui.dialogs import TextDialog
+from talkpipe.app.composer.ui.environment import shown
 from talkpipe.app.composer.ui.palette import suggestion_text
+from talkpipe.util.config import get_config
 
 
 def _is_bool(param: Param) -> bool:
@@ -47,6 +50,40 @@ _USUAL = {
 }
 
 
+def configured_value(param: Param) -> str | None:
+    """What the configuration gives a parameter left empty, as text to
+    show (a secret only as being set); None when it gives nothing."""
+    if not param.configured_by:
+        return None
+    value = get_config().get(param.configured_by)
+    if value is None or str(value) == "":
+        return None
+    return shown(param.configured_by, value)
+
+
+def configured_note(params: Iterable[Param]) -> str:
+    """One line on the parameters the configuration fills in, or lacks."""
+    params = list(params)
+    filled = [p.name for p in params if configured_value(p) is not None]
+    empty = [
+        f"{p.name} ({p.configured_by})"
+        for p in params
+        if p.configured_by and configured_value(p) is None
+    ]
+    parts = []
+    if filled:
+        parts.append(
+            f"{', '.join(filled)}: already set in your settings. "
+            "Leave empty to use that, or type a value for this step only."
+        )
+    if empty:
+        parts.append(
+            f"{', '.join(empty)}: can be set once for every workflow in "
+            "Edit ▸ Settings instead of here."
+        )
+    return " ".join(parts)
+
+
 def param_hint(param: Param, note: str = "") -> str:
     """What hovering over a parameter shows: its help, type and default.
 
@@ -61,6 +98,17 @@ def param_hint(param: Param, note: str = "") -> str:
         facts.append(f"Default: {html.escape(param.default)}")
     if param.required:
         facts.append("Required: the step cannot run without it.")
+    if param.configured_by:
+        value = configured_value(param)
+        key = html.escape(param.configured_by)
+        facts.append(
+            f"Left empty, it is read from the setting {key}, "
+            + (
+                f"now {html.escape(value)}."
+                if value is not None
+                else "which is not set (Edit ▸ Settings)."
+            )
+        )
     if note:
         facts.append(html.escape(note))
     hint = f"<p><b>{html.escape(param.name)}</b><br>{lines[0]}</p>"
@@ -200,6 +248,10 @@ class Inspector(QWidget):
         column.addWidget(rule)
         self.params_title = QLabel("<b>Parameters</b>")
         column.addWidget(self.params_title)
+        self.configured = QLabel()
+        self.configured.setObjectName("muted")
+        self.configured.setWordWrap(True)
+        column.addWidget(self.configured)
         column.addWidget(self.form_host)
         column.addStretch(1)
 
@@ -227,6 +279,7 @@ class Inspector(QWidget):
             widget.setVisible(has_node)
         self.issues.setVisible(False)
         self.suggest.setVisible(False)
+        self.configured.setVisible(False)
         if node is None:
             self.title.setText("Nothing selected")
             self.summary.setText(
@@ -257,6 +310,10 @@ class Inspector(QWidget):
             if component.param(name) is None and name not in HIDDEN_PARAMS
         ]
         self.params_title.setVisible(bool(component.params or strays))
+        # what the user need not type: the settings already say it
+        note = configured_note(p for p in component.params if p.name not in node.params)
+        self.configured.setText(note)
+        self.configured.setVisible(bool(note))
         for param in (*component.params, *strays):
             editor = self._editor_for(param, self._value(param.name))
             label = QLabel(param.name)
@@ -296,14 +353,14 @@ class Inspector(QWidget):
                 lambda _i, name=param.name, b=box: self._store(name, b.currentData())
             )
             return box
-        field = ParamText(
-            param.name,
-            value_text(value),
-            f"default: {default}"
-            if default
-            else ("required" if param.required else "not set"),
-            _is_long(param),
-        )
+        configured = configured_value(param)
+        if configured is not None:
+            placeholder = f"{configured}  (from settings)"
+        elif default:
+            placeholder = f"default: {default}"
+        else:
+            placeholder = "required" if param.required else "not set"
+        field = ParamText(param.name, value_text(value), placeholder, _is_long(param))
         field.changed.connect(lambda p=param, f=field: self._typed(p, f))
         field.finished.connect(self.editing_finished)
         field.grow.connect(lambda text, p=param: self._grow(p, text))

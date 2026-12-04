@@ -21,12 +21,14 @@ from talkpipe.pipe.signature import (
     IO,
     STR,
     UNKNOWN,
+    ConfiguredBy,
     Content,
     Params,
     PathOf,
     field_io,
     from_annotation,
 )
+from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
 from .config import getPromptAdapter, getPromptSources, resolve_source_and_model
@@ -93,10 +95,15 @@ class LLMPrompt(AbstractSegment[Any, Any]):
 
     def __init__(
         self,
-        model: Annotated[str | None, "The name of the model to chat with"] = None,
+        model: Annotated[
+            str | None,
+            "The name of the model to chat with",
+            ConfiguredBy(TALKPIPE_MODEL_NAME),
+        ] = None,
         source: Annotated[
             str | None,
             "The source of the model (e.g. ollama, openai, or anthropic; pluggable via registerPromptAdapter)",
+            ConfiguredBy(TALKPIPE_SOURCE),
         ] = None,
         system_prompt: Annotated[
             str | None, "The system prompt for the model"
@@ -313,10 +320,15 @@ class AbstractLLMGuidedGeneration(LLMPrompt):
     def __init__(
         self,
         system_prompt: Annotated[str, "The system prompt for the LLM"],
-        model: Annotated[str | None, "The name of the model to chat with"] = None,
+        model: Annotated[
+            str | None,
+            "The name of the model to chat with",
+            ConfiguredBy(TALKPIPE_MODEL_NAME),
+        ] = None,
         source: Annotated[
             str | None,
             "The source of the model (e.g. ollama, openai, or anthropic; pluggable via registerPromptAdapter)",
+            ConfiguredBy(TALKPIPE_SOURCE),
         ] = None,
         multi_turn: Annotated[bool, "Whether the chat is multi-turn"] = False,
         pass_prompts: Annotated[

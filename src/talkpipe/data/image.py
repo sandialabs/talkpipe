@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import Content, Meta
+from talkpipe.pipe.signature import Content, Meta, UrlStr
 
 from .html import can_fetch
 
@@ -200,7 +200,7 @@ def loadImageSegment(
 @register_segment("downloadImageURL")
 @core.field_segment()
 def downloadImageURLSegment(
-    url: Annotated[str, "URL of the image to download"],
+    url: Annotated[UrlStr, "URL of the image to download"],
     fail_on_error: Annotated[bool, "Raise on download errors"] = True,
     timeout: Annotated[int, "Request timeout in seconds"] = 10,
 ) -> ImageResult:

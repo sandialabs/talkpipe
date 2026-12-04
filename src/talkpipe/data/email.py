@@ -14,7 +14,7 @@ from typing import Annotated, Any, TypedDict
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import Content, Meta, declare_io, same
+from talkpipe.pipe.signature import ConfiguredBy, Content, Meta, declare_io, same
 from talkpipe.util.config import (
     get_config,
     parse_key_value_str,
@@ -213,12 +213,18 @@ def sendEmail(
     body_fields: Annotated[
         str, "Comma-separated list of field names to include in email body"
     ],
-    sender_email: Annotated[str, "Sender's email address. If None, uses config value"],
+    sender_email: Annotated[
+        str,
+        "Sender's email address. If None, uses config value",
+    ],
     recipient_email: Annotated[
-        str, "Recipient's email address. If None, uses config value"
+        str,
+        "Recipient's email address. If None, uses config value",
     ],
     smtp_server: Annotated[
-        str | None, "SMTP server address. Defaults to 'smtp.gmail.com'"
+        str | None,
+        "SMTP server address. Defaults to 'smtp.gmail.com'",
+        ConfiguredBy(SMTP_SERVER),
     ] = None,
     port: Annotated[int, "SMTP server port"] = 587,
     timeout: Annotated[
@@ -511,10 +517,16 @@ def readEmail(
     ] = 100,
     unseen_only: Annotated[bool, "Whether to only fetch unseen emails"] = True,
     imap_server: Annotated[
-        str | None, "IMAP server address. If None, uses config"
+        str | None,
+        "IMAP server address. If None, uses config",
+        ConfiguredBy(IMAP_SERVER),
     ] = None,
-    email_address: Annotated[str | None, "Email address. If None, uses config"] = None,
-    password: Annotated[str | None, "Password. If None, uses config"] = None,
+    email_address: Annotated[
+        str | None, "Email address. If None, uses config", ConfiguredBy(EMAIL_ADDRESS)
+    ] = None,
+    password: Annotated[
+        str | None, "Password. If None, uses config", ConfiguredBy(EMAIL_PASSWORD)
+    ] = None,
     timeout: Annotated[
         float | None,
         "IMAP socket timeout in seconds; defaults to the email_timeout config value (30 if unset)",

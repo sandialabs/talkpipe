@@ -13,11 +13,13 @@ from talkpipe.pipe.signature import (
     IO,
     STR,
     Assigns,
+    ConfiguredBy,
     Params,
     With,
     declare_io,
     need,
 )
+from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
 from .config import getPromptAdapter, getPromptSources, resolve_source_and_model
@@ -51,9 +53,15 @@ class LLMVisionPrompt(AbstractSegment[Any, Any]):
         image_field: Annotated[
             str, "Item field containing the image path, URL, bytes, or ImageResult"
         ],
-        model: Annotated[str | None, "The name of the model to chat with"] = None,
+        model: Annotated[
+            str | None,
+            "The name of the model to chat with",
+            ConfiguredBy(TALKPIPE_MODEL_NAME),
+        ] = None,
         source: Annotated[
-            str | None, "The source of the model (ollama, openai, or anthropic)"
+            str | None,
+            "The source of the model (ollama, openai, or anthropic)",
+            ConfiguredBy(TALKPIPE_SOURCE),
         ] = None,
         system_prompt: Annotated[
             str | None, "The system prompt for the model"

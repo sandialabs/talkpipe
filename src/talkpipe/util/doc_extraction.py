@@ -11,7 +11,7 @@ import inspect
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, get_args, get_origin
+from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,9 @@ class ParamSpec:
     default: str = ""
     description: str = ""
     required: bool = False
+    #: The configuration key the parameter is read from when it is not set
+    #: (``ConfiguredBy`` in its annotation); empty when there is none.
+    configured_by: str = ""
 
 
 @dataclass
@@ -88,6 +91,19 @@ def _split_annotated_string(annotation: str) -> tuple[str, str] | None:
         if isinstance(item, ast.Constant) and isinstance(item.value, str):
             return ast.unparse(inner), item.value
     return ast.unparse(inner), ""
+
+
+def _configured_by(annotation: Any) -> str:
+    """The key of a ``ConfiguredBy`` marker in an ``Annotated`` annotation."""
+    from talkpipe.pipe.signature import ConfiguredBy
+
+    while get_origin(annotation) is Annotated:
+        base, *extras = get_args(annotation)
+        for extra in extras:
+            if isinstance(extra, ConfiguredBy):
+                return extra.key
+        annotation = base
+    return ""
 
 
 def _is_variadic(param: inspect.Parameter) -> bool:
@@ -152,6 +168,11 @@ def extract_function_info(
     """
     try:
         sig = inspect.signature(func)
+        try:
+            # evaluated, so markers are found in string annotations too
+            hints = get_type_hints(func, include_extras=True)
+        except Exception:
+            hints = {}
         params = []
         accepts_extra = False
         for param_name, param in sig.parameters.items():
@@ -169,6 +190,7 @@ def extract_function_info(
                 default=str(param.default) if param.default != param.empty else "",
                 description=description,
                 required=param.default is param.empty,
+                configured_by=_configured_by(hints.get(param_name, param.annotation)),
             )
             params.append(param_info)
 

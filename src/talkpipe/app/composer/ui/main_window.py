@@ -121,6 +121,7 @@ class MainWindow(QMainWindow):
         self.scene.selectionChanged.connect(self._on_selection_changed)
         self.scene.node_added.connect(self._on_node_added)
         self.scene.node_clicked.connect(self._on_node_clicked)
+        self.scene.node_linked.connect(self._fill_parameters)
         self.scene.message.connect(self._say)
         self.picker.activated.connect(self._on_palette_activated)
         self.inspector.params_changed.connect(self._on_inspector_changed)
@@ -553,8 +554,14 @@ class MainWindow(QMainWindow):
             say=self._say,
         )
         dialog.accepted.connect(lambda: self.apply_settings(dialog.modules.paths()))
+        # a setting changed there may be one the selected step falls back on
+        dialog.finished.connect(self._settings_closed)
         self._settings_dialog = dialog
         dialog.open()
+
+    def _settings_closed(self, _result: int = 0) -> None:
+        self._shown_node = None  # the form shows what the settings give
+        self.refresh()
 
     def set_workflow_modules(self, modules: list[str]) -> None:
         """The module files saved with this workflow."""
@@ -961,6 +968,15 @@ class MainWindow(QMainWindow):
         if node is None:
             return
         self.view.reveal(self.scene.items_by_id[node_id])
+        self._fill_parameters(node_id)
+
+    def _fill_parameters(self, node_id: str) -> None:
+        """Set the parameters of a step that say which part of its input it
+        reads, from what the step before it emits. A parameter that already
+        has a value is left alone."""
+        node = self.workflow.nodes.get(node_id)
+        if node is None:
+            return
         suggestion = {
             k: v for k, v in self.suggestion_for(node).items() if k not in node.params
         }

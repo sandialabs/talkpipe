@@ -455,6 +455,8 @@ class CanvasScene(QGraphicsScene):
 
     #: The workflow's structure or a parameter changed.
     workflow_changed = Signal()
+    #: A link was made by hand: the id of the step it leads into.
+    node_linked = Signal(str)
     #: The user clicked a step or a loop frame: its id. Not sent when a
     #: step is selected any other way (the keyboard, a script, a plugin).
     node_clicked = Signal(str)
@@ -678,6 +680,7 @@ class CanvasScene(QGraphicsScene):
             if (a, b) not in self.workflow.links
         ]
         self._rebuild_links()
+        self.node_linked.emit(downstream)
         self.workflow_changed.emit()
         if replaced:
             self.message.emit(

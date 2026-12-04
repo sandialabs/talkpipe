@@ -32,8 +32,8 @@ fields. A plain string cannot, which is why the example wraps it with
 
 Components declare what they need and what they emit. The composer uses that
 to colour the component list, to outline in red a step that cannot work with
-what it receives, and to fill in `field` when you attach a segment to a step
-whose items have an obvious main part.
+what it receives, and to fill in `field` when you attach or link a segment:
+the main text for a model, the field that is a file path for a file reader.
 
 Each step on the canvas shows what it emits. The Selected step panel shows
 the fields, and which are **content** (the text or data itself) and which

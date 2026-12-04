@@ -28,9 +28,11 @@ from talkpipe.pipe.signature import (
     FieldRole,
     Fit,
     Input,
+    OneOf,
     Params,
     Record,
     Requires,
+    Scalar,
     Type,
     Unknown,
     as_type,
@@ -281,6 +283,13 @@ def _script_output(script: str) -> Type:
 _ROLE_ORDER = {FieldRole.CONTENT: 1, None: 2, FieldRole.METADATA: 3}
 
 
+def _text_format(t: Type) -> str:
+    """The kind of text ``t`` is, or accepts among others ("path", "url")."""
+    if isinstance(t, OneOf):
+        return next(filter(None, map(_text_format, t.members)), "")
+    return t.format if isinstance(t, Scalar) else ""
+
+
 def _best_path(
     upstream: Type, wanted: Type, taken: Iterable[str] = ()
 ) -> tuple[str, bool] | None:
@@ -290,11 +299,14 @@ def _best_path(
     The primary content field first, then other content, then unmarked
     fields, then metadata; among equals a definite fit before a possible
     one, and the most recently added field first. When nothing is known
-    about what is wanted, only the primary content field is offered.
+    about what is wanted, only the primary content field is offered; when a
+    kind of text is wanted (a path, a web address), only a field of that
+    kind.
     """
     if not isinstance(upstream, Record):
         return None
     anything = isinstance(wanted, Unknown)
+    wanted_format = _text_format(wanted)
     used = set(taken)
     ranked = []
     for index, (name, spec) in enumerate(upstream.fields.items()):
@@ -306,6 +318,10 @@ def _best_path(
         if verdict is Fit.NO:
             continue
         rank = 0 if spec.primary else _ROLE_ORDER.get(spec.role, 2)
+        # when a kind of text is wanted (a path, a web address), only a
+        # field declared to be that: prose is not a guess at a file name
+        if wanted_format and _text_format(spec.type) != wanted_format:
+            continue
         ranked.append((rank, -int(verdict), -index, name))
     if not ranked:
         return None

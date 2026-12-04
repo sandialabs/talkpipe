@@ -93,6 +93,78 @@ dictionary: fields can be added, and the declared keys are the ones known.
 Roles are annotations only. They add nothing to the item at run time and do
 not change validation.
 
+## Paths and web addresses
+
+Some strings are not prose: `listFiles` emits file paths, an RSS entry's
+`link` is a web address. Two annotations say so, wherever `str` would be
+written (a parameter, a return type, a model or `TypedDict` field):
+
+| Annotation | Meaning | Shown as |
+|------------|---------|----------|
+| `PathStr` | the path of a file or directory | `path` |
+| `UrlStr` | a web address | `url` |
+
+```python
+from typing import Annotated
+
+from pydantic import BaseModel
+
+from talkpipe.pipe.signature import Meta, PathStr, describe, from_annotation
+
+
+class Saved(BaseModel):
+    text: str
+    file: Annotated[PathStr, "Where it was written", Meta()]
+
+
+print(describe(from_annotation(Saved)))  # Saved {text: str, file: path}
+print(type(Saved(text="t", file="out/a.txt").file))  # <class 'str'>
+```
+
+Both are `Annotated[str, ...]`: the values are ordinary strings, pydantic
+validates them as `str`, and nothing changes at run time. The format never
+makes a pipeline fail a check, because any string may be a path: `str` fits
+where a path is wanted and a path fits where `str` is wanted. (A path where
+a web address is wanted is reported as possible, not as a mismatch.)
+
+What it changes is which field a tool reaches for. After `readFile`, whose
+items have `content: str` and `source: path`, `llmPrompt` is pointed at
+`content` and `readcsv` at `source`; after `rss`, `downloadURL` is pointed
+at `link`. When a segment wants a path and no field is declared to be one,
+no field is suggested.
+
+## Parameters the configuration fills in
+
+A parameter that falls back to a configuration key when it is left unset
+says so with `ConfiguredBy`, after its description:
+
+```python
+from typing import Annotated
+
+from talkpipe.pipe.signature import ConfiguredBy
+from talkpipe.util.doc_extraction import extract_function_info
+
+
+def ask(
+    items,
+    model: Annotated[
+        str | None, "The model's name", ConfiguredBy("default_model_name")
+    ] = None,
+):
+    """Send each item to a model."""
+
+
+print(extract_function_info(ask)["parameters"][0].configured_by)
+```
+
+The marker is documentation for tools and people; reading the key remains
+the component's job. It appears as `configured_by` on a parameter in
+`/api/reference`, as "(configuration: key)" in the generated reference, and
+in the composer, which shows the configured value in the empty field and
+says the parameter need not be entered. Mark only a parameter that may be
+left out. The built-in model, embedding, e-mail and MongoDB parameters are
+marked.
+
 ## Declaring a component
 
 **Often there is nothing to do.** A decorated function's own annotations are
@@ -507,7 +579,8 @@ plugin entry point). Each candidate has
 
 - `params` and `chatterlang()` — the parameters that make it fit. A segment
   that reads a field is pointed at the upstream's primary content field
-  first, then other content, then a field of the right type;
+  first, then other content, then a field of the right type; one that wants
+  a path or a web address, only at a field declared to be one;
 - `emits` — what the pipeline would emit with the segment added;
 - `fit` — `"yes"`, `"possible"` (it depends on which kind of item turns up,
   or the only field that fits is metadata) or `"unknown"` (the segment

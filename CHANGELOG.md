@@ -30,6 +30,25 @@
   Plugins menu, to show again once closed. A failing plugin is listed under
   Problems; `--no-plugins` or `TALKPIPE_COMPOSER_NO_PLUGINS=1` starts
   without any.
+- **Strings that are file paths or web addresses can say so.** `PathStr`
+  and `UrlStr` (`talkpipe.pipe.signature`) are `Annotated[str, ...]`: the
+  values stay ordinary strings and no check gets stricter, because a plain
+  string still fits where a path is wanted. `listFiles`, the file readers,
+  `ExtractionResult.source`, `downloadURL` and an RSS entry's `link` use
+  them, so types read `path` and `url`, and `catalog.can_follow` points a
+  file reader at the field that is a path (`readcsv[field="source"]` after
+  `readFile`) instead of at the text. A segment that wants a path is no
+  longer pointed at prose when no field is one. `fileExistsFilter` and
+  `deleteFile` now declare the field they read.
+- **A parameter can name the configuration key that fills it in**:
+  `ConfiguredBy("default_model_name")` after the description in its
+  `Annotated[...]`. It shows as `configured_by` in `/api/reference` and in
+  the generated reference. The built-in model, embedding, e-mail and
+  MongoDB parameters are marked.
+- **The composer uses both.** A step's form shows the configured value in
+  an empty field and says which parameters the settings already cover; the
+  parameters that point a step at its input are also filled in when a link
+  is made by hand.
 - **The composer has built-in help** (Help ▸ Composer Help, F1): fifteen
   short pages, eight on the composer and seven on talkpipe itself (the
   ideas, ChatterLang on one page, items and fields, the components worth

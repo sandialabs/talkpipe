@@ -18,6 +18,7 @@ from readability import Document
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe import core
+from talkpipe.pipe.signature import ConfiguredBy, UrlStr
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import USER_AGENT
 
@@ -376,14 +377,14 @@ def downloadURL(
 @register_segment("downloadURL")
 @core.field_segment()
 def downloadURLSegment(
-    item: Annotated[str, "The URL to download"],
+    item: Annotated[UrlStr, "The URL to download"],
     fail_on_error: Annotated[
         bool,
         "If True, raises exceptions on download errors. If False, returns None on errors",
     ] = True,
     timeout: Annotated[int, "The timeout in seconds for the download request"] = 10,
     user_agent: Annotated[
-        str | None, "User agent string to use for the request"
+        str | None, "User agent string to use for the request", ConfiguredBy(USER_AGENT)
     ] = None,
     retries: Annotated[
         int,

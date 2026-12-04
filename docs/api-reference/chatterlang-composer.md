@@ -83,10 +83,18 @@ can validly come next**.
   get a taller box, and the ⤢ button beside any text field opens it in a
   large window; a value may span lines.
 
-  When a segment is attached, the composer fills in the parameter that
-  points it at the right part of its input: after `readFile`, `llmPrompt`
-  gets `field="content"`, the primary content field. If you clear it, a
-  button offers it again.
+  When a segment is attached, or linked to a step by hand, the composer
+  fills in the parameters that point it at the right part of its input:
+  after `readFile`, `llmPrompt` gets `field="content"`, the primary content
+  field, and a file reader such as `readcsv` gets `field="source"`, the
+  field that is a path. A parameter you have set is left alone, and the
+  status bar says what was set. If you clear it, a button offers it again.
+
+  A parameter talkpipe reads from its configuration when it is left empty
+  (the model and provider of `llmPrompt`, for one) shows the configured
+  value in the empty field, "llama3.2 (from settings)". A line above the
+  form says which parameters your settings already cover, so there is
+  nothing to enter, and which could be set once in Edit ▸ Settings.
 - **Workflow** (bottom): the generated ChatterLang script, the list of
   problems (click one to go to the step), and the output of a run.
 

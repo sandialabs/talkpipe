@@ -20,6 +20,7 @@ from talkpipe.pipe.signature import (
     STR,
     UNKNOWN,
     Assigns,
+    ConfiguredBy,
     ListOf,
     MapOf,
     Params,
@@ -70,7 +71,11 @@ class MongoInsert(core.AbstractSegment[Any, Any]):
 
     def __init__(
         self,
-        connection_string: Annotated[str | None, "MongoDB connection string"] = None,
+        connection_string: Annotated[
+            str | None,
+            "MongoDB connection string",
+            ConfiguredBy(MONGO_CONNECTION_STRING),
+        ] = None,
         database: Annotated[str | None, "Name of the MongoDB database to use"] = None,
         collection: Annotated[
             str | None, "Name of the MongoDB collection to use"
@@ -252,7 +257,11 @@ class MongoSearch(core.AbstractSegment[Any, Any]):
     def __init__(
         self,
         field: Annotated[str, "Field in the incoming item to use as a query"] = "_",
-        connection_string: Annotated[str | None, "MongoDB connection string"] = None,
+        connection_string: Annotated[
+            str | None,
+            "MongoDB connection string",
+            ConfiguredBy(MONGO_CONNECTION_STRING),
+        ] = None,
         database: Annotated[str | None, "Name of the MongoDB database to use"] = None,
         collection: Annotated[
             str | None, "Name of the MongoDB collection to use"

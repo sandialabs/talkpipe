@@ -27,9 +27,12 @@ from talkpipe.pipe.core import (
 from talkpipe.pipe.signature import (
     INPUT,
     IO,
+    PATH,
     Params,
     PathOf,
+    PathStr,
     declare_io,
+    need,
     same,
     union,
 )
@@ -252,7 +255,9 @@ def echo(
 
 @register_segment("readJsonl")
 @field_segment(multi_emit=True)
-def readJsonl(item: Annotated[str, "The path to the jsonl file"]) -> Iterator[Any]:
+def readJsonl(
+    item: Annotated[PathStr, "The path to the jsonl file"],
+) -> Iterator[Any]:
     """Reads each item from the input stream as a path to a jsonl file. Loads each line of
     each file as a json object and yields each individually.
 
@@ -422,8 +427,13 @@ def writeString(
             f.close()
 
 
+def _path_field_io(p: Params) -> IO:
+    """Passes items on; reads a file path from the field ``path_field`` names."""
+    return IO((need(p, "path_field", PATH),), INPUT)
+
+
 @register_segment("fileExistsFilter")
-@declare_io(same())
+@declare_io(_path_field_io)
 @segment()
 def FileExistsFilter(
     items: Any,
@@ -448,7 +458,7 @@ def FileExistsFilter(
 
 
 @register_segment("deleteFile")
-@declare_io(same())
+@declare_io(_path_field_io)
 @segment()
 def DeleteFile(
     items: Any,

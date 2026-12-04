@@ -13,6 +13,7 @@ from talkpipe.pipe.signature import (
     IO,
     STR,
     Assigns,
+    ConfiguredBy,
     Params,
     Requires,
     Type,
@@ -24,6 +25,12 @@ from talkpipe.pipe.signature import (
 )
 from talkpipe.pipelines.vector_databases import SearchVectorDatabaseSegment
 from talkpipe.search.abstract import SearchResult
+from talkpipe.util.constants import (
+    TALKPIPE_EMBEDDING_MODEL_NAME,
+    TALKPIPE_EMBEDDING_MODEL_SOURCE,
+    TALKPIPE_MODEL_NAME,
+    TALKPIPE_SOURCE,
+)
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
 logger = logging.getLogger(__name__)
@@ -226,16 +233,25 @@ class AbstractRAGPipeline(AbstractSegment[Any, Any]):
             str | None,
             "Prompt to use for embedding.  If None (default), use the content_field.",
         ] = None,
-        embedding_model: Annotated[str | None, "Embedding model to use"] = None,
+        embedding_model: Annotated[
+            str | None,
+            "Embedding model to use",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_NAME),
+        ] = None,
         embedding_source: Annotated[
-            str | None, "Embedding provider (e.g. ollama, openai, or model2vec)"
+            str | None,
+            "Embedding provider (e.g. ollama, openai, or model2vec)",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_SOURCE),
         ] = None,
         completion_model: Annotated[
-            str | None, "LLM model to use for completion"
+            str | None,
+            "LLM model to use for completion",
+            ConfiguredBy(TALKPIPE_MODEL_NAME),
         ] = None,
         completion_source: Annotated[
             str | None,
             "Chat provider for the completion (e.g. ollama, openai, or anthropic)",
+            ConfiguredBy(TALKPIPE_SOURCE),
         ] = None,
         prompt_directive: Annotated[
             str, "Directive to guide the evaluation"
@@ -397,16 +413,25 @@ class RAGToText(AbstractRAGPipeline):
             str | None,
             "Prompt to use for embedding.  If None (default), use the content_field.",
         ] = None,
-        embedding_model: Annotated[str | None, "Embedding model to use"] = None,
+        embedding_model: Annotated[
+            str | None,
+            "Embedding model to use",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_NAME),
+        ] = None,
         embedding_source: Annotated[
-            str | None, "Embedding provider (e.g. ollama, openai, or model2vec)"
+            str | None,
+            "Embedding provider (e.g. ollama, openai, or model2vec)",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_SOURCE),
         ] = None,
         completion_model: Annotated[
-            str | None, "LLM model to use for completion"
+            str | None,
+            "LLM model to use for completion",
+            ConfiguredBy(TALKPIPE_MODEL_NAME),
         ] = None,
         completion_source: Annotated[
             str | None,
             "Chat provider for the completion (e.g. ollama, openai, or anthropic)",
+            ConfiguredBy(TALKPIPE_SOURCE),
         ] = None,
         prompt_directive: Annotated[
             str, "Directive to guide the evaluation"

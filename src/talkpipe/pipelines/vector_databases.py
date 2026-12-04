@@ -18,10 +18,12 @@ from talkpipe.pipe.signature import (
     IO,
     STR,
     Assigns,
+    ConfiguredBy,
     Content,
     ListOf,
     Meta,
     Params,
+    PathStr,
     Requires,
     With,
     declare_io,
@@ -52,7 +54,7 @@ class DocumentChunk(TypedDict):
     """One chunk of a document, as ``processDocuments`` emits it (a dictionary)."""
 
     content: Annotated[str, "The chunk's text", Content(primary=True)]
-    source: Annotated[str, "Path of the file the chunk came from", Meta()]
+    source: Annotated[PathStr, "Path of the file the chunk came from", Meta()]
     id: Annotated[str, "Identifier of the extracted document", Meta()]
     title: Annotated[str, "Title of the extracted document", Meta()]
     shingle_text: Annotated[
@@ -261,9 +263,15 @@ class SearchVectorDatabaseSegment(AbstractSegment[Any, Any]):
 
     def __init__(
         self,
-        embedding_model: Annotated[str | None, "Embedding model to use"] = None,
+        embedding_model: Annotated[
+            str | None,
+            "Embedding model to use",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_NAME),
+        ] = None,
         embedding_source: Annotated[
-            str | None, "Embedding provider (e.g. ollama, openai, or model2vec)"
+            str | None,
+            "Embedding provider (e.g. ollama, openai, or model2vec)",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_SOURCE),
         ] = None,
         path: Annotated[
             str | None,

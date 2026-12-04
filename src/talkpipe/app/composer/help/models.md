@@ -3,7 +3,8 @@
 Steps that call a language model (`llmPrompt`, `llmScore`, `llmEmbed`,
 `ragToText` and others) need to know **which model** and **which provider**.
 Either set `model` and `source` on the step, or set the defaults once and
-leave them empty everywhere.
+leave them empty everywhere. A step's form shows what the settings give an
+empty field, as "llama3.2 (from settings)".
 
 ## Setting the defaults
 

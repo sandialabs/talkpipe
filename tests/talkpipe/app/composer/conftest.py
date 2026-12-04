@@ -24,3 +24,18 @@ else:
         QSettings.Scope.UserScope,
         tempfile.mkdtemp(prefix="talkpipe-composer-tests-"),
     )
+
+
+import pytest
+
+from talkpipe.util.config import reset_config
+
+
+@pytest.fixture(autouse=True)
+def _fresh_configuration():
+    """The composer reads talkpipe's configuration (what the settings give a
+    parameter), which talkpipe caches with the environment of the moment;
+    each test starts and ends without that cache."""
+    reset_config()
+    yield
+    reset_config()

@@ -9,7 +9,14 @@ import numpy as np
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractFieldSegment, is_metadata
-from talkpipe.pipe.signature import FLOAT, UNKNOWN, ListOf, declare_io, field_io
+from talkpipe.pipe.signature import (
+    FLOAT,
+    UNKNOWN,
+    ConfiguredBy,
+    ListOf,
+    declare_io,
+    field_io,
+)
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import (
     TALKPIPE_EMBEDDING_MODEL_NAME,
@@ -102,11 +109,16 @@ class LLMEmbed(AbstractFieldSegment[Any, Any]):
 
     def __init__(
         self,
-        model: Annotated[str | None, "The name of the embedding model to use"] = None,
+        model: Annotated[
+            str | None,
+            "The name of the embedding model to use",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_NAME),
+        ] = None,
         source: Annotated[
             str | None,
             "The source of the embedding model (e.g. ollama, openai, or model2vec; "
             "pluggable via registerEmbeddingAdapter)",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_SOURCE),
         ] = None,
         field: Annotated[
             str | None, "If provided, extract text from this field in the input items"

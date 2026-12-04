@@ -36,6 +36,9 @@ class Param:
     #: The step cannot run without a value (talkpipe says so; older
     #: releases do not, and then nothing is marked).
     required: bool = False
+    #: The configuration key talkpipe reads when the parameter is left
+    #: unset; empty when there is none.
+    configured_by: str = ""
 
 
 @dataclass(frozen=True)
@@ -164,6 +167,7 @@ def load_components() -> tuple[Component, ...]:
                     p.default or "",
                     p.description or "",
                     bool(getattr(p, "required", False)),
+                    getattr(p, "configured_by", "") or "",
                 )
                 for p in item.parameters
                 # older talkpipe lists **kwargs as a parameter

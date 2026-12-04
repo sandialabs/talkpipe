@@ -8,7 +8,7 @@ import feedparser
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
-from talkpipe.pipe.signature import Content, Meta, declare_io
+from talkpipe.pipe.signature import Content, Meta, UrlStr, declare_io
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import RSS_URL
 
@@ -17,7 +17,7 @@ class RssItem(TypedDict):
     """One feed entry, as the ``rss`` source emits it (a plain dictionary)."""
 
     title: Annotated[str, "Headline of the entry", Content()]
-    link: Annotated[str, "URL of the entry", Meta()]
+    link: Annotated[UrlStr, "URL of the entry", Meta()]
     published: Annotated[str, "Publication date as the feed gives it", Meta()]
     summary: Annotated[str, "Summary or body of the entry", Content(primary=True)]
     author: Annotated[str, "Author of the entry", Meta()]

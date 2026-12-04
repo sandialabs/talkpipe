@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractFieldSegment, field_segment, segment
-from talkpipe.pipe.signature import Content, Meta, declare_io, field_io
+from talkpipe.pipe.signature import Content, Meta, PathStr, declare_io, field_io
 
 from .html import htmlToText
 
@@ -48,7 +48,7 @@ class ExtractionResult(BaseModel):
     content: Annotated[
         str, "Extracted text content from the file", Content(primary=True)
     ]
-    source: Annotated[str, "Source file path", Meta()]
+    source: Annotated[PathStr, "Source file path", Meta()]
     id: Annotated[
         str,
         "Unique identifier for the extraction result.  Typically will be source unless multiple results are emitted per source.",
@@ -509,7 +509,7 @@ global_extractor_registry = get_default_registry()
 @register_segment("readtxt")
 @field_segment(multi_emit=True)
 def readtxt(
-    file_path: Annotated[str, "Path to the text file to read"],
+    file_path: Annotated[PathStr, "Path to the text file to read"],
 ) -> Iterator[ExtractionResult]:
     """
     Reads text files from given file paths or directories and yields their contents.
@@ -527,7 +527,7 @@ def readtxt(
 @register_segment("readhtml")
 @field_segment(multi_emit=True)
 def readhtml(
-    file_path: Annotated[str, "Path to the HTML file to read"],
+    file_path: Annotated[PathStr, "Path to the HTML file to read"],
 ) -> Iterator[ExtractionResult]:
     """Read and extract readable text from HTML files.
 
@@ -545,7 +545,7 @@ def readhtml(
 @register_segment("readjson")
 @field_segment(multi_emit=True)
 def readjson(
-    file_path: Annotated[str, "Path to the JSON file to read"],
+    file_path: Annotated[PathStr, "Path to the JSON file to read"],
 ) -> Iterator[ExtractionResult]:
     """Read and extract content from a JSON file.
 
@@ -563,7 +563,7 @@ def readjson(
 @register_segment("readtsv")
 @field_segment(multi_emit=True)
 def readtsv(
-    file_path: Annotated[str, "Path to the TSV file to read"],
+    file_path: Annotated[PathStr, "Path to the TSV file to read"],
 ) -> Iterator[ExtractionResult]:
     """Read and extract rows from a TSV (tab-separated) file.
 
@@ -582,7 +582,7 @@ def readtsv(
 @register_segment("readdocx")
 @field_segment(multi_emit=True)
 def readdocx(
-    file_path: Annotated[str, "Path to the .docx file to read"],
+    file_path: Annotated[PathStr, "Path to the .docx file to read"],
 ) -> Iterator[ExtractionResult]:
     """Read and extract text from Microsoft Word (.docx) files.
 
@@ -600,7 +600,7 @@ def readdocx(
 @register_segment("readpdf")
 @field_segment(multi_emit=True)
 def readpdf(
-    file_path: Annotated[str, "Path to the PDF file to read"],
+    file_path: Annotated[PathStr, "Path to the PDF file to read"],
 ) -> Iterator[ExtractionResult]:
     """Read and extract text from PDF files.
 
@@ -619,7 +619,7 @@ def readpdf(
 @register_segment("readcsv")
 @field_segment(multi_emit=True)
 def readcsv(
-    file_path: Annotated[str, "Path to the CSV file to read"],
+    file_path: Annotated[PathStr, "Path to the CSV file to read"],
 ) -> Iterator[ExtractionResult]:
     """Read and extract rows from a CSV file.
 
@@ -644,7 +644,7 @@ def readcsv(
 @register_segment("readjsonl")
 @field_segment(multi_emit=True)
 def readjsonl(
-    file_path: Annotated[str, "Path to the JSONL file to read"],
+    file_path: Annotated[PathStr, "Path to the JSONL file to read"],
 ) -> Iterator[ExtractionResult]:
     """Read and extract lines from a JSONL file.
 
@@ -686,7 +686,7 @@ def listFiles(
     files_only: Annotated[
         bool, "Whether to include only files (excluding directories)"
     ] = False,
-) -> Iterator[str]:
+) -> Iterator[PathStr]:
     """List files matching given glob patterns and yield their paths.
 
     Takes file patterns (supporting standard glob wildcards) and yields matching file
@@ -739,7 +739,7 @@ def listFiles(
 
 
 @register_segment("readFile", "fileToText")
-@declare_io(lambda p: field_io(p, str | Path, ExtractionResult))
+@declare_io(lambda p: field_io(p, PathStr | Path, ExtractionResult))
 class ReadFile(AbstractFieldSegment[Any, Any]):
     """
     A segment for extracting text content from different file types.

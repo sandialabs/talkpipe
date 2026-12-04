@@ -38,10 +38,13 @@ __all__ = [
     "IO",
     "MISSING",
     "NONE",
+    "PATH",
     "STR",
     "UNKNOWN",
     "UNRESOLVED",
+    "URL",
     "Assigns",
+    "ConfiguredBy",
     "Content",
     "ContentUnresolved",
     "Diagnostic",
@@ -49,6 +52,7 @@ __all__ = [
     "FieldRole",
     "FieldSpec",
     "Fit",
+    "Format",
     "Input",
     "Internal",
     "ListOf",
@@ -57,12 +61,14 @@ __all__ = [
     "OneOf",
     "Params",
     "PathOf",
+    "PathStr",
     "Record",
     "Requires",
     "Scalar",
     "Type",
     "Unknown",
     "UnresolvedParam",
+    "UrlStr",
     "With",
     "as_type",
     "check",
@@ -129,6 +135,46 @@ class Internal:
     """Marks a model or TypedDict field as an internal working field."""
 
 
+@dataclass(frozen=True)
+class Format:
+    """Marks a ``str`` annotation as text of one particular kind.
+
+    The value is still an ordinary ``str``; the mark says what the text
+    means, so a tool can tell a file path from prose. Use the ready-made
+    :data:`PathStr` and :data:`UrlStr` rather than this directly::
+
+        def readtxt(file_path: Annotated[PathStr, "Path of the file"]): ...
+    """
+
+    name: str
+
+
+@dataclass(frozen=True)
+class ConfiguredBy:
+    """Marks a parameter that, left unset, is read from the configuration.
+
+    Append it to the parameter's annotation, after the description, with the
+    configuration key (``~/.talkpipe.toml``, or ``TALKPIPE_<key>`` in the
+    environment)::
+
+        model: Annotated[
+            str | None, "The model's name", ConfiguredBy("default_model_name")
+        ] = None
+
+    It documents the fallback for tools and users; reading the key is still
+    the component's own job.
+    """
+
+    key: str
+
+
+#: A ``str`` that is the path of a file or directory. Usable wherever
+#: ``str`` is: as an annotation, and as a pydantic or TypedDict field.
+PathStr = Annotated[str, Format("path")]
+#: A ``str`` that is a web address.
+UrlStr = Annotated[str, Format("url")]
+
+
 # --------------------------------------------------------------------------
 # Types
 # --------------------------------------------------------------------------
@@ -145,9 +191,14 @@ class Unknown(Type):
 
 @dataclass(frozen=True)
 class Scalar(Type):
-    """An item that is an instance of one Python class (``str``, ``int``, …)."""
+    """An item that is an instance of one Python class (``str``, ``int``, …).
+
+    ``format`` narrows a ``str`` to text of one kind ("path", "url"): see
+    :class:`Format`. It never makes a fit fail: any string may be a path.
+    """
 
     py: type
+    format: str = ""
 
 
 @dataclass(frozen=True)
@@ -238,6 +289,8 @@ UNKNOWN = Unknown()
 INPUT = Input()
 MISSING = _Missing()
 STR = Scalar(str)
+PATH = Scalar(str, "path")
+URL = Scalar(str, "url")
 INT = Scalar(int)
 FLOAT = Scalar(float)
 BOOL = Scalar(bool)
@@ -338,11 +391,20 @@ def _field_spec(name: str, annotation: Any, extras: tuple[Any, ...]) -> FieldSpe
     if role is None and name.startswith("_"):
         role = FieldRole.INTERNAL
     return FieldSpec(
-        type=from_annotation(annotation),
+        type=_formatted(from_annotation(annotation), extras),
         role=role,
         primary=primary,
         description=description,
     )
+
+
+def _formatted(t: Type, extras: tuple[Any, ...]) -> Type:
+    """``t`` with the format a :class:`Format` among ``extras`` gives it."""
+    if t == STR:
+        for extra in extras:
+            if isinstance(extra, Format):
+                return Scalar(str, extra.name)
+    return t
 
 
 _RECORD_CACHE: dict[type, Record] = {}
@@ -419,7 +481,9 @@ def from_annotation(annotation: Any) -> Type:
     """
     if isinstance(annotation, Type):
         return annotation
-    annotation, _ = _split_annotated(annotation)
+    annotation, extras = _split_annotated(annotation)
+    if annotation is str:
+        return _formatted(STR, extras)
     if annotation is None or annotation is type(None):
         return NONE
     if annotation is Any or annotation is inspect.Parameter.empty:
@@ -665,7 +729,9 @@ def fit(actual: Type, expected: Type) -> Fit:
     if isinstance(expected, Scalar):
         if isinstance(actual, Scalar):
             if _subclass(actual.py, expected.py):
-                return Fit.YES
+                # a path is not a web address; a plain string may be either
+                clash = actual.format and expected.format
+                return Fit.MAYBE if clash and clash != actual.format else Fit.YES
             if actual.py is float and expected.py is int:
                 # an ``int`` annotation is routinely fed floats and works
                 return Fit.MAYBE
@@ -1111,6 +1177,8 @@ def describe(t: Type) -> str:
     if isinstance(t, Input):
         return "the input item"
     if isinstance(t, Scalar):
+        if t.format:
+            return t.format
         return "None" if t.py is type(None) else t.py.__name__
     if isinstance(t, ListOf):
         return f"list[{describe(t.item)}]"
@@ -1148,7 +1216,9 @@ def type_to_dict(t: Type) -> dict[str, Any]:
         out["kind"] = "input"
     elif isinstance(t, Scalar):
         out["kind"] = "scalar"
-        out["type"] = describe(t)
+        out["type"] = describe(replace(t, format=""))
+        if t.format:
+            out["format"] = t.format
     elif isinstance(t, ListOf):
         out["kind"] = "list"
         out["item"] = type_to_dict(t.item)
