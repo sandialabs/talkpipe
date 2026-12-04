@@ -11,7 +11,8 @@ import inspect
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any, get_args, get_origin, get_type_hints
+from types import UnionType
+from typing import Annotated, Any, Union, get_args, get_origin, get_type_hints
 
 logger = logging.getLogger(__name__)
 
@@ -140,9 +141,11 @@ def _annotation_and_description(param: inspect.Parameter) -> tuple[str, str]:
                 if args:
                     # First argument is the actual type, formatted nicely
                     type_arg = args[0]
+                    # a union has a __name__ ("Union") from Python 3.14 on
+                    is_union = get_origin(type_arg) in (Union, UnionType)
                     annotation_str = (
                         type_arg.__name__
-                        if hasattr(type_arg, "__name__")
+                        if hasattr(type_arg, "__name__") and not is_union
                         else str(type_arg)
                     )
                     # Additional arguments are metadata (descriptions): look
