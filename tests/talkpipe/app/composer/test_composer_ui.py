@@ -1527,3 +1527,46 @@ def test_the_canvas_zooms_with_the_wheel_and_a_pinch(window):
     )
     assert view.viewportEvent(pinch)
     assert view.zoom() == pytest.approx(1.2)
+
+
+def test_the_splash_shows_the_logo_and_the_haiku(app):
+    from talkpipe.app.composer.ui import splash
+
+    assert splash.HAIKU == (
+        "Raw data rushes,",
+        "reborn in digital veins,",
+        "insight blooms downstream.",
+    )
+    assert not splash.logo().isNull()
+    plain = splash.splash_pixmap("1.2.3")
+    assert (plain.width(), plain.height()) == (splash.WIDTH, splash.HEIGHT)
+    dense = splash.splash_pixmap("1.2.3", 2.0)
+    assert (dense.width(), dense.height()) == (2 * splash.WIDTH, 2 * splash.HEIGHT)
+    # the logo is drawn: its blue is on the left, the dark ground in a corner
+    image = plain.toImage()
+    assert image.pixelColor(120, 150).blue() > 100
+    assert image.pixelColor(600, 20).lightness() < 40
+
+
+def test_the_splash_closes_once_the_window_is_up(app, window):
+    from talkpipe.app.composer.ui.splash import Splash
+
+    shown = Splash("1.2.3")
+    shown.show()
+    window.show()
+    shown.finish_after(window, minimum_ms=0)
+    QTest.qWait(50)
+    assert not shown.isVisible()
+
+
+def test_the_composer_starts_behind_a_splash_unless_told_not_to(app, monkeypatch):
+    from talkpipe.app.composer.ui import splash
+
+    made = []
+    monkeypatch.setattr(splash.Splash, "show", lambda self: made.append(self))
+    monkeypatch.setattr(QApplication, "exec", lambda *_: 0)
+    monkeypatch.setattr(MainWindow, "show", lambda self: None)
+    assert main(["--no-plugins"]) == 0
+    assert len(made) == 1
+    assert main(["--no-plugins", "--no-splash"]) == 0
+    assert len(made) == 1

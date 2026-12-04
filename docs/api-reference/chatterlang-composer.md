@@ -304,6 +304,9 @@ pip install "talkpipe[composer]"
 chatterlang_composer            # or: chatterlang_composer my.tpflow
 ```
 
+It opens behind a splash screen that stays a couple of seconds (a click
+dismisses it); `chatterlang_composer --no-splash` starts without it.
+
 `talkpipe[all]` does **not** include it: a server or container install has
 no use for a few hundred megabytes of Qt. Combine the extras when you want
 both (`pip install "talkpipe[all,composer]"`). Without the extra the

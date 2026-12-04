@@ -12,7 +12,8 @@
   **`composer` extra** installs: `pip install "talkpipe[composer]"`. The
   extra is deliberately not part of `all`, so no existing install gains Qt.
   Without it the command is present and says what to install. See
-  `docs/api-reference/chatterlang-composer.md`. The canvas zooms from the
+  `docs/api-reference/chatterlang-composer.md`. It starts behind a splash
+  screen with the talkpipe logo (`--no-splash` skips it). The canvas zooms from the
   toolbar, the View menu (Ctrl++, Ctrl+-, Ctrl+0), Ctrl with the wheel, or a
   trackpad pinch. It is drawn in light colours
   whatever the desktop's theme, so a dark desktop does not leave light text

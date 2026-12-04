@@ -22,6 +22,11 @@ def main(argv: list[str] | None = None) -> int:
         help="start without the installed composer plugins",
     )
     parser.add_argument(
+        "--no-splash",
+        action="store_true",
+        help="start without the splash screen",
+    )
+    parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
@@ -47,6 +52,14 @@ def main(argv: list[str] | None = None) -> int:
     from talkpipe.app.composer.ui import theme
 
     theme.use_light_colours()
+    splash = None
+    if not args.no_splash:
+        from talkpipe.app.composer.ui.splash import Splash
+
+        # up before the window is built: loading the components takes a moment
+        splash = Splash(__version__)
+        splash.show()
+        app.processEvents()
     window = MainWindow(load_plugins=not args.no_plugins)
     if args.workflow:
         try:
@@ -54,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         except WorkflowError as e:
             QMessageBox.warning(window, "Could not open", str(e))
     window.show()
+    if splash is not None:
+        splash.finish_after(window)
     # the file was opened before the window had its size: fit it now
     QTimer.singleShot(0, window.view.zoom_to_fit)
     return int(app.exec())
