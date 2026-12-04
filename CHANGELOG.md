@@ -2,6 +2,66 @@
 
 ## Unreleased
 
+- **Fixed: signals reach every step of a longer pipeline.** A segment that
+  does not process signals is meant to pass them on, but in a chain of three
+  or more steps (`a | b | c`, and every ChatterLang script of that length)
+  the middle steps dropped them, so a `Flush` from `flushN` or `flushT`, or a
+  signal from your own source, never reached a signal-aware step behind an
+  ordinary one. Adding a step to a pipeline with `|` now links it to the
+  step before, as `segment | segment` always did. The last step still keeps
+  signals out of a pipeline's results.
+- **`super().__init__(process_signals=True)` works** in a class-based
+  segment or source, as the signals documentation shows; the base classes
+  rejected the keyword.
+- **Fixed: rows of one file no longer run together in `processDocuments`
+  and `makevectordatabase`.** The rows of a csv, tsv or jsonl file are
+  chunked one after another and joined without a separator, so the last word
+  of a row ran into the first word of the next (`2011name: Tomas`). Each row
+  now starts on a new line. Single-text files are stored exactly as before.
+- **`listFiles` warns when a pattern matches nothing**, naming the pattern
+  and, for a relative one, the directory it was resolved from. A misspelled
+  folder or a script run from another directory used to produce nothing
+  without a word.
+- **A missing file is reported once.** `readFile` logged a path that does
+  not exist both as an error and as a skipped-file warning; the warning
+  remains.
+- **Composer: a step that lacks a required parameter no longer reads
+  "default settings"** above its "✕ needs …" line; it reads "settings
+  needed".
+- **Composer: the Compose service export mounts a relative module file.**
+  A module named `mymod.py` was written as the volume `mymod.py:/app/…`,
+  which compose reads as the name of a volume; it is now `./mymod.py`.
+- **Composer: a Python (pipe API) export that falls back to compiling the
+  script no longer imports the classes it does not use.**
+- **`chatterlang_reference_browser` keeps parameter tables readable**: the
+  type column is capped in width, so one long annotation no longer widens
+  every line, and a blank default (a delimiter of `" "`) is shown quoted.
+- **`makevectordatabase --help` and `processDocuments` explain the sizes**:
+  a stored passage is `--shingle_size` chunks of `--chunk_size` characters,
+  about 900 characters with the defaults, overlapping by `--overlap` chunks.
+- **Docs:** a new guide, *Reading, chunking and searching documents*: listing
+  a folder (recursively with `**`), what `readFile` reads from each format
+  and the extras it needs, the fields it emits, cutting text into passages
+  and choosing the sizes, keyword search with Whoosh, building and querying
+  a LanceDB database from a script, and a RAG answer; linked from the README
+  and the documentation hub. The makevectordatabase guide lists
+  `--shingle_size`/`--overlap` and every supported file type, says a folder
+  works, shows the `prompt` field of the serverag API, says the search
+  segments need the embedding model named, and suggests a smaller `--limit`
+  for small models. `processDocuments` takes patterns itself and should not
+  follow `listFiles` (a folder would be read twice). The chatterlang_serve
+  reference has a Python client example and says what a script receives,
+  how the form encodes numbers and checkboxes, that form defaults are not
+  applied to API calls, that a script with its own source ignores what is
+  posted, and what a failing script returns (500). The signals page
+  describes what the code does; the pipe API page warns that the `fork()`
+  helper defaults to round-robin, says how branches run and fail, that a
+  bare source has no `as_function`, and its first end-to-end example takes
+  the file paths it is called with. The composer docs and help say that
+  relative paths are resolved from where the composer or the export runs,
+  and that the Compose service does not mount the data a step reads.
+  `readFile`'s docstring lists the formats it reads.
+
 - **Fixed: a file-only configuration read no longer hides the environment.**
   `get_config(ignore_env=True)` stored its result as the cached
   configuration, so every later `get_config()` in the process missed all

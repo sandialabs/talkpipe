@@ -117,3 +117,59 @@ def test_chatterlang_accepts_process_signals():
         assert list(new(STREAM)) == list(old(STREAM))
     with pytest.raises(compiler.CompileError):
         compiler.compile("| snSeen[process_signal=True]")
+
+
+class SuperSignals(core.AbstractSegment[Any, Any]):
+    """Passes process_signals up to the base class, as the docs show."""
+
+    def __init__(self):
+        super().__init__(process_signals=True)
+
+    def transform(self, input_iter):
+        for item in input_iter:
+            yield "signal" if is_signal(item) else item
+
+
+def test_base_classes_take_process_signals():
+    assert list(SuperSignals()(STREAM)) == [1, "signal", 2]
+
+    class Quiet(core.AbstractSource[Any]):
+        def __init__(self):
+            super().__init__(process_signals=True)
+
+        def generate(self):
+            yield 1
+
+    assert Quiet().process_signals is True
+
+
+@core.segment()
+def doubled(items: Iterable[Any]) -> Iterable[Any]:
+    for item in items:
+        yield item * 2
+
+
+def test_signals_pass_through_every_segment_of_a_longer_chain():
+    @core.source()
+    def stream() -> Iterable[Any]:
+        yield from STREAM
+
+    # each ordinary segment passes the signal on to the next step, however
+    # the chain was put together
+    assert list((stream() | doubled() | SuperSignals())()) == [2, "signal", 4]
+    assert list((stream() | doubled() | doubled() | SuperSignals())()) == [
+        4,
+        "signal",
+        8,
+    ]
+    assert list((doubled() | doubled() | SuperSignals())(STREAM)) == [4, "signal", 8]
+    # the last step of a pipeline still keeps them out of the results
+    assert list((stream() | doubled() | doubled())()) == [4, 8]
+
+
+def test_chatterlang_signals_reach_a_step_behind_an_ordinary_one():
+    script = (
+        'INPUT FROM echo[data="a,b"] | flushN[n=1] | lambda[expression="item"]'
+        " | snSeen[process_signals=True]"
+    )
+    assert list(compiler.compile(script)()) == ["a", "signal", "b", "signal"]

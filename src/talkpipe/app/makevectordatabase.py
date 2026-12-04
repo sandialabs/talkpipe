@@ -46,19 +46,28 @@ def main() -> None:
         "--shingle_size",
         type=int,
         default=3,
-        help="Size threshold for text chunking shingles (default: 3 chunks)",
+        help=(
+            "Chunks per stored passage: each passage that is embedded and "
+            "searched joins this many consecutive chunks (default: 3)"
+        ),
     )
     parser.add_argument(
         "--overlap",
         type=int,
         default=1,
-        help="Overlap threshold for text chunking shingles (default: 1)",
+        help=(
+            "Chunks shared by consecutive passages (default: 1), so a passage "
+            "starts shingle_size - overlap chunks after the previous one"
+        ),
     )
     parser.add_argument(
         "--chunk_size",
         type=int,
         default=300,
-        help="Size threshold for text chunking (default: 300 characters)",
+        help=(
+            "Characters per chunk, cut at whitespace (default: 300). A stored "
+            "passage is about chunk_size x shingle_size characters"
+        ),
     )
 
     # Optional arguments that fall back to config settings

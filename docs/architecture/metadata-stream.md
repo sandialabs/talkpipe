@@ -6,7 +6,9 @@ The metadata stream lets pipelines carry control signals and metadata alongside 
 
 > **Names.** These control objects are *signals*, and `Signal`, `is_signal`,
 > `create_signal` and `process_signals=` are the names to use in new code.
-> Import them from `talkpipe.pipe.core`, like the older names.
+> Import them from `talkpipe.pipe.core`, like the older names. Every
+> constructor takes `process_signals=` too, `AbstractSegment.__init__` and
+> `AbstractSource.__init__` included (`super().__init__(process_signals=True)`).
 > They are the same objects and the same switch as `Metadata`, `is_metadata`,
 > `create_metadata` and `process_metadata=`, which this page uses throughout
 > and which keep working. "Metadata" otherwise means the fields that describe
@@ -182,7 +184,11 @@ When `process_metadata=False`:
 1. `__call__()` intercepts metadata objects before calling `transform()`
 2. Metadata is separated from regular items
 3. Regular items are passed to `transform()` for processing
-4. Metadata is automatically yielded after transformed items (preserving metadata signals like flush that typically come at the end)
+4. If the segment has a step after it, each metadata object is passed on in
+   stream order: it comes out when the segment next asks for an item, after
+   the outputs of the items that came before it
+5. The last step of a pipeline drops metadata, so signals never appear among
+   a pipeline's results (`list(pipeline())`, `as_function`)
 
 ### Explicit Processing (process_metadata=True)
 
@@ -255,7 +261,8 @@ def passthrough_transform(items):
         yield item  # Metadata never reaches here when process_metadata=False
 
 pipeline = source_with_metadata() | passthrough_transform()
-# Metadata flows through to downstream segments
+# Metadata flows through to downstream segments; as the last step,
+# passthrough_transform drops it from the results: [{'data': 'item1'}, {'data': 'item2'}]
 ```
 
 ## Best Practices

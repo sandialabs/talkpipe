@@ -129,6 +129,12 @@ class TalkPipeBrowser:
                 # Collapse all whitespace (spaces, tabs, newlines) into single spaces
                 return " ".join(s.split())
 
+            def _default(value: object) -> str:
+                """A default as shown: a blank one (a delimiter of " ") is
+                quoted, so it does not read as no default at all."""
+                shown = _one_line(value)
+                return shown if shown else repr(str(value))
+
             for param in component_info.parameters:
                 max_name_width = max(max_name_width, len(param.name))
                 if param.annotation:
@@ -137,12 +143,16 @@ class TalkPipeBrowser:
                     )
                 if param.default:
                     max_default_width = max(
-                        max_default_width, len(_one_line(param.default))
+                        max_default_width, len(_default(param.default))
                     )
 
             # Cap default padding so excessively long defaults don't push comments far right
             DEFAULT_PAD_CAP = 10
             default_pad_width = min(max_default_width, DEFAULT_PAD_CAP)
+            # and the type padding, for the same reason: one long annotation
+            # would otherwise widen every line of the table
+            TYPE_PAD_CAP = 30
+            max_type_width = min(max_type_width, TYPE_PAD_CAP)
 
             # Second pass: format with proper alignment
             for param in component_info.parameters:
@@ -157,7 +167,7 @@ class TalkPipeBrowser:
                 # Align comments: pad defaults up to a capped width; if no default, pad spaces
                 if default_pad_width > 0:
                     if param.default:
-                        default_str = _one_line(param.default)
+                        default_str = _default(param.default)
                         if len(default_str) <= default_pad_width:
                             # Pad default to capped width
                             param_str += f" = {default_str.ljust(default_pad_width)}"

@@ -533,6 +533,17 @@ The pipeline is built once, when the file is imported, so a step that
 remembers (a multi-turn `llmPrompt`) remembers from one call of `run` to
 the next.
 
+**Relative paths.** A relative path in a workflow — a file or folder a step
+reads (`echo[data="docs/*.md"] | listFiles`, `path="./kb"`), or a module
+file named under Run with Config — is kept as written, in the saved workflow
+and in every export. Run and Serve resolve it from the directory the
+composer was started in, not the folder the `.tpflow` file is in, and an
+exported script, shell command or Python file resolves it from wherever it
+is run. Use full paths in a workflow that will be run from elsewhere. The
+Compose service mounts the module files (a relative one from beside the
+compose file) but not the data a step reads: add a volume for it and use the
+path inside the container.
+
 **Name** sets what the module in that example, the service and the saved
 file are called;
 left empty it is the workflow's file name. A workflow with variables, a

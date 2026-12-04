@@ -305,6 +305,43 @@ curl -c jar.txt -b jar.txt 'http://localhost:2025/history?limit=5' \
 curl http://localhost:2025/health
 ```
 
+### Calling it from Python
+
+The standard library is enough; the results are the `data.output` list:
+
+```python
+# skip-extract  (needs a running chatterlang_serve)
+import json
+import urllib.request
+
+request = urllib.request.Request(
+    "http://localhost:2025/process",
+    data=json.dumps({"prompt": "Hello world"}).encode(),
+    headers={"Content-Type": "application/json"},  # add "X-API-Key" if required
+)
+with urllib.request.urlopen(request) as response:
+    print(json.load(response)["data"]["output"])
+```
+
+With `requests` or `httpx`, use a `Session` / `Client` so the session cookie
+is sent back, which `/history` needs.
+
+### What the script receives, and errors
+
+- The script gets the posted JSON object as **one dictionary item**, so it
+  starts with `|` and reads fields by name (`field="prompt"`, `item['prompt']`
+  in a `lambda`). A script that starts with `INPUT FROM` makes its own items
+  and ignores what is posted.
+- The browser form sends a number field as a number (an empty one as
+  `null`) and a checkbox as `true`/`false`. A field's `default` is only
+  filled in by the form: an API client that leaves a field out sends no such
+  key, so a `lambda` that indexes it (`item['count']`) fails. Send every
+  field the script reads.
+- A body that is not a JSON object gets **422** with FastAPI's description.
+- An exception in the script gets **500** with
+  `{"detail": "Error processing data: <the error>"}` instead of the
+  `status`/`data` shape of a success; the server keeps running.
+
 ## Web Interface Workflow
 
 ### 1. Access the Interface
@@ -474,4 +511,4 @@ chatterlang_serve --script "| print"
 - **Concurrency**: FastAPI handles multiple concurrent requests automatically
 
 ---
-Last Reviewed: 20261111
+Last Reviewed: 20261204

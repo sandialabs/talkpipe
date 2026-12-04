@@ -10,6 +10,9 @@ New to TalkPipe? Start here for installation, basic concepts, and your first pip
 ### 📖 [RAG Commands](guides/makevectordatabase-and-serverag.md)
 Create vector databases and run RAG servers in two commands: `makevectordatabase` and `serverag`.
 
+### 📂 [Reading, chunking and searching documents](guides/ingestion-and-search.md)
+List and read a folder of mixed files (text, Markdown, PDF, Word, CSV, JSON), cut them into passages and choose the sizes, then search them with Whoosh keywords, a LanceDB vector database, or a RAG answer.
+
 ### ⚙️ [Model and source configuration](guides/model-and-source-configuration.md)
 The supported LLM providers — Ollama, OpenAI, and Anthropic for chat; Ollama, OpenAI, and in-process model2vec for embeddings — what each needs, and how to select one per segment, in `~/.talkpipe.toml`, or with environment variables.
 

@@ -1638,6 +1638,8 @@ def test_a_step_with_a_required_parameter_unset_is_marked(window, app):
     item = window.scene.items_by_id[step]
     assert item.missing == ("data",)
     assert "echo needs a value for 'data'" in item.toolTip()
+    # the line under the title does not claim the defaults will do
+    assert item.detail() == "settings needed"
     # it paints, with the mark on its corner
     picture = QPixmap(400, 200)
     picture.fill(QColor("#ffffff"))
@@ -1656,6 +1658,7 @@ def test_a_step_with_a_required_parameter_unset_is_marked(window, app):
     printer = window.composer.add_step("print")
     app.processEvents()
     assert window.scene.items_by_id[printer].missing == ()
+    assert window.scene.items_by_id[printer].detail() == "default settings"
 
 
 def test_the_list_can_show_what_comes_before_a_step(window, app):

@@ -750,10 +750,15 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
             bool,
             "If True, metadata objects will be passed to transform(). If False, metadata is automatically passed through.",
         ] = False,
+        process_signals: Annotated[
+            bool | None, "Another name for process_metadata; wins when given"
+        ] = None,
     ):
         self.upstream: list[AbstractSegment[Any, Any] | AbstractSource[Any]] = []
         self.downstream: list[AbstractSegment[Any, Any]] = []
-        self.process_metadata = process_metadata
+        self.process_metadata = (
+            process_metadata if process_signals is None else bool(process_signals)
+        )
 
     @property
     def process_signals(self) -> bool:
@@ -990,10 +995,15 @@ class AbstractSource(ABC, HasRuntimeComponent, Generic[U]):
         process_metadata: Annotated[
             bool, "Not used for sources, but included for API consistency"
         ] = False,
+        process_signals: Annotated[
+            bool | None, "Another name for process_metadata; wins when given"
+        ] = None,
     ):
         self.upstream: list[AbstractSegment[Any, Any] | AbstractSource[Any]] = []
         self.downstream: list[AbstractSegment[Any, Any]] = []
-        self.process_metadata = process_metadata
+        self.process_metadata = (
+            process_metadata if process_signals is None else bool(process_signals)
+        )
 
     @property
     def process_signals(self) -> bool:
@@ -1749,6 +1759,14 @@ class Pipeline(AbstractSegment[Any, Any]):
         _reject_uncalled(other)
         _fill_content(self, other)
         _check_pipe(self, other)
+        # As ``segment | other`` does: the last operation now has a step after
+        # it, so signals it does not process are passed on rather than dropped.
+        last = self.operations[-1] if self.operations else None
+        if isinstance(last, AbstractSegment | AbstractSource) and isinstance(
+            other, AbstractSegment
+        ):
+            last.registerDownstream(other)
+            other.registerUpstream(last)
         return Pipeline(*self.operations, other)
 
     def describe_io(self) -> IO:

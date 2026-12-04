@@ -42,6 +42,7 @@ from talkpipe.util.constants import (
     TALKPIPE_EMBEDDING_MODEL_NAME,
     TALKPIPE_EMBEDDING_MODEL_SOURCE,
 )
+from talkpipe.util.data_manipulation import assign_property, extract_property
 
 logger = logging.getLogger(__name__)
 
@@ -90,16 +91,51 @@ def _search_vector_database_io(p: Params) -> IO:
     return IO((query,), hits)
 
 
+@segment()
+def _separate_records(items: Iterable[Any]) -> Iterator[Any]:
+    """Start each record of a file on a new line.
+
+    A file read as several records (csv and jsonl rows) has its records
+    shingled together, and shingles are joined with "" (see
+    ProcessDocumentsSegment); without this, the last word of one row would
+    run into the first word of the next.
+    """
+    previous: tuple[Any, bool] | None = None
+    for item in items:
+        source = extract_property(item, "source", fail_on_missing=False)
+        content = extract_property(item, "content", fail_on_missing=False)
+        if isinstance(content, str) and content:
+            if previous is not None and previous[0] == source and not previous[1]:
+                content = "\n" + content
+                assign_property(item, "content", content)
+            previous = (source, content[-1].isspace())
+        yield item
+
+
 @register_segment("processDocuments")
 @declare_io(accepts=str, emits=DocumentChunk)
 class ProcessDocumentsSegment(AbstractSegment[Any, Any]):
-    """Segment to read files, split, shingle, and prepare documents for vector DB ingestion."""
+    """Segment to read files, split, shingle, and prepare documents for vector DB ingestion.
+
+    Its items are file paths or glob patterns, as for listFiles, which it
+    applies itself: ``INPUT FROM echo[data="docs/**/*"] | processDocuments``.
+    Do not put listFiles in front of it; a folder in that list would be read
+    a second time.
+
+    Each file is cut into chunks of at most chunk_size characters (at
+    whitespace), and shingle_size consecutive chunks of one file are joined
+    into a passage, the next passage starting shingle_size - overlap chunks
+    later. With the defaults a passage is up to about 900 characters and
+    passages share 300. The passage is in shingle_text and content. The rows
+    of a csv, tsv or jsonl file are chunked one after another, so a passage
+    can hold several rows; it keeps the id and title of its last row.
+    """
 
     def __init__(
         self,
-        chunk_size: Annotated[int, "Size threshold for text chunking"] = 300,
-        shingle_size: Annotated[int, "Size threshold for text chunking shingles"] = 3,
-        overlap: Annotated[int, "Overlap threshold for text chunking shingles"] = 1,
+        chunk_size: Annotated[int, "Characters per chunk, cut at whitespace"] = 300,
+        shingle_size: Annotated[int, "Chunks joined into each passage (shingle)"] = 3,
+        overlap: Annotated[int, "Chunks shared by consecutive passages"] = 1,
         strip_base64: Annotated[
             bool,
             "If true, strip base64 payloads (e.g. embedded images) from content before chunking",
@@ -132,7 +168,7 @@ class ProcessDocumentsSegment(AbstractSegment[Any, Any]):
         files = files | (
             Log(level="DEBUG", log_name=logger.name) if self.quiet else Print()
         )
-        source = files | ReadFile()
+        source = files | ReadFile() | _separate_records()
         if self.strip_base64:
             source = source | stripBase64(field="content", set_as="content")
         pipeline = (

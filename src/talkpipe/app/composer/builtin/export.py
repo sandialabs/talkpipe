@@ -13,7 +13,7 @@ import keyword
 import re
 import shlex
 from importlib import import_module
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from PySide6.QtGui import QFontDatabase, QGuiApplication
@@ -255,6 +255,11 @@ def _building(workflow: Workflow) -> tuple[list[str], list[str], list[str]]:
     try:
         expression = _pipe_form(workflow, imports)
     except _NoPipeForm as reason:
+        # start again so the classes the pipe form got as far as are not
+        # left imported and unused
+        imports = _Imports()
+        if workflow.modules:
+            imports.name("talkpipe.util.config", "load_module_file")
         compiler = imports.name("talkpipe.chatterlang", "compile")
         script = workflow_script(workflow).text
         once += [
@@ -421,7 +426,11 @@ def compose_service(workflow: Workflow, name: str = "workflow") -> str:
     mounts = []
     for module in workflow.modules:
         inside = f"/app/modules/{Path(module).name}"
-        mounts.append(f"{module}:{inside}:ro")
+        # compose reads a source that does not start with ".", ".." or "/"
+        # (or "~", or a drive) as the name of a volume, not as a file
+        local = module.startswith((".", "/", "~")) or PureWindowsPath(module).drive
+        host = module if local else f"./{module}"
+        mounts.append(f"{host}:{inside}:ro")
         command += ["--load-module", inside]
     lines = [
         "services:",

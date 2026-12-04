@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -148,6 +149,23 @@ def test_readfile_skips_unreadable_files(tmp_path, caplog):
     rf_strict = ReadFile(skip_errors=False, registry=registry)
     with pytest.raises(ValueError, match="truncated file"):
         list(rf_strict([bad]))
+
+
+def test_listFiles_warns_when_a_pattern_matches_nothing(tmp_path, monkeypatch, caplog):
+    (tmp_path / "a.txt").write_text("a")
+    with caplog.at_level("WARNING", logger="talkpipe.data.extraction"):
+        assert list(listFiles()([str(tmp_path / "*.txt")]))
+    assert not caplog.records
+
+    monkeypatch.chdir(tmp_path)
+    with caplog.at_level("WARNING", logger="talkpipe.data.extraction"):
+        assert list(listFiles()(["nosuch", "nosuch/*.md"])) == []
+    messages = [record.getMessage() for record in caplog.records]
+    here = os.getcwd()  # tmp_path with any symlinks resolved
+    assert messages == [
+        f"No files match 'nosuch' (from {here})",
+        f"No files match 'nosuch/*.md' (from {here})",
+    ]
 
 
 def test_listFiles(tmp_path):

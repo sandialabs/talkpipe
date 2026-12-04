@@ -325,6 +325,13 @@ class ForkSegment(AbstractSegment):
 - `BROADCAST`: Send all items to all branches
 - `ROUND_ROBIN`: Distribute items across branches
 
+`ForkSegment` defaults to `BROADCAST`, but the `fork(...)` helper in
+`talkpipe.pipe.fork` defaults to `ROUND_ROBIN`, so pass `mode=` to the helper
+when every branch should see every item. The branches run in worker threads
+(`num_threads`, one per branch by default; `max_queue_size` items may wait
+in front of each), their outputs are merged in the order they finish, and an
+exception in a branch is raised to whoever is reading the fork's output.
+
 
 ## Registry System
 
@@ -372,6 +379,10 @@ print(result)  # 42
 **Parameters**:
 - `single_in`: Expect single input instead of iterable. With the default `False`, a bare `str` or `bytes` argument is iterated character by character and a `UserWarning` is emitted; pass `single_in=True` or wrap it in a list.
 - `single_out`: Return single output instead of list
+
+`as_function` belongs to segments and pipelines. A source on its own has
+none: call it instead (`list(my_source()())`), or pipe it into a segment
+first (`(my_source() | io.Print()).as_function()`).
 
 ## Best Practices
 
@@ -426,7 +437,7 @@ from talkpipe.pipe.core import source, segment
 from talkpipe.pipe.basic import *
 from talkpipe.pipe.io import *
 
-# Create a source that reads lines from a file
+# A segment that reads the lines of each file path it receives
 @segment()
 def read_text_file(items):
     for filename in items:
@@ -461,7 +472,7 @@ def filter_long_lines(items, min_words=5):
             yield item
 
 # Build and execute the pipeline
-def text_processing_example():
+def text_processing_example(paths=("sample.txt",)):
     # Compose the pipeline
     pipeline = (
         read_text_file() |
@@ -471,12 +482,13 @@ def text_processing_example():
     )
     
     # Execute the pipeline
-    results = list(pipeline(["sample.txt"]))
+    results = list(pipeline(paths))
 
     print(results)
+    return results
 
-# Usage
-# results = text_processing_example([text_file_path1, text_file_path2,...])
+# Usage (with text files of your own):
+# results = text_processing_example(["notes.txt", "todo.txt"])
 ```
 
 ### Example 2: Data Analysis with Forking
@@ -596,11 +608,11 @@ def data_analysis_example():
 
 1. **Composability**: Both examples show how simple components can be combined into powerful pipelines using the `|` operator.
 
-1. **Extensibility**: It is easy, even in a jupyter notebook, to extend the components.
+2. **Extensibility**: It is easy, even in a jupyter notebook, to extend the components.
 
-2. **Lazy Evaluation**: Data flows through the pipeline on-demand, making it memory efficient even for large datasets.
+3. **Lazy Evaluation**: Data flows through the pipeline on-demand, making it memory efficient even for large datasets.
 
-3. **Reusable Components**: Segments like `filter_non_empty` and `extract_values` can be reused across different pipelines.
+4. **Reusable Components**: Segments like `filter_non_empty` and `extract_values` can be reused across different pipelines.
 
 5. **Parallel Processing**: The forking example demonstrates how to split data streams for parallel analysis while maintaining pipeline simplicity.
 
@@ -611,4 +623,4 @@ Between its abstract base classes, decorator-based DSL, and constructs like fork
 
 
 ---
-Last Reviewed: 20250815
+Last Reviewed: 20261204

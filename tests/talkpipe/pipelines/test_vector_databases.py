@@ -1164,3 +1164,22 @@ def test_make_vector_database_passes_on_token_overflow(monkeypatch, tmp_path):
     )
 
     assert captured["on_token_overflow"] == "truncate"
+
+
+def test_process_documents_segment_keeps_rows_apart(tmp_path):
+    """Rows of one file shingled together do not run into each other."""
+    table = tmp_path / "staff.csv"
+    table.write_text("name,role\nAda,archivist\nTomas,engineer\n")
+    notes = tmp_path / "notes.jsonl"
+    notes.write_text(
+        '{"content": "Corroded bolts."}\n{"content": "Ferry on Tuesdays."}\n'
+    )
+
+    rows = list(ProcessDocumentsSegment(quiet=True).transform([str(table)]))
+    assert [item["shingle_text"] for item in rows] == [
+        "name: Ada, role: archivist\nname: Tomas, role: engineer"
+    ]
+    lines = list(ProcessDocumentsSegment(quiet=True).transform([str(notes)]))
+    assert [item["shingle_text"] for item in lines] == [
+        "Corroded bolts.\nFerry on Tuesdays."
+    ]

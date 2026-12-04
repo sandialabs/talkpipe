@@ -219,6 +219,15 @@ def test_what_the_pipe_api_cannot_say_is_compiled_from_the_script(script, reason
         assert namespace["run"]() == [{"t": {"t": "a"}}]
 
 
+def test_a_compiled_export_does_not_import_the_classes_it_does_not_use():
+    workflow = workflow_from_script('INPUT FROM echo[data="a"] | noSuchStep | print')
+    source = ex.export(ex.PYTHON, workflow, "made")
+    assert "noSuchStep is not installed here" in source
+    assert "pipeline = compile_(SCRIPT)" in source
+    assert "import echo" not in source
+    assert "import Print" not in source
+
+
 def test_the_python_file_builds_the_same_pipeline():
     source = ex.export(ex.PYTHON, workflow_from_script(LINEAR), "made")
     namespace = {"__name__": "exported"}
@@ -288,6 +297,15 @@ def test_the_compose_service_runs_or_serves_the_script():
     assert served["command"][5:7] == ["--load-module", "/app/modules/extra.py"]
     assert served["ports"] == ["127.0.0.1:9000:9000"]
     assert served["volumes"] == ["/home/me/extra.py:/app/modules/extra.py:ro"]
+
+    # a relative module path is written so compose reads it as a file, not
+    # as the name of a volume
+    workflow.settings["modules"] = ["extra.py", "../lib/more.py"]
+    served = yaml.safe_load(ex.export(ex.COMPOSE, workflow))["services"]["workflow"]
+    assert served["volumes"] == [
+        "./extra.py:/app/modules/extra.py:ro",
+        "../lib/more.py:/app/modules/more.py:ro",
+    ]
 
 
 def test_names_and_the_empty_workflow():

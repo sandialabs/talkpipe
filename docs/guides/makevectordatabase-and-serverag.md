@@ -40,7 +40,7 @@ makevectordatabase "docs/*.md" --path ./mydb
 
 This short form relies on the embedding defaults from [Configuration](#configuration) below. With nothing configured, name the provider and model on the command line instead — `makevectordatabase "docs/*.md" --path ./mydb --embedding_source ollama --embedding_model nomic-embed-text` — and give `serverag` the same two flags plus `--completion_source` / `--completion_model`.
 
-- **First argument**: File path or glob pattern (e.g. `"docs/*.md"`, `"data/*.pdf"`, `"/path/to/file.txt"`)
+- **First argument**: File path, folder, or glob pattern (e.g. `"docs/*.md"`, `"data/*.pdf"`, `"/path/to/file.txt"`). A folder reads the files in it but not in its subfolders; `"docs/**/*"` reaches into subfolders. Quote it so the shell does not expand it.
 - **`--path`**: Directory where the LanceDB database will be created (required)
 
 It prints each file as it is read, a row of progress ticks, and a summary line:
@@ -60,7 +60,9 @@ Indexed 2 chunk(s) from 2 file(s) into './mydb' (table 'docs') using ollama/nomi
 | `--embedding_model` | Embedding model name | Config default |
 | `--embedding_source` | Embedding provider, e.g. `ollama`, `openai`, or `model2vec` | Config default |
 | `--table_name` | Table name in the database | `docs` |
-| `--chunk_size` | Characters per text chunk | 300 |
+| `--chunk_size` | Characters per chunk, cut at whitespace | 300 |
+| `--shingle_size` | Chunks joined into each stored passage | 3 |
+| `--overlap` | Chunks shared by consecutive passages | 1 |
 | `--overwrite` | Overwrite existing table | False |
 | `--doc_id_field` | Field for document ID; `None` = unique IDs per chunk | None |
 
@@ -84,7 +86,20 @@ makevectordatabase "content/**/*.md" --path ./vault \
   --overwrite
 ```
 
-Supported file types include Markdown, text, and PDF (with `pip install "talkpipe[pypdf]"`).
+**What is stored.** Each file is cut into chunks of `--chunk_size`
+characters, and `--shingle_size` consecutive chunks make one stored passage,
+the next starting `--shingle_size` minus `--overlap` chunks later. With the
+defaults a passage is up to about 900 characters, three times `--chunk_size`,
+and that is what is embedded, searched and shown to the model; the summary
+line counts these passages as chunks. [Choosing the sizes](ingestion-and-search.md#choosing-the-sizes)
+explains how to pick them.
+
+Supported file types: text (`txt`, `md`, `rst`), `html`, `docx`, `pdf` (with
+`pip install "talkpipe[pypdf]"`), `json`, and `csv`, `tsv` and `jsonl` (one
+record per row or line; consecutive rows can share a passage). Other files
+are skipped, and a file that cannot be read is skipped with a warning that
+says why. [Reading, chunking and searching documents](ingestion-and-search.md)
+covers each format and building the same database from a ChatterLang script.
 
 ---
 
@@ -102,6 +117,9 @@ serverag --path ./mydb
 - Navigate to `/stream` for the chat-style interface
 - Enter questions in the prompt field; press Enter to submit
 - Responses are rendered as markdown with source citations
+- The API takes the question in a `prompt` field:
+  `curl -X POST http://localhost:2026/process -H "Content-Type: application/json" -d '{"prompt": "What is in my notes?"}'`
+  returns the answer under `data.output` (see [chatterlang_serve](../api-reference/chatterlang-server.md#api-usage))
 
 ### Interactive CLI Mode
 
@@ -276,6 +294,7 @@ These examples use Ollama for both steps; any other provider works the same way,
 
 ## Relationship to Other Documentation
 
+- **[Reading, chunking and searching documents](ingestion-and-search.md)** — The pieces these commands are made of (`listFiles`, `readFile`, `processDocuments`, `makeVectorDatabase`, `searchVectorDatabase`, `ragToText`), keyword search with Whoosh, and choosing chunk sizes and models. The `searchVectorDatabase` and `ragToText` segments do not read the embedding model `makevectordatabase` records, so name it on them.
 - **Tutorial 2: Search & RAG** — Uses ChatterLang scripts for more control over indexing and RAG behavior. The `makevectordatabase` and `serverag` commands wrap similar pipelines with sensible defaults.
 - **[chatterlang_serve](../api-reference/chatterlang-server.md)** — serverag uses ChatterlangServer under the hood; see that reference for API endpoints and form configuration.
 - **[Configuration](../architecture/configuration.md)** — How to set embedding and LLM defaults.
@@ -292,7 +311,7 @@ These examples use Ollama for both steps; any other provider works the same way,
 | Model not found | Model not installed | Run `ollama pull mxbai-embed-large` and `ollama pull llama3.2` |
 | OpenAI / Anthropic authentication error | API key not set | Export `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment the command runs in |
 | Port already in use | Another process on port | Use `--port 8080` (or another port) |
-| No relevant information found | Query not in documents | Try rephrasing or increasing `--limit` |
+| No relevant information found | Query not in documents, or a small model given more background than it can use | Try rephrasing; with a small local model (such as `llama3.2`) try a smaller `--limit` (3), with a large one a larger `--limit` |
 | `Warning: no table '…' found in the database at '…'` at startup, then No relevant information found for *every* question (serverag) | `--path` or `--table_name` does not point at a database `makevectordatabase` built (a mistyped path is created as an empty directory) | Correct `--path` / `--table_name`, or build the database first |
 | `Error: the database was built with embedding model '…', but '…' is configured for queries` (serverag, exit 1) | `--embedding_model` / `--embedding_source` name a different model from the one recorded in the database | Omit both flags so `serverag` uses the recorded model, or rebuild the database with the new one |
 | `error: the database was built with embedding model '…', but '…' is configured for this build` (makevectordatabase, exit 1) | Adding to an existing database with a different embedding model from the one recorded in it | Use the recorded `--embedding_model` / `--embedding_source`, or pass `--overwrite` to rebuild the database with the new model |
@@ -301,4 +320,4 @@ These examples use Ollama for both steps; any other provider works the same way,
 
 ---
 
-*Last reviewed: 20261114*
+*Last reviewed: 20261204*

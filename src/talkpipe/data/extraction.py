@@ -31,12 +31,12 @@ def _resolve_readable_file(file_path: str | Path) -> Path:
     Shared by every extractor so a missing path and a non-file path (a
     directory, say) are always reported the same way.
     """
+    # The exception carries the message; whoever skips the file logs it
+    # (ReadFile does), so it is not logged here as well.
     p = Path(file_path)
     if not p.exists():
-        logger.error(f"Path does not exist: {file_path}")
         raise FileNotFoundError(f"Path does not exist: {file_path}")
     if not p.is_file():
-        logger.error(f"Unsupported path type: {file_path}")
         raise FileNotFoundError(f"Unsupported path type: {file_path}")
     return p
 
@@ -482,8 +482,8 @@ def get_default_registry() -> ExtractorRegistry:
     Get a new ExtractorRegistry pre-populated with default extractors.
 
     Returns:
-        ExtractorRegistry with txt, md, docx, and csv extractors registered,
-        and a default skip handler.
+        ExtractorRegistry with extractors for txt, md, rst, html, htm, docx,
+        pdf, csv, tsv, json and jsonl registered, and a default skip handler.
     """
     registry = ExtractorRegistry()
     registry.register("txt", extract_text)
@@ -729,6 +729,11 @@ def listFiles(
 
         logger.info(f"Searching for files matching pattern: {expanded_pattern}")
         matches = glob.glob(expanded_pattern, recursive=True)
+        if not matches:
+            # say so: otherwise a typo or another working directory looks
+            # like an empty folder
+            where = "" if os.path.isabs(expanded_pattern) else f" (from {os.getcwd()})"
+            logger.warning(f"No files match '{pattern}'{where}")
 
         for match in sorted(matches):
             path = Path(match)
@@ -754,9 +759,11 @@ class ReadFile(AbstractFieldSegment[Any, Any]):
     This is a multi-emit segment, meaning extractors can yield multiple items per file
     or a single item.
 
-    By default, uses the global_extractor_registry which has txt, md, and docx extractors
-    registered by default, and skips unsupported files. Plugins or applications can register
-    additional extractors.
+    By default, uses the global_extractor_registry, which reads txt, md, rst,
+    html/htm, docx, pdf (needs talkpipe[pypdf]), csv, tsv, json and jsonl
+    files (csv, tsv and jsonl as one item per row or line), and skips
+    unsupported files. Plugins or applications can register additional
+    extractors.
 
     To raise an error on unsupported
     files instead of skipping, pass skip_unsupported=False.

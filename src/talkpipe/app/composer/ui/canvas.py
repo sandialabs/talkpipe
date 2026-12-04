@@ -170,7 +170,8 @@ class NodeItem(QGraphicsObject):
             "source",
             "segment",
         ):
-            return "default settings"
+            # not "default settings" when the defaults are not enough to run
+            return "settings needed" if self.missing else "default settings"
         if self.node.kind == "variable":
             if scene.workflow.inputs_of(self.node.id):
                 return "keeps what passes through"

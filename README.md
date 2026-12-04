@@ -542,6 +542,7 @@ For comprehensive documentation and examples, see the **[docs/](docs/)** directo
 | Command-line tools | [API reference](docs/api-reference/) |
 | List every source and segment, with parameters | Run `chatterlang_reference_browser` (interactive: `list`, `search <term>`, `show <name>`), or `chatterlang_reference_generator` for an HTML/text catalogue — see [reference tools](docs/api-reference/talkpipe-ref.md) |
 | ChatterLang syntax (variables, loops, constants) | [ChatterLang](docs/architecture/chatterlang.md) |
+| Read a folder of files, chunk it, and search it (Whoosh, LanceDB, RAG) | [Reading, chunking and searching documents](docs/guides/ingestion-and-search.md) |
 | Choose or switch LLM providers and set defaults | [Model and source configuration](docs/guides/model-and-source-configuration.md) |
 | Write your own source or segment | [Extending TalkPipe](docs/architecture/extending-talkpipe.md) |
 | Walkthroughs | [Tutorials](docs/tutorials/) |

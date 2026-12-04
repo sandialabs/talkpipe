@@ -29,6 +29,10 @@ date as you edit:
 Copy it or save it to a file. See
 [Using a workflow from Python](topic:python) for what the Python forms mean.
 
+Relative paths (files a step reads, module files) are kept as written. Run
+resolves them from the folder the composer was started in, an export from
+the folder it runs in, so use full paths in a workflow you will move.
+
 ## Plugins
 
 Recipes and Export are plugins, and other packages can add their own panels
