@@ -1,0 +1,35 @@
+# Recipes, saving and export
+
+## Recipes
+
+The **Recipes** tab holds small working workflows: ask a model, chat,
+summarize files, score items, index documents and ask questions of them, a
+fork, a loop. *Add to workflow* puts one beside what is on the canvas,
+*Replace workflow* starts over with it. Either is one Undo step. A recipe is
+a starting point: change its steps like any others.
+
+## Saving
+
+**File ▸ Save** writes a `.tpflow` file: the steps, their parameters, where
+they sit, and the serve settings. That is the file the composer opens again.
+
+## Export
+
+The **Export** tab shows the workflow in a form to use elsewhere, kept up to
+date as you edit:
+
+- **ChatterLang script**, for `chatterlang_script --script file`.
+- **Python (pipe API)**, the same pipeline built with TalkPipe's classes.
+- **Python function**, a function you can import and call. *Takes one item*
+  and *Returns one item* choose whether it works on single values or lists.
+- **Shell command**, ready to paste into a terminal.
+- **Compose service**, to run or serve it in a container.
+
+Copy it or save it to a file. See
+[Using a workflow from Python](topic:python) for what the Python forms mean.
+
+## Plugins
+
+Recipes and Export are plugins, and other packages can add their own panels
+and menu entries. A closed panel comes back from the **Plugins** or **View**
+menu. `chatterlang_composer --no-plugins` starts without any.

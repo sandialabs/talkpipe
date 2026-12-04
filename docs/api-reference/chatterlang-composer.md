@@ -70,6 +70,9 @@ can validly come next**.
   say) is shown in red and listed as a problem; clear its field to remove
   it.
 
+  Hover over a parameter, its name or its field, to read what it is for,
+  with its type and default.
+
   A parameter the step cannot run without is labelled "(required)", and a
   step missing one is outlined and listed under Problems until it has a
   value.
@@ -295,6 +298,22 @@ a loop is saved in a newer format that earlier versions of the composer
 decline to open; one of straight pipelines is saved as before. File ▸ Open and the command line take `.tpflow` files only; a
 ChatterLang script comes in through Import Script or Paste Script.
 
+## Help
+
+**Help ▸ Composer Help** (F1) opens a window of short pages that stays open
+beside the composer: eight on the composer itself (a first pipeline, the
+window, building, forks and loops, running and serving, models and settings,
+recipes and export, keyboard shortcuts) and seven on talkpipe (the ideas,
+ChatterLang on one page, items and fields, the components most workflows
+are made of, calling a workflow from Python, components of your own, and
+where the full documentation is). Each is a minute's reading. The search
+box narrows the list to the pages that contain every word typed and goes to
+the first place the page has it; Enter goes to the next. The Help menu also
+opens three of the pages directly.
+
+The pages are Markdown files in `talkpipe/app/composer/help`, listed in
+that package's `TOPICS`.
+
 ## Settings
 
 **Edit ▸ Settings** (the application menu's Settings on a Mac) has two
@@ -413,9 +432,9 @@ Two plugins ship with the composer. Each is an ordinary plugin, declared
 in talkpipe's own entry points and reaching the window only through the
 `Composer` object (`talkpipe.app.composer.builtin`), so they are also worked
 examples.
-They are tabs beside the Selected step panel, which stays the one in front
-until you pick another, and comes back to the front when you click a step
-on the canvas. Close one and it stays listed in the View menu and
+They are tabs beside the Selected step panel. **Recipes** is the one in
+front when the composer opens, as a place to begin; the Selected step panel
+comes to the front when you click a step on the canvas. Close one and it stays listed in the View menu and
 the Plugins menu.
 
 **Recipes** lists starter workflows: ask a model, chat, summarize files,

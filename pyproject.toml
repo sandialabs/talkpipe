@@ -159,6 +159,7 @@ where = ["src"]
 # PEP 561 marker: the package ships inline type information, so consumers'
 # type checkers use talkpipe's own annotations instead of treating it as Any.
 "talkpipe" = ["py.typed"]
+"talkpipe.app.composer.help" = ["*.md"]
 "talkpipe.app" = [
     "static/*.png", "static/*.ico",
     "static/workbench/*.html", "static/workbench/*.css", "static/workbench/*.js",

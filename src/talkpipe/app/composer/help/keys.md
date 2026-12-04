@@ -1,0 +1,36 @@
+# Keyboard shortcuts
+
+On a Mac, Ctrl is the Command key.
+
+## Running
+
+- **F5** Run
+- **Ctrl+F5** Run with Config (choose extra module files first)
+- **F6** Serve
+- **Shift+F5** Stop
+
+## Editing
+
+- **Ctrl+Z**, **Ctrl+Y** Undo, Redo
+- **Delete** Remove the selected step or link
+- **Ctrl+Shift+V** Paste Script
+- **Ctrl+L** Tidy the layout
+- **Arrow keys** on the canvas: Left and Right move the selection along a
+  pipeline, Up and Down between pipelines
+- **Enter** in the component list: add the highlighted component after the
+  selected step
+
+## Viewing
+
+- **Ctrl++** (or **Ctrl+=**), **Ctrl+-** Zoom in, out. Also Ctrl with the
+  mouse wheel, or a trackpad pinch
+- **Ctrl+0** Actual size
+- **Ctrl+9** Fit the whole workflow
+- **Ctrl+1**, **Ctrl+2**, **Ctrl+3** Show or hide Components, Selected step,
+  Workflow
+
+## Files and help
+
+- **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** New, Open, Save,
+  Save As
+- **F1** This help

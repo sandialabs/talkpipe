@@ -37,6 +37,38 @@ def _is_bool(param: Param) -> bool:
 _LONG_NAMES = ("prompt", "template", "instructions", "message", "expression")
 
 
+#: What talkpipe's shared parameters mean, for a component whose own
+#: documentation does not say.
+_USUAL = {
+    "field": "Which part of each item this step reads: a field name, or a "
+    "path such as rating.score. Empty, or _, means the whole item.",
+    "set_as": "Store the result in this field of the incoming item and pass "
+    "the whole item on. Empty: the step emits its result alone.",
+}
+
+
+def param_hint(param: Param, note: str = "") -> str:
+    """What hovering over a parameter shows: its help, type and default.
+
+    Rich text, so a long description wraps instead of making one wide line.
+    """
+    about = param.description or _USUAL.get(param.name, "")
+    lines = [html.escape(about or "talkpipe has no description of this parameter.")]
+    facts = []
+    if param.annotation:
+        facts.append(f"Type: {html.escape(param.annotation)}")
+    if param.default not in ("", "None"):
+        facts.append(f"Default: {html.escape(param.default)}")
+    if param.required:
+        facts.append("Required: the step cannot run without it.")
+    if note:
+        facts.append(html.escape(note))
+    hint = f"<p><b>{html.escape(param.name)}</b><br>{lines[0]}</p>"
+    if facts:
+        hint += "<p>" + "<br>".join(facts) + "</p>"
+    return f"<qt>{hint}</qt>"
+
+
 def _is_long(param: Param) -> bool:
     return any(word in param.name.lower() for word in _LONG_NAMES)
 
@@ -228,13 +260,10 @@ class Inspector(QWidget):
         for param in (*component.params, *strays):
             editor = self._editor_for(param, self._value(param.name))
             label = QLabel(param.name)
-            tip = param.description or param.name
-            if param.annotation:
-                tip += f"\nType: {param.annotation}"
+            tip = param_hint(param)
             # a component that takes **kwargs accepts any name
             if param.required:
                 label.setText(f"{param.name}  (required)")
-                tip += "\nRequired: the step cannot run without it."
             if param in strays and not component.accepts_extra:
                 label.setText(f"{param.name}  (not a parameter of {node.name})")
                 label.setObjectName("stray")
@@ -245,6 +274,11 @@ class Inspector(QWidget):
             self._annotations[param.name] = param.annotation
             label.setToolTip(tip)
             editor.setToolTip(tip)
+            # the hint shows wherever the pointer rests on the row: Qt asks
+            # the field itself, not the widget around it, on some platforms
+            for inner in editor.findChildren(QWidget):
+                if not inner.toolTip():
+                    inner.setToolTip(tip)
             # a floor, so a long form scrolls instead of squeezing its rows
             editor.setMinimumHeight(28)
             self.form.addRow(label, editor)

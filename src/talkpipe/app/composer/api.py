@@ -54,6 +54,8 @@ class Composer(QObject):
         #: The main window. Not part of the stable surface.
         self.window = window
         self._panes: list[QDockWidget] = []
+        #: The pane that asked to be in front of each tabbed area.
+        self._front: dict[str, QDockWidget] = {}
         self._menu: tuple[QMenu, QAction] | None = None
 
     # -- reading -----------------------------------------------------------
@@ -267,14 +269,20 @@ class Composer(QObject):
     # -- the window --------------------------------------------------------
 
     def add_pane(
-        self, title: str, widget: QWidget, area: Area = "right"
+        self,
+        title: str,
+        widget: QWidget,
+        area: Area = "right",
+        front: bool = False,
     ) -> QDockWidget:
         """Show ``widget`` as a panel of the window and return its dock.
 
         It becomes a tab beside one of the window's own panels: the
         Selected step panel ("right"), the Components panel ("left") or the
-        Workflow panel ("bottom"). The window's panel stays in front; call
-        ``raise_()`` on the dock to bring the new one forward. "column"
+        Workflow panel ("bottom"). The window's panel stays in front unless
+        ``front`` is true: then this one is, when the window opens (for
+        "right", clicking a step still brings the step's form forward).
+        Call ``raise_()`` on the dock to bring it forward later. "column"
         gives it a column of its own to the right of the Selected step
         panel instead, for a pane to keep in view beside the step's form;
         further "column" panes share that column as tabs.
@@ -300,8 +308,11 @@ class Composer(QObject):
             window.addDockWidget(window.dockWidgetArea(window.docks[beside]), dock)
             window.tabifyDockWidget(window.docks[beside], dock)
             dock.show()
-            # the window's own panel stays the one in front
-            window.docks[beside].raise_()
+            # the window's own panel stays the one in front, unless a pane
+            # asked for the place
+            if front:
+                self._front[area] = dock
+            self._front.get(area, window.docks[beside]).raise_()
             if area == "right":
                 # room to read and type in: the step's form alone is narrower
                 window.resizeDocks(

@@ -30,6 +30,14 @@
   Plugins menu, to show again once closed. A failing plugin is listed under
   Problems; `--no-plugins` or `TALKPIPE_COMPOSER_NO_PLUGINS=1` starts
   without any.
+- **The composer has built-in help** (Help ▸ Composer Help, F1): fifteen
+  short pages, eight on the composer and seven on talkpipe itself (the
+  ideas, ChatterLang on one page, items and fields, the components worth
+  knowing, calling a workflow from Python, components of your own), with a
+  search box. Hovering over a parameter in the Selected step panel shows its
+  description, type and default, also for `field` and `set_as` where a
+  component does not document them. The Recipes tab is in front when the
+  composer opens (`Composer.add_pane(..., front=True)`).
 - **The composer comes with two plugins**, each a tab beside the Selected
   step panel (`talkpipe.app.composer.builtin`, declared in the
   `talkpipe.composer.plugins` entry points like any other plugin).

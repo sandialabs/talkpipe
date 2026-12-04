@@ -63,6 +63,7 @@ from talkpipe.app.composer.ui.dialogs import (
     SettingsDialog,
 )
 from talkpipe.app.composer.ui.environment import used_keys
+from talkpipe.app.composer.ui.help import HelpWindow
 from talkpipe.app.composer.ui.inspector import Inspector
 from talkpipe.app.composer.ui.palette import Palette, suggestion_text
 
@@ -135,6 +136,7 @@ class MainWindow(QMainWindow):
         self.runner.finished.connect(self.composer.run_finished)
         self.plugins: list[PluginInfo] = []
         self._load_plugins = load_plugins
+        self._help: HelpWindow | None = None
 
         self.resize(1360, 860)
         # for a window inside some other application; chatterlang_composer
@@ -470,6 +472,22 @@ class MainWindow(QMainWindow):
         ):
             run_menu.addAction(action)
         help_menu = self.help_menu = self.menuBar().addMenu("&Help")
+        self.help_action = self._action(
+            "Composer Help",
+            self.show_help,
+            QKeySequence.StandardKey.HelpContents,
+            "How to use the composer, and talkpipe in brief",
+        )
+        help_menu.addAction(self.help_action)
+        for title, name in (
+            ("TalkPipe in Brief", "talkpipe"),
+            ("Components Worth Knowing", "components"),
+            ("Keyboard Shortcuts", "keys"),
+        ):
+            help_menu.addAction(
+                self._action(title, lambda _=False, n=name: self.show_help(n))
+            )
+        help_menu.addSeparator()
         help_menu.addAction(self._action("About", self.about))
         self.statusBar().showMessage("Ready")
 
@@ -1379,6 +1397,16 @@ class MainWindow(QMainWindow):
             )
 
     # -- misc --------------------------------------------------------------
+
+    def show_help(self, topic: str = "") -> None:
+        """Open the help window, at ``topic`` if one is named."""
+        if self._help is None:
+            self._help = HelpWindow(self)
+        if topic:
+            self._help.show_topic(topic)
+        self._help.show()
+        self._help.raise_()
+        self._help.activateWindow()
 
     def about(self) -> None:
         typed = "available" if self.typed else "not available in this talkpipe"
