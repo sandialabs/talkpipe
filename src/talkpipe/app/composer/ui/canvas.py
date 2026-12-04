@@ -455,6 +455,9 @@ class CanvasScene(QGraphicsScene):
 
     #: The workflow's structure or a parameter changed.
     workflow_changed = Signal()
+    #: The user clicked a step or a loop frame: its id. Not sent when a
+    #: step is selected any other way (the keyboard, a script, a plugin).
+    node_clicked = Signal(str)
     #: Something the user should be told (a refused link, for instance).
     message = Signal(str)
     #: A node was added by a drop or a double click: its id.
@@ -844,6 +847,14 @@ class CanvasScene(QGraphicsScene):
                     event.accept()
                     return
         super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            clicked = [
+                item
+                for item in self.items(event.scenePos())
+                if isinstance(item, NodeItem | FrameItem)
+            ]
+            if clicked and clicked[0].isSelected():
+                self.node_clicked.emit(clicked[0].node.id)
 
     def mouseMoveEvent(self, event: QGraphicsSceneMouseEvent) -> None:
         if self._pending is not None and self._pending_from is not None:

@@ -119,6 +119,7 @@ class MainWindow(QMainWindow):
         self.scene.workflow_changed.connect(self._on_workflow_changed)
         self.scene.selectionChanged.connect(self._on_selection_changed)
         self.scene.node_added.connect(self._on_node_added)
+        self.scene.node_clicked.connect(self._on_node_clicked)
         self.scene.message.connect(self._say)
         self.picker.activated.connect(self._on_palette_activated)
         self.inspector.params_changed.connect(self._on_inspector_changed)
@@ -926,6 +927,13 @@ class MainWindow(QMainWindow):
         self._update_selection()
         node = self.scene.selected_node()
         self.composer.selection_changed.emit(node.id if node is not None else "")
+
+    def _on_node_clicked(self, _node_id: str) -> None:
+        """Bring the clicked step's form to the front of its tabs. A panel
+        the user closed stays closed."""
+        dock = self.docks["Selected step"]
+        if not dock.isHidden():
+            dock.raise_()
 
     def _on_node_added(self, node_id: str) -> None:
         """Point a newly attached segment at the right part of its input."""

@@ -414,7 +414,8 @@ in talkpipe's own entry points and reaching the window only through the
 `Composer` object (`talkpipe.app.composer.builtin`), so they are also worked
 examples.
 They are tabs beside the Selected step panel, which stays the one in front
-until you pick another. Close one and it stays listed in the View menu and
+until you pick another, and comes back to the front when you click a step
+on the canvas. Close one and it stays listed in the View menu and
 the Plugins menu.
 
 **Recipes** lists starter workflows: ask a model, chat, summarize files,

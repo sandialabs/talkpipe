@@ -162,6 +162,46 @@ def test_a_pane_is_a_tab_beside_the_selected_step(window, app):
     assert second.toggleViewAction() not in plugins_menu(window).actions()
 
 
+def test_clicking_a_step_brings_its_form_to_the_front(window, app):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtTest import QTest
+
+    window.show()
+    composer = window.composer
+    first = composer.add_step("echo", kind="source")
+    second = composer.add_step("print", after=first)
+    dock = composer.add_pane("Assistant", QLabel("hello"))
+    step = window.docks["Selected step"]
+
+    def in_front(panel):
+        app.processEvents()
+        return not panel.visibleRegion().isEmpty()
+
+    dock.raise_()
+    assert in_front(dock)
+    # selecting from a plugin (or the keyboard) leaves the plugin's tab alone
+    composer.select(second)
+    assert in_front(dock)
+
+    item = window.scene.items_by_id[first]
+    centre = window.view.mapFromScene(item.sceneBoundingRect().center())
+    QTest.mouseClick(window.view.viewport(), Qt.MouseButton.LeftButton, pos=centre)
+    assert composer.selected() == first
+    assert in_front(step)
+
+    # empty canvas is not a step
+    dock.raise_()
+    empty = window.view.mapFromScene(QPointF(900, 700))
+    QTest.mouseClick(window.view.viewport(), Qt.MouseButton.LeftButton, pos=empty)
+    assert in_front(dock)
+
+    # a panel the user closed is not reopened by a click
+    step.close()
+    QTest.mouseClick(window.view.viewport(), Qt.MouseButton.LeftButton, pos=centre)
+    app.processEvents()
+    assert step.isHidden()
+
+
 def test_a_closed_pane_is_shown_again_from_either_menu(window, app):
     window.show()
     dock = window.composer.add_pane("Assistant", QLabel("hello"))
