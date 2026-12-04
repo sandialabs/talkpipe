@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed: every request to `chatterlang_serve`, the workbench and the other
+  FastAPI apps failed in a fresh install** with `TypeError: get_logger()
+  takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI
+  installs, changed a call signature FastAPI still uses. talkpipe now
+  requires `opentelemetry-api<1.46` until a FastAPI release fixes the call.
 - **New: ChatterLang Composer, a desktop workflow builder**
   (`chatterlang_composer`, code in `talkpipe.app.composer`). Sources and
   segments are dragged onto a canvas and linked into pipelines; the
