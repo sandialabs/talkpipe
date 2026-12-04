@@ -215,11 +215,13 @@ def extract_property(
         # Treat '_' as a passthrough/no-op in dotted paths
         if prop_name == "_":
             continue
-        if hasattr(of_interest, prop_name):
+        # A dictionary's own key comes first: a field named like a dict method
+        # (items, keys, values, clear, ...) is the field, not the method.
+        if isinstance(of_interest, dict) and prop_name in of_interest:
+            of_interest = of_interest[prop_name]
+        elif hasattr(of_interest, prop_name):
             prop_actual = getattr(of_interest, prop_name)
             of_interest = prop_actual() if callable(prop_actual) else prop_actual
-        elif isinstance(of_interest, dict) and prop_name in of_interest:
-            of_interest = of_interest[prop_name]
         elif (
             isinstance(of_interest, (list, tuple))
             and prop_name.isdigit()

@@ -709,10 +709,13 @@ def listFiles(
     Yields:
         Absolute paths if full_path=True, just filenames if full_path=False.
 
+    It is a segment: the patterns are the items it receives, not parameters.
+
     Examples:
-        listFiles(["*.txt"]) - all text files in current directory
-        listFiles(["/data/**/*.csv"]) - all CSV files under /data recursively
-        listFiles(["~/Documents"]) - all files in ~/Documents
+        INPUT FROM echo[data="*.txt"] | listFiles - text files in the current directory
+        INPUT FROM echo[data="/data/**/*.csv"] | listFiles - CSV files under /data, recursively
+        INPUT FROM echo[data="~/Documents"] | listFiles - all files in ~/Documents
+        Pipe API: echo(data="*.txt") | listFiles()
     """
     for pattern in patterns:
         expanded_pattern = os.path.expanduser(pattern)
@@ -752,7 +755,7 @@ class ReadFile(AbstractFieldSegment[Any, Any]):
     or a single item.
 
     By default, uses the global_extractor_registry which has txt, md, and docx extractors
-    registered by defualt, and skips unsupported files. Plugins or applications can register
+    registered by default, and skips unsupported files. Plugins or applications can register
     additional extractors.
 
     To raise an error on unsupported

@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from talkpipe.app.composer import settings
 from talkpipe.app.composer.api import Composer
 from talkpipe.app.composer.model import Loop, Node, Run, Workflow, branches_at, flatten
 from talkpipe.app.composer.script import Reference, _writable, workflow_script
@@ -535,6 +536,11 @@ class ExportPane(QWidget):
 
     def refresh(self) -> None:
         workflow = Workflow.from_dict(self.composer.workflow())
+        # the module files Run and Serve load: Settings' extra modules too,
+        # or a workflow that runs in the composer exports without them
+        modules = list(dict.fromkeys([*settings.global_modules(), *workflow.modules]))
+        if modules:
+            workflow.settings["modules"] = modules
         function = self.kind.currentText() == FUNCTION
         self.single_in.setVisible(function)
         self.single_out.setVisible(function)
@@ -551,10 +557,12 @@ class ExportPane(QWidget):
             self.text.setPlainText(text)
 
     def copy(self) -> None:
+        self.refresh()  # Settings' modules may have changed since
         QGuiApplication.clipboard().setText(self.text.toPlainText())
         self.composer.say(f"Copied the {self.kind.currentText()}")
 
     def save_to(self, path: str | Path) -> None:
+        self.refresh()
         Path(path).write_text(self.text.toPlainText(), encoding="utf-8")
         self.composer.say(f"Exported {Path(path).name}")
 

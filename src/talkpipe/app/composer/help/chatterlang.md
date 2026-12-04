@@ -34,7 +34,8 @@ This prints `[10, 20]`.
 - **`fork(a | b, c)`** sends each item down every branch.
 - **`LOOP 3 TIMES { ... }`** runs the pipelines inside it three times.
 
-Values are strings in double quotes, numbers, `True`, `False` and `None`.
+Values are strings in double quotes, numbers, `true` and `false`; leave a
+parameter out to keep its default.
 
 Run a script from a terminal with
 `chatterlang_script --script 'INPUT FROM echo[data="hi"] | print'`, or give

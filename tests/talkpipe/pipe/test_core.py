@@ -98,6 +98,24 @@ def test_operation_decorator_named_params():
     assert list(pipe.transform([10])) == [5]
 
 
+def test_bare_decorators_take_the_functions_parameters():
+    # @segment and @source without parentheses work like @segment() and
+    # @source(): the function's own parameters become the component's
+    @core.segment
+    def repeat(items, times: int = 2):
+        for item in items:
+            yield item * times
+
+    @core.source
+    def count(n: int = 3):
+        yield from range(n)
+
+    assert list(repeat().transform(["a"])) == ["aa"]
+    assert list(repeat(times=3).transform(["a"])) == ["aaa"]
+    assert list(count()()) == [0, 1, 2]
+    assert list((count(n=2) | repeat(times=10))()) == [0, 10]
+
+
 def test_input_operation():
 
     pipe = randomInts(10) | add_one()
@@ -291,3 +309,9 @@ def test_type_error_inside_function_segment_body_is_not_rewritten():
         with pytest.raises(TypeError) as excinfo:
             list(seg([1]))
         assert "Valid parameters" not in str(excinfo.value)
+
+
+def test_single_out_error_says_what_to_change():
+    run = add_one().as_function(single_out=True)
+    with pytest.raises(ValueError, match=r"Expected 1 result, got 2: single_out=True"):
+        run([1, 2])

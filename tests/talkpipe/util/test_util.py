@@ -127,6 +127,20 @@ def test_extract_property():
         data_manipulation.extract_property(tep, "a_dict.key2", True)
 
 
+def test_extract_property_dict_key_named_like_a_method():
+    # a field named like a dict method is the field, and reading it never
+    # calls the method (clear() would empty the item)
+    x = {"items": ["apple", "pear"], "values": 3, "clear": 1, "nested": {"keys": 2}}
+    assert data_manipulation.extract_property(x, "items") == ["apple", "pear"]
+    assert data_manipulation.extract_property(x, "values") == 3
+    assert data_manipulation.extract_property(x, "clear") == 1
+    assert data_manipulation.extract_property(x, "nested.keys") == 2
+    assert x["nested"] == {"keys": 2}
+    assert len(x) == 4
+    # a dict without such a key still reaches the attribute
+    assert list(data_manipulation.extract_property({"a": 1}, "keys")) == ["a"]
+
+
 def test_extract_property_with_pydantic():
     class TestModel(BaseModel):
         a: int

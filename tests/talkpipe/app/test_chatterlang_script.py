@@ -276,3 +276,17 @@ def test_runtime_error_names_the_step_it_came_from(capsys, tmp_path):
         with pytest.raises(SystemExit):
             main()
     assert "(in segment 'readJsonl')" in capsys.readouterr().err
+
+
+def test_reading_an_unset_variable_says_so_and_names_it(capsys):
+    """INPUT FROM @name before anything was stored there names the variable
+    and the fix, and is not blamed on the segment after it."""
+    with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
+        mock_args.return_value = (_mock_namespace("INPUT FROM @nothing | print"), [])
+        with pytest.raises(SystemExit) as excinfo:
+            main()
+    assert excinfo.value.code == 1
+    first = capsys.readouterr().err.splitlines()[0]
+    assert first.startswith("Error: Nothing has been stored in @nothing")
+    assert "'| @nothing'" in first
+    assert first.endswith("(in segment '@nothing')")

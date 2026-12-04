@@ -7,6 +7,7 @@ Allows browsing packages, searching for components, and viewing detailed documen
 Uses plugin introspection to load live component information.
 """
 
+import argparse
 import sys
 from typing import Any
 
@@ -406,6 +407,13 @@ class TalkPipeBrowser:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="chatterlang_reference_browser",
+        description="Browse the installed ChatterLang sources and segments "
+        "interactively. At the prompt: list, list <module>, show <component>, "
+        "search <term>, help, quit.",
+    )
+    parser.parse_known_args()  # --help; other arguments were always ignored
 
     try:
         browser = TalkPipeBrowser()

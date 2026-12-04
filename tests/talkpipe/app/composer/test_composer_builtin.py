@@ -340,6 +340,25 @@ def test_the_pane_follows_the_workflow_and_saves(window, tmp_path):
     assert QApplication.clipboard().text() == pane.text.toPlainText()
 
 
+def test_the_export_loads_the_modules_from_settings_too(window, tmp_path):
+    from talkpipe.app.composer import settings
+
+    shared, own = str(tmp_path / "shared.py"), str(tmp_path / "own.py")
+    try:
+        settings.set_global_modules([shared])
+        window.set_workflow_modules([own])
+        pane = ex.ExportPane(window.composer)
+        window.composer.import_script(LINEAR, replace=True)
+        pane.kind.setCurrentText(ex.SHELL)
+        text = pane.text.toPlainText()
+        assert f"--load-module {shared}" in text
+        assert text.index(shared) < text.index(own)
+        pane.kind.setCurrentText(ex.FUNCTION)
+        assert f"load_module_file({shared!r}" in pane.text.toPlainText()
+    finally:
+        settings.set_global_modules([])
+
+
 def test_the_export_form_is_chosen_under_the_name(window, app):
     pane = ex.ExportPane(window.composer)
     pane.resize(260, 500)

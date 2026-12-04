@@ -316,7 +316,9 @@ A Python file that registers its own sources and segments (what
 - **Edit ▸ Settings** names module files for *every* workflow.
 
 Either way the components appear in the component list with their help and
-parameters, and the files are passed to Run and Serve. A module is code and
+parameters, and the files are passed to Run and Serve and written into every
+Export form (`--load-module` in the shell command, `load_module_file` in the
+Python files). A module is code and
 runs on your computer: opening a saved workflow that names modules asks
 before loading them. A module that fails to load is listed under Problems.
 

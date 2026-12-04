@@ -243,7 +243,7 @@ def split_sentences(text):
         yield sentence
 
 # Input:  "First sentence. Second sentence."
-# Output: "First sentence", "Second sentence"
+# Output: "First sentence", "Second sentence."
 ```
 
 ## Protocol Layers

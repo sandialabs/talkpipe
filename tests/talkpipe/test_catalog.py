@@ -130,6 +130,13 @@ class TestCanFollow:
         assert (chunk.fit, chunk.params) == ("possible", {"field": "doc_id"})
         assert "metadata" in chunk.note
 
+    def test_a_plain_dictionary_is_not_made_for_a_declared_model(self):
+        # rows of a CSV, say: loadImage takes an ImageResult, which such a
+        # dictionary might be, but it is not what loadImage is made for
+        load = by_name(catalog.can_follow(dict))["loadImage"]
+        assert load.fit == "yes"
+        assert not load.specific
+
     def test_undeclared_segments_are_marked_and_can_be_left_out(self):
         assert by_name(catalog.can_follow(READ_FILE))["lambda"].fit == "unknown"
         declared = catalog.can_follow(READ_FILE, include_unknown=False)

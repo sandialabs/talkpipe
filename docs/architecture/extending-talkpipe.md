@@ -36,7 +36,7 @@ print(list(fn()))
 
 Both `print` calls show `[10, 20, 30]`.
 
-To use a one-file segment like this from the command-line tools without packaging it, save the definition (the imports and the decorated function) as, say, `my_segments.py` and pass `--load-module my_segments.py` to `chatterlang_script`, `chatterlang_serve`, or `chatterlang_workbench`; the file is imported first, so `doubleEach` is registered before the script compiles.
+To use a one-file segment like this from the command-line tools without packaging it, save the definition (the imports and the decorated function) as, say, `my_segments.py` and pass `--load-module my_segments.py` to `chatterlang_script` or `chatterlang_serve` (in [ChatterLang Composer](../api-reference/chatterlang-composer.md#components-of-your-own), name it under Run with Config or Edit ▸ Settings ▸ Extra modules); the file is imported first, so `doubleEach` is registered before the script compiles.
 
 Calling a pipeline (`pipeline()`) or a compiled script (`fn()`) directly returns a lazy generator, which is why both calls above are wrapped in `list(...)`. The README examples use `.as_function()` instead, which wraps the same call in a plain function that returns a list (or a single value with `single_out=True`).
 

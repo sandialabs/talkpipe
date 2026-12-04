@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+- **Fixed: a dictionary field named like a dict method is read as the
+  field.** `field`, `field_list` and the other field paths looked up an
+  attribute before the dictionary key, so a field called `items`, `keys` or
+  `values` gave the method's result instead of its value, and one called
+  `clear` emptied the item. A dictionary's own key now comes first;
+  attributes still serve objects, and dictionaries that lack the key.
+- **Fixed: `@segment` and `@source` without parentheses take the
+  function's parameters**, as the documentation says and as `@field_segment`
+  already did. `@segment def repeat(items, times=2)` used to accept only
+  `process_metadata`, so `repeat(times=3)` and `| repeat[times=3]` failed.
+  Functions with no parameters of their own are built as before.
+- **Composer: Export includes the module files from Settings.** A workflow
+  whose components come from a module named under Edit ▸ Settings ▸ Extra
+  modules ran in the composer but exported without it, so the shell command
+  and the Python files failed with "not found". Every export form now loads
+  the same modules Run and Serve use.
+- **Composer: a plain dictionary no longer marks `loadImage` as made for
+  it.** After a step that emits dictionaries of unknown values (CSV rows, a
+  source of your own) the component list showed `loadImage` in bold green,
+  because such a dictionary might be an `ImageResult`; it is now listed as
+  one of the segments that take the item. `catalog.can_follow` reports the
+  same.
+- **Reading a variable nothing was stored in says so.** `INPUT FROM @name`
+  before any pipeline ran `| @name` failed with `Error: 'name'`, blamed on
+  the next segment. It now names the variable and the fix, and is reported
+  as raised in the variable source. The error is still a `KeyError`.
+- **Clearer messages and help.** `as_function(single_out=True)` says what to
+  change when the pipeline emits other than one item;
+  `chatterlang_reference_browser --help` prints its usage instead of
+  starting the browser; `listFiles` documents that its patterns are its
+  input items, with ChatterLang and pipe API examples.
+- **Docs:** pointing `source="openai"` at a local OpenAI-compatible server
+  needs `OPENAI_API_KEY` set to a placeholder; the composer help no longer
+  lists `None` as a ChatterLang value; the composer page says exports carry
+  the module files; pointers to the deprecated workbench now lead to the
+  composer; a protocol example's output is corrected.
 - **Fixed: an embedding step with no provider or model configured now says
   what to set.** `llmEmbed` (and the RAG and vector database segments built
   on it) reported a missing provider as `Source 'None' is not supported`,

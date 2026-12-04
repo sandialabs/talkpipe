@@ -93,6 +93,17 @@ class UnknownConfigValueError(CompileError, KeyError):
         return str(self.args[0]) if self.args else ""
 
 
+class UnsetVariableError(KeyError):
+    """``INPUT FROM @name`` ran before anything was stored in ``@name``.
+
+    A ``KeyError``, which is what reading such a variable raised before this
+    error existed, so callers that caught that keep working.
+    """
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else ""
+
+
 def _valid_param_names(component: Any) -> list[str]:
     """Best-effort list of accepted keyword parameters for a component class.
 
@@ -790,6 +801,7 @@ def _(
             logger.debug("Created echo input with string source")
         elif pipeline.input_node.is_variable:
             ans = VariableSource(input_source.name)
+            ans.chatterlang_name = f"@{input_source.name}"
             logger.debug(f"Created variable source with name {input_source.name}")
         else:
             source_name = input_source.name
@@ -1104,7 +1116,15 @@ class VariableSource(AbstractSource[Any]):
         self.variable_name = variable_name
 
     def generate(self) -> Iterator[Any]:
-        yield from _variable_store(self)[self.variable_name]
+        store = _variable_store(self)
+        if self.variable_name not in store:
+            name = self.variable_name
+            raise UnsetVariableError(
+                f"Nothing has been stored in @{name}: a pipeline that ends with "
+                f"'| @{name}' has to run before 'INPUT FROM @{name}' reads it "
+                "(pipelines run in the order they are written)."
+            )
+        yield from store[self.variable_name]
 
 
 class VariableSetSegment(AbstractSegment[Any, Any]):

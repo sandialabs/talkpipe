@@ -357,6 +357,21 @@ def _asks_for(signature: IO, incoming: Type) -> bool:
         actual = resolve_path(incoming, requirement.path)
         if isinstance(actual, Unknown):
             continue
+        # a dictionary of unknown values is made for what asks for a
+        # dictionary, not for a declared model it merely might be
+        if (
+            isinstance(actual, MapOf)
+            and isinstance(actual.value, Unknown)
+            and not any(
+                isinstance(m, MapOf) or (isinstance(m, Scalar) and m.py is dict)
+                for m in (
+                    requirement.type.members
+                    if isinstance(requirement.type, OneOf)
+                    else (requirement.type,)
+                )
+            )
+        ):
+            continue
         # one that converts anything is made for the type it converts to
         if not requirement.converts or fit(actual, requirement.type) is Fit.YES:
             return True

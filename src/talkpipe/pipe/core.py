@@ -940,7 +940,11 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
                 raise
             if single_out:
                 if len(results) != 1:
-                    raise ValueError(f"Expected 1 result, got {len(results)}")
+                    raise ValueError(
+                        f"Expected 1 result, got {len(results)}: single_out=True "
+                        "needs the pipeline to emit exactly one item; leave it "
+                        "off to get a list"
+                    )
                 return results[0]
             return results
 
@@ -1112,7 +1116,7 @@ def source(
 
     Can be used with or without arguments:
 
-        # Without arguments - function takes no parameters
+        # Without arguments - the same as @source(); parameters work too
         @source
         def myNumbers():
             for i in range(10):
@@ -1143,6 +1147,10 @@ def source(
     if len(decorator_args) == 1 and callable(decorator_args[0]):
         # Called without arguments, first arg is the function
         func = decorator_args[0]
+        if _keyword_names(func, ()) != []:
+            # the function has parameters of its own: they become the
+            # source's parameters, exactly as with @source()
+            return source()(func)
 
         class FunctionSource(AbstractSource[U]):
             def __init__(self, process_metadata: bool = False):
@@ -1239,7 +1247,7 @@ def segment(
 
     Can be used with or without arguments:
 
-        # Without arguments - processes all items in one pass
+        # Without arguments - the same as @segment(); parameters work too
         @segment
         def uppercase(items):
             for item in items:
@@ -1272,6 +1280,10 @@ def segment(
     if len(decorator_args) == 1 and callable(decorator_args[0]):
         # Called without arguments, first arg is the function
         func = decorator_args[0]
+        if _keyword_names(func, (), skip_first=True) != []:
+            # parameters after the items become the segment's parameters,
+            # exactly as with @segment()
+            return segment()(func)
 
         class FunctionSegment(AbstractSegment[T, U]):
             def __init__(self, process_metadata: bool = False):
