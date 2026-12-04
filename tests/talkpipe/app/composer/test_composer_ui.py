@@ -1458,6 +1458,61 @@ def test_a_fork_with_one_branch_is_deleted_like_any_step(window):
     assert window.workflow.links == [(source.id, only.id)]
 
 
+def test_the_drawing_tools_sit_in_the_corner_of_the_canvas(window, app):
+    from PySide6.QtWidgets import QToolBar, QToolButton
+
+    window.show()
+    app.processEvents()
+    view = window.view
+    buttons = view.tools.findChildren(QToolButton)
+    assert [b.defaultAction() for b in buttons] == [
+        window.tidy_action,
+        window.zoom_out_action,
+        window.zoom_in_action,
+        window.fit_action,
+    ]
+    assert [b.text() for b in buttons] == ["Tidy", "\u2212", "+", "Fit"]
+
+    def corner_gap():
+        shown = view.viewport().geometry()
+        box = view.tools.geometry()
+        return shown.right() - box.right(), shown.bottom() - box.bottom()
+
+    assert corner_gap() == (view.TOOLS_MARGIN, view.TOOLS_MARGIN)
+    window.resize(900, 600)
+    app.processEvents()
+    assert corner_gap() == (view.TOOLS_MARGIN, view.TOOLS_MARGIN)
+
+    buttons[2].click()
+    assert view.zoom() == pytest.approx(1.25)
+
+    # none of them, nor Delete, is on the toolbar any more
+    [bar] = window.findChildren(QToolBar)
+    on_bar = bar.actions()
+    for action in (
+        window.tidy_action,
+        window.zoom_in_action,
+        window.zoom_out_action,
+        window.fit_action,
+        window.delete_action,
+    ):
+        assert action not in on_bar
+
+
+def test_delete_still_works_from_the_key_and_the_menu(window):
+    from PySide6.QtGui import QKeySequence
+
+    scene = window.scene
+    source = scene.add_component("source", "echo", None, None)
+    scene.select(source.id)
+    assert window.delete_action.shortcut() == QKeySequence(
+        QKeySequence.StandardKey.Delete
+    )
+    assert window.delete_action in window.menuBar().actions()[1].menu().actions()
+    window.delete_action.trigger()
+    assert not window.workflow.nodes
+
+
 def test_without_pyside_the_command_says_what_to_install(monkeypatch, capsys):
     import sys
 

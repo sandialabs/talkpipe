@@ -385,7 +385,7 @@ class MainWindow(QMainWindow):
         self.reset_zoom_action = self._action(
             "Actual Size", self.view.reset_zoom, "Ctrl+0", "Draw the canvas at 100%"
         )
-        # short on the toolbar, in full in the View menu
+        # short on the canvas, in full in the View menu
         self.zoom_in_action.setIconText("+")
         self.zoom_out_action.setIconText("\u2212")  # a minus sign
         self.view.zoom_changed.connect(
@@ -399,12 +399,16 @@ class MainWindow(QMainWindow):
             bar.addAction(action)
         bar.addAction(self.paste_action)
         bar.addSeparator()
-        bar.addAction(self.tidy_action)
-        bar.addAction(self.zoom_out_action)
-        bar.addAction(self.zoom_in_action)
-        bar.addAction(self.fit_action)
-        bar.addAction(self.delete_action)
-        bar.addSeparator()
+        # what arranges and zooms the drawing sits on the drawing; Delete is
+        # the Delete key and Edit ▸ Delete
+        self.view.set_tools(
+            [
+                self.tidy_action,
+                self.zoom_out_action,
+                self.zoom_in_action,
+                self.fit_action,
+            ]
+        )
         self.run_button = self._menu_button(self.run_action, self.run_config_action)
         self.serve_button = self._menu_button(
             self.serve_action, self.serve_settings_action

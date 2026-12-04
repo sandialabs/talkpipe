@@ -16,6 +16,7 @@ from typing import Any, cast
 
 from PySide6.QtCore import QEvent, QLineF, QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import (
+    QAction,
     QBrush,
     QColor,
     QFont,
@@ -27,9 +28,11 @@ from PySide6.QtGui import (
     QPainterPathStroker,
     QPen,
     QPolygonF,
+    QResizeEvent,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
+    QFrame,
     QGraphicsItem,
     QGraphicsLineItem,
     QGraphicsObject,
@@ -38,7 +41,9 @@ from PySide6.QtWidgets import (
     QGraphicsSceneDragDropEvent,
     QGraphicsSceneMouseEvent,
     QGraphicsView,
+    QHBoxLayout,
     QStyleOptionGraphicsItem,
+    QToolButton,
     QWidget,
 )
 
@@ -923,11 +928,13 @@ class CanvasView(QGraphicsView):
     MIN_ZOOM = 0.3
     MAX_ZOOM = 2.5
     ZOOM_STEP = 1.25
+    TOOLS_MARGIN = 10
     #: The user zoomed in or out, or back to actual size: the new value.
     zoom_changed = Signal(float)
 
     def __init__(self, scene: CanvasScene) -> None:
         super().__init__(scene)
+        self.tools: QFrame | None = None
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setAcceptDrops(True)
         self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
@@ -962,6 +969,42 @@ class CanvasView(QGraphicsView):
                 "Drag a source from the left to start a pipeline.\n"
                 "Then drag segments onto a step to add them after it.",
             )
+
+    def set_tools(self, actions: list[QAction]) -> None:
+        """Show buttons for ``actions`` in the bottom right corner of the
+        canvas, over it: what arranges and zooms the drawing sits on it."""
+        if self.tools is not None:
+            self.tools.deleteLater()
+        self.tools = QFrame(self)
+        self.tools.setObjectName("canvasTools")
+        row = QHBoxLayout(self.tools)
+        row.setContentsMargins(4, 4, 4, 4)
+        row.setSpacing(2)
+        for action in actions:
+            button = QToolButton(self.tools)
+            button.setDefaultAction(action)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+            button.setCursor(Qt.CursorShape.ArrowCursor)
+            row.addWidget(button)
+        self.tools.show()
+        self._place_tools()
+
+    def _place_tools(self) -> None:
+        if self.tools is None:
+            return
+        # sized here, not when made: the window's style sheet, which pads
+        # the buttons, may have been set since
+        self.tools.adjustSize()
+        # inside the scroll bars: the corner of what is drawn
+        shown = self.viewport().geometry()
+        self.tools.move(
+            shown.x() + shown.width() - self.tools.width() - self.TOOLS_MARGIN,
+            shown.y() + shown.height() - self.tools.height() - self.TOOLS_MARGIN,
+        )
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._place_tools()
 
     def zoom(self) -> float:
         """How large the canvas is drawn: 1.0 is actual size."""

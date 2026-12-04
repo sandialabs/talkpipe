@@ -52,7 +52,8 @@ can validly come next**.
   Undo (Ctrl+Z) takes back a change to the workflow, moving a step
   included.
 
-  The canvas zooms from 30% to 250%: **+** and **−** on the toolbar, View ▸
+  **Tidy**, **−**, **+** and **Fit** sit in the bottom right corner of the
+  canvas. It zooms from 30% to 250%: with **+** and **−**, View ▸
   Zoom In and Zoom Out (Ctrl++ or Ctrl+=, and Ctrl+-), Ctrl with the mouse
   wheel, or a pinch on a trackpad. View ▸ Actual Size (Ctrl+0) goes back to
   100% and **Fit** (Ctrl+9) shows the whole workflow. On a Mac, Ctrl in

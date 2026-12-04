@@ -103,6 +103,8 @@ QTreeWidget::item { padding: 3px 2px; }
 QToolBar { spacing: 6px; padding: 4px; background: #e3e6eb; border: none; }
 QToolButton { padding: 4px 10px; border-radius: 4px; }
 QToolButton:hover { background: #d3d8e0; }
+QFrame#canvasTools { background: #ffffff; border: 1px solid #cfd4dc;
+    border-radius: 6px; }
 QLabel#title { font-size: 15px; font-weight: 600; }
 QLabel#muted { color: #6b7280; }
 QLabel#issue { color: #9b1c1c; background: #fdecec; border: 1px solid #f5b5b5;
