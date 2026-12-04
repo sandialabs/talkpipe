@@ -216,16 +216,13 @@ def _expression(run: Run, imports: _Imports, indent: str) -> str:
     return f"\n{indent}| ".join(parts)
 
 
-def _pipe_form(workflow: Workflow, imports: _Imports, function: bool) -> str:
+def _pipe_form(workflow: Workflow, imports: _Imports) -> str:
     """The whole workflow as one expression. Raises ``_NoPipeForm``."""
     if workflow.loops:
         raise _NoPipeForm("it has a loop")
     pipelines = [run for run in _pipelines(workflow) if run]
     if len(pipelines) != 1:
         raise _NoPipeForm("it is made of several pipelines")
-    if function and len(pipelines[0]) == 1 and not takes_input(workflow):
-        # only what has a segment in it has as_function
-        raise _NoPipeForm("a source on its own has no as_function")
     return _expression(pipelines[0], imports, "    ")
 
 
@@ -235,9 +232,7 @@ def _script_literal(script: str) -> str:
     return f'"""\\\n{script}\n"""'
 
 
-def _building(
-    workflow: Workflow, function: bool = False
-) -> tuple[list[str], list[str], list[str]]:
+def _building(workflow: Workflow) -> tuple[list[str], list[str], list[str]]:
     """The import lines, what the file sets up once, and the statements
     that leave the pipeline in ``pipeline``: with the pipe API where the
     workflow allows it, else by compiling its script."""
@@ -248,7 +243,7 @@ def _building(
         loader = imports.name("talkpipe.util.config", "load_module_file")
         once.append(f"{loader}({module!r}, fail_on_missing=True)")
     try:
-        expression = _pipe_form(workflow, imports, function)
+        expression = _pipe_form(workflow, imports)
     except _NoPipeForm as reason:
         compiler = imports.name("talkpipe.chatterlang", "compile")
         script = workflow_script(workflow).text
@@ -299,20 +294,31 @@ def python_function(
     single_in: bool = False,
     single_out: bool = False,
 ) -> str:
-    """The workflow as a pipeline, then, as the optional part, ``run``: a
+    """The workflow's ChatterLang script, compiled, then ``run``: a
     function made of it with ``as_function``, and an example of calling it.
 
     ``single_in``: ``run`` takes one item instead of an iterable of items
     (a workflow that starts with a source takes nothing either way).
     ``single_out``: it returns the one item emitted instead of a list.
     """
-    imports, once, body = _building(workflow, function=True)
+    imports = _Imports()
+    once = [
+        f"{imports.name('talkpipe.util.config', 'load_module_file')}"
+        f"({module!r}, fail_on_missing=True)"
+        for module in workflow.modules
+    ]
+    compiler = imports.name("talkpipe.chatterlang", "compile")
+    body = [
+        f"SCRIPT = {_script_literal(workflow_script(workflow).text)}",
+        "",
+        f"pipeline = {compiler}(SCRIPT)",
+    ]
     fed = takes_input(workflow)
     single_in = single_in and fed
     options = [
         "# Optional, for when you want to call the workflow from Python:",
-        "# as_function makes a plain function of the pipeline. Its options",
-        "# decide what that function takes and returns:",
+        "# as_function makes a plain function of the compiled script. Its",
+        "# options decide what that function takes and returns:",
     ]
     if fed:
         options.append(
@@ -338,10 +344,10 @@ def python_function(
         [
             f'"""{name}: a workflow exported from the ChatterLang Composer."""',
             "",
-            *imports,
+            *imports.lines(),
             *(["", *once] if once else []),
             "",
-            "# The workflow.",
+            "# The workflow, as its ChatterLang script.",
             *body,
             "",
             *options,

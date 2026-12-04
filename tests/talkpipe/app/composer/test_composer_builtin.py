@@ -125,18 +125,33 @@ def run_function(script, *arguments, name="made", **options):
 
 
 def test_a_straight_pipeline_is_written_with_the_pipe_api():
-    source, result = run_function(LINEAR)
+    source = ex.export(ex.PYTHON, workflow_from_script(LINEAR), "made")
     assert "compile" not in source
     assert "from talkpipe.pipe.io import echo" in source
     assert "    | firstN(n=2)\n" in source
+
+
+def test_the_function_compiles_the_script_and_makes_a_function_of_it():
+    source, result = run_function(LINEAR)
+    assert "from talkpipe.chatterlang import compile as compile_" in source
+    assert "pipeline = compile_(SCRIPT)" in source
+    assert "talkpipe.pipe" not in source  # no pipe API in this form
     assert result == [{"t": "a"}, {"t": "b"}]
+    namespace = {}
+    exec(compile(source, "exported.py", "exec"), namespace)
+    workflow = workflow_from_script(LINEAR)
+    assert namespace["SCRIPT"].strip() == ex.workflow_script(workflow).text
+    # a fork, and a source on its own, go the same way
+    _, forked = run_function(FORKED)
+    assert sorted(map(str, forked)) == ["b", "{'t': 'a'}"]
+    _, alone = run_function('INPUT FROM echo[data="a,b"]')
+    assert alone == ["a", "b"]
 
 
 def test_a_fork_keeps_its_mode_and_a_builtin_name_is_not_shadowed():
-    source, result = run_function(FORKED)
+    source = ex.export(ex.PYTHON, workflow_from_script(FORKED), "made")
     assert "mode=ForkMode.ROUND_ROBIN" in source
     assert "slice as slice_" in source
-    assert sorted(map(str, result)) == ["b", "{'t': 'a'}"]
     broadcast = ex.export(
         ex.PYTHON, workflow_from_script("| fork(firstN, firstN)"), "f"
     )
@@ -147,7 +162,7 @@ def test_a_workflow_that_takes_input_becomes_a_function_of_items():
     source, result = run_function(FED, ["p", "q", "r"])
     # no function around it: the pipeline, then the optional part
     assert "def " not in source
-    assert source.index("\npipeline = (") < source.index("# Optional")
+    assert source.index("\npipeline = compile_(SCRIPT)") < source.index("# Optional")
     assert '#     result = run(["an item", "another"])' in source
     assert "#     print(result)    # a list of the items the workflow emits" in source
     assert "# or from another file: from made import run" in source
@@ -182,10 +197,6 @@ def test_a_workflow_with_a_source_takes_nothing_whatever_is_asked():
     assert "run = pipeline.as_function(single_out=False)" in source
     assert "single_in does not apply" in source
     assert result == [{"t": "a"}, {"t": "b"}]
-    # a source on its own has no as_function: its script is compiled
-    source, result = run_function('INPUT FROM echo[data="a,b"]')
-    assert "a source on its own has no as_function" in source
-    assert result == ["a", "b"]
     alone = ex.export(ex.PYTHON, workflow_from_script('INPUT FROM echo[data="a"]'))
     assert "compile" not in alone
 
@@ -196,8 +207,8 @@ def test_a_workflow_with_a_source_takes_nothing_whatever_is_asked():
 )
 def test_what_the_pipe_api_cannot_say_is_compiled_from_the_script(script, reason):
     workflow = workflow_from_script(script)
+    assert reason in ex.export(ex.PYTHON, workflow, "made")
     source = ex.export(ex.FUNCTION, workflow, "made")
-    assert reason in source
     assert "pipeline = compile_(SCRIPT)" in source
     namespace = {}
     exec(compile(source, "exported.py", "exec"), namespace)
@@ -223,8 +234,10 @@ def test_a_configuration_key_is_read_when_the_code_runs(monkeypatch):
     reset_config()
     workflow = workflow_from_script('INPUT FROM echo[data="a,b"] | firstN[n=$how_many]')
     assert ex.config_keys(workflow) == ["how_many"]
-    source = ex.export(ex.FUNCTION, workflow, "made")
+    source = ex.export(ex.PYTHON, workflow, "made")
     assert "firstN(n=config['how_many'])" in source
+    # the function compiles the script, which reads the key itself
+    assert "firstN[n=$how_many]" in ex.export(ex.FUNCTION, workflow, "made")
     shell = ex.export(ex.SHELL, workflow)
     assert "# $how_many: pass --how_many VALUE, or set TALKPIPE_HOW_MANY." in shell
     compose = yaml.safe_load(ex.export(ex.COMPOSE, workflow))
@@ -320,7 +333,7 @@ def test_the_pane_follows_the_workflow_and_saves(window, tmp_path):
     assert "from chosen import run" in pane.text.toPlainText()
 
     composer.add_step("print", after=composer.steps()[-1]["id"])
-    assert "| Print()" in pane.text.toPlainText()
+    assert "| print" in pane.text.toPlainText()
     pane.save_to(tmp_path / "out.py")
     assert (tmp_path / "out.py").read_text() == pane.text.toPlainText()
     pane.copy()

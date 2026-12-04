@@ -69,6 +69,10 @@
   A number or a record where a `Path` is wanted is now a definite mismatch
   (it was "possible"); a `str` there is still only doubtful. A path or web
   address found in a metadata field is no longer reported as doubtful.
+- **The composer's "Python function" export compiles the workflow's
+  ChatterLang script** (`pipeline = compile(SCRIPT)`) and makes `run` of it
+  with `as_function`, whatever the workflow's shape. "Python (pipe API)"
+  remains the form written with talkpipe's classes and `|`.
 - **A requirement can say the component converts its input**
   (`need(..., converts=True)`, `field_io(..., converts=True)`): the type is
   what the component is made for, and nothing else is a mismatch. The

@@ -20,7 +20,7 @@ date as you edit:
 
 - **ChatterLang script**, for `chatterlang_script --script file`.
 - **Python (pipe API)**, the same pipeline built with TalkPipe's classes.
-- **Python function**, the pipeline followed by `run`, a function made of
+- **Python function**, the script compiled, followed by `run`, a function made of
   it, with an example of calling it. *Takes one item* and *Returns one
   item* choose whether `run` works on single values or lists.
 - **Shell command**, ready to paste into a terminal.
