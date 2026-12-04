@@ -7,6 +7,9 @@ set their parameters in a form, and run the result or
 serve it, without writing ChatterLang by hand. The script is always shown,
 so the app also works as a way to learn the language.
 
+To start it: `pip install "talkpipe[composer]"`, then `chatterlang_composer`
+(details under [Install](#install)), and follow [A first pipeline](#a-first-pipeline).
+
 ![The composer with a two-pipeline retrieval workflow: one pipeline indexes documents, the other answers typed questions. The component list marks which search segments fit after the selected embedding step.](images/chatterlang-composer.png)
 
 *An indexing pipeline and a question-answering pipeline. `llmEmbed` is

@@ -159,6 +159,15 @@ class LLMEmbed(AbstractFieldSegment[Any, Any]):
         cfg = get_config()
         model = model or cfg.get(TALKPIPE_EMBEDDING_MODEL_NAME, None)
         source = source or cfg.get(TALKPIPE_EMBEDDING_MODEL_SOURCE, None)
+        if source is None:
+            raise ValueError(
+                "No embedding source given. Set source=... on the segment "
+                "(embedding_source=... on the RAG and vector database segments) "
+                f"to one of {getEmbeddingSources()}, or "
+                f"{TALKPIPE_EMBEDDING_MODEL_SOURCE} in ~/.talkpipe.toml / "
+                f"TALKPIPE_{TALKPIPE_EMBEDDING_MODEL_SOURCE} in the environment "
+                f"(with {TALKPIPE_EMBEDDING_MODEL_NAME} for the model)."
+            )
         if source not in getEmbeddingSources():
             # Not logged as well as raised: the caller surfaces the exception
             # message, so logging it here only prints it twice.

@@ -26,6 +26,19 @@ class RssItem(TypedDict):
 logger = logging.getLogger(__name__)
 
 
+def _warn_if_unreadable(url: str, feed: Any) -> None:
+    """Log a warning when a poll could not read the feed (an HTTP error or a
+    document that is not a feed). feedparser reports both without raising, so
+    without this a wrong address looks like a feed with nothing new in it."""
+    status = feed.get("status")
+    if isinstance(status, int) and status >= 400:
+        logger.warning(f"Could not read the RSS feed at {url}: HTTP status {status}")
+    elif feed.get("bozo") and not feed.get("entries"):
+        logger.warning(
+            f"Could not read the RSS feed at {url}: {feed.get('bozo_exception')}"
+        )
+
+
 def rss_monitor(
     url: str, db_path: str = ":memory:", poll_interval_minutes: int = 60
 ) -> Iterator[dict[str, Any]]:
@@ -79,6 +92,7 @@ def rss_monitor(
             logger.debug(f"Attempting to parse RSS feed from {url}")
             # Parse the RSS feed using feedparser.
             feed = feedparser.parse(url)
+            _warn_if_unreadable(url, feed)
 
             logger.debug(f"Processing {len(feed.entries)} entries from feed")
             # Iterate over each entry in the feed.
@@ -160,7 +174,9 @@ def rss_source(
         str, "Path to SQLite database file for storing entry history"
     ] = ":memory:",
     poll_interval_minutes: Annotated[
-        int, "Number of minutes to wait between polling the RSS feed"
+        int,
+        "Number of minutes to wait between polling the RSS feed; -1 polls once "
+        "and ends",
     ] = 10,
 ) -> Iterator[dict[str, Any]]:
     """

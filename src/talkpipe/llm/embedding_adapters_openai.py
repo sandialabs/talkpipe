@@ -4,7 +4,7 @@ from typing import Any
 from talkpipe.util.config import resolve_timeout
 from talkpipe.util.constants import DEFAULT_LLM_TIMEOUT, LLM_TIMEOUT
 
-from .embedding_adapters import AbstractEmbeddingAdapter
+from .embedding_adapters import AbstractEmbeddingAdapter, require_embedding_model
 
 
 def _require_openai() -> Any:
@@ -21,7 +21,7 @@ class OpenAIEmbeddingAdapter(AbstractEmbeddingAdapter):
     """Embedding adapter for OpenAI."""
 
     def __init__(self, model: str, timeout: float | None = None):
-        super().__init__(model, "openai")
+        super().__init__(require_embedding_model(model, "openai"), "openai")
         openai = _require_openai()
         self._timeout = resolve_timeout(timeout, LLM_TIMEOUT, DEFAULT_LLM_TIMEOUT)
         self.client = openai.OpenAI(timeout=self._timeout)

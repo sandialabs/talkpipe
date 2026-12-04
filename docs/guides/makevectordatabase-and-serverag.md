@@ -286,7 +286,7 @@ These examples use Ollama for both steps; any other provider works the same way,
 
 | Issue | Cause | Fix |
 |-------|-------|-----|
-| `Error: Failed to initialize RAG pipeline: Model name and source must be provided ...` or `... Source 'None' is not supported` (serverag, exit 1) | No embedding/completion model or source configured (a database without a recorded embedding model, or a table that does not exist, supplies none) | Pass `--embedding_model` / `--embedding_source` / `--completion_model` / `--completion_source`, or set the `default_*` keys |
+| `Error: Failed to initialize RAG pipeline: Model name and source must be provided ...` or `... No embedding source given` / `... No embedding model given` (serverag, exit 1) | No embedding/completion model or source configured (a database without a recorded embedding model, or a table that does not exist, supplies none) | Pass `--embedding_model` / `--embedding_source` / `--completion_model` / `--completion_source`, or set the `default_*` keys |
 | `error: No embedding configuration found` (makevectordatabase, exit 2) | No config or CLI value | Pass `--embedding_source` and `--embedding_model`, or set `default_embedding_model_source` / `default_embedding_model_name` in `~/.talkpipe.toml` |
 | Ollama connection error | Ollama not running | Start Ollama: `ollama serve` |
 | Model not found | Model not installed | Run `ollama pull mxbai-embed-large` and `ollama pull llama3.2` |

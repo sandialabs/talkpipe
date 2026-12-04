@@ -86,3 +86,41 @@ def test_rss_closes_database_when_consumer_stops_early(monkeypatch, tmp_path):
     gen.close()
     assert opened
     assert opened[0].closed
+
+
+def test_rss_warns_when_the_feed_cannot_be_read(monkeypatch, caplog):
+    """A wrong address must not look like an empty feed: feedparser reports an
+    HTTP error or a non-feed document without raising, so the source logs it."""
+    import logging
+
+    not_found = feedparser.FeedParserDict(
+        status=404, bozo=True, bozo_exception=Exception("not XML"), entries=[]
+    )
+    monkeypatch.setattr(feedparser, "parse", lambda x: not_found)
+    with caplog.at_level(logging.WARNING, logger="talkpipe.data.rss"):
+        ans = list(
+            rss.rss_monitor("http://example.com/missing", poll_interval_minutes=-1)
+        )
+    assert ans == []
+    assert "HTTP status 404" in caplog.text
+    assert "http://example.com/missing" in caplog.text
+
+    caplog.clear()
+    garbage = feedparser.FeedParserDict(
+        bozo=True, bozo_exception=Exception("syntax error"), entries=[]
+    )
+    monkeypatch.setattr(feedparser, "parse", lambda x: garbage)
+    with caplog.at_level(logging.WARNING, logger="talkpipe.data.rss"):
+        list(rss.rss_monitor("http://example.com/page", poll_interval_minutes=-1))
+    assert "syntax error" in caplog.text
+
+
+def test_a_readable_feed_logs_no_warning(monkeypatch, caplog):
+    import logging
+
+    with open("tests/talkpipe/data/sample_feed.pkl", "rb") as f:
+        sample_rss = pickle.load(f)
+    monkeypatch.setattr(feedparser, "parse", lambda x: sample_rss)
+    with caplog.at_level(logging.WARNING, logger="talkpipe.data.rss"):
+        list(rss.rss_monitor("http://example.com/feed", poll_interval_minutes=-1))
+    assert "Could not read" not in caplog.text

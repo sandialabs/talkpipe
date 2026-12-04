@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **Fixed: an embedding step with no provider or model configured now says
+  what to set.** `llmEmbed` (and the RAG and vector database segments built
+  on it) reported a missing provider as `Source 'None' is not supported`,
+  and a missing model only on the first item, as the Ollama client's own
+  validation error. Both are now a `ValueError` when the segment is built,
+  naming the parameter and the `default_embedding_model_source` /
+  `default_embedding_model_name` settings. model2vec, which has a default
+  model, is unchanged.
+- **The `rss` source warns when it cannot read the feed.** An HTTP error or
+  a document that is not a feed is logged as a warning instead of looking
+  like a feed with nothing new; `poll_interval_minutes=-1` (one poll, then
+  the run ends) is now described on the parameter.
+- **`ragToText`, `ragToBinaryAnswer` and `ragToScore` declare that they need
+  a dictionary or object item**, whatever `content_field` is, since they
+  keep what they retrieve on the item. Tools that read the declared types
+  (the composer, `catalog.can_follow`) now mark them as not fitting after a
+  step that emits plain text, which fails at run time.
+- **Composer fixes.** A step added by dragging it onto the canvas or by
+  double-clicking it in the component list brings the Selected step panel
+  to the front, as a click on a step does, so its form is showing (the
+  Recipes tab stayed in front). The *Ask your documents* recipe wraps the
+  typed question with `toDict` before `ragToText` (it failed on every
+  question), and the *News feed digest* recipe polls its feed once and
+  finishes instead of waiting ten minutes for the next poll.
+- **Docs:** the quickstart no longer says `serverag` needs the embedding
+  flags (it uses the ones the database records); the composer page says how
+  to install and start it at the top.
 - **Fixed: every request to `chatterlang_serve`, the workbench and the other
   FastAPI apps failed in a fresh install** with `TypeError: get_logger()
   takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI

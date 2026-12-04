@@ -353,3 +353,25 @@ class TestPositions:
         result = infer_script(script, input_type=INT)
         for issue in result.issues:
             assert issue.line is None
+
+
+class TestRagAnswerSegments:
+    """The RAG answer segments keep what they retrieve on the item, so they
+    need a dictionary (or object) item even when content_field is the whole
+    item; a plain string fails at run time."""
+
+    @pytest.mark.parametrize("name", ["ragToText", "ragToBinaryAnswer", "ragToScore"])
+    def test_a_string_item_is_a_mismatch(self, name):
+        result = infer(
+            f'INPUT FROM echo[data="q"] | {name}[path="./db", content_field="_"]'
+        )
+        assert [issue.component for issue in result.mismatches] == [name]
+        # no parameter to drop: the component always stores on the item
+        assert "drop the parameter" not in result.mismatches[0].message
+
+    def test_a_wrapped_question_fits(self):
+        result = infer(
+            'INPUT FROM echo[data="q"] | toDict[field_list="_:text"] '
+            '| ragToText[path="./db", content_field="text"]'
+        )
+        assert result.mismatches == []

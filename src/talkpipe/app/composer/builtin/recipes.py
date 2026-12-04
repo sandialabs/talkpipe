@@ -73,7 +73,8 @@ RECIPES: tuple[Recipe, ...] = (
         "News feed digest",
         "Take the five newest entries of an RSS feed and print a one-line "
         "summary of each. Set the feed's address in the rss step.",
-        'INPUT FROM rss[url="https://example.com/feed.xml"]\n'
+        # one poll, then the run ends: by default rss keeps polling
+        'INPUT FROM rss[url="https://example.com/feed.xml", poll_interval_minutes=-1]\n'
         "| firstN[n=5]\n"
         '| llmPrompt[field="summary", system_prompt="Summarize this news '
         'item in one line.", multi_turn=False]\n'
@@ -95,7 +96,11 @@ RECIPES: tuple[Recipe, ...] = (
         "Ask your documents",
         "Answer questions from the index the previous recipe builds: type a "
         "question under Output. The answer names the documents it drew on.",
-        'INPUT FROM prompt\n| ragToText[path="./my_index", table_name="docs", content_field="_"]\n| print',
+        # the RAG segments work on a dictionary item, so the question is wrapped
+        "INPUT FROM prompt\n"
+        '| toDict[field_list="_:text"]\n'
+        '| ragToText[path="./my_index", table_name="docs", content_field="text"]\n'
+        "| print",
     ),
     Recipe(
         "Two prompts side by side",

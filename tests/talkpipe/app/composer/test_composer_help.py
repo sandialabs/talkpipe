@@ -176,6 +176,31 @@ def test_recipes_is_the_tab_in_front_when_the_composer_opens(window, app):
     assert not step.visibleRegion().isEmpty()
 
 
+def test_a_step_added_from_the_component_list_shows_its_form(window, app):
+    # "A first pipeline": drag echo onto the canvas, then type into its data
+    # field on the right, which must be the Selected step form, not Recipes
+    from PySide6.QtCore import QPointF
+
+    window.show()
+    composer = window.composer
+    recipes.plugin(composer)
+    app.processEvents()
+    pane = next(p for p in composer.panes() if p.windowTitle() == "Recipes")
+    step = window.docks["Selected step"]
+    assert step.visibleRegion().isEmpty()
+
+    window.scene.drop_component("source", "echo", QPointF(200, 200))
+    app.processEvents()
+    assert not step.visibleRegion().isEmpty()
+
+    pane.raise_()
+    app.processEvents()
+    window._on_palette_activated("segment", "print")  # a double click
+    app.processEvents()
+    assert not step.visibleRegion().isEmpty()
+    assert window.composer.script().splitlines()[-1].strip() == "| print"
+
+
 def test_hovering_over_a_parameter_shows_its_help(window, app):
     hint = param_hint(Param("n", "int", "5", "How many <items> to keep", True))
     assert "How many &lt;items&gt; to keep" in hint

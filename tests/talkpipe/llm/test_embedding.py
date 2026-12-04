@@ -134,3 +134,34 @@ def test_fail_on_error_parameter():
 
     # Verify execute_one was called only once (not twice due to duplicate line bug)
     assert mock_embedder.execute_one.call_count == 1
+
+
+def test_missing_embedding_source_names_the_setting(monkeypatch):
+    # nothing configured: the error says what to set, not "Source 'None'"
+    monkeypatch.setattr("talkpipe.llm.embedding.get_config", dict)
+    with pytest.raises(ValueError) as excinfo:
+        LLMEmbed(model="nomic-embed-text")
+    message = str(excinfo.value)
+    assert "No embedding source given" in message
+    assert "default_embedding_model_source" in message
+    assert "'None'" not in message
+
+
+@pytest.mark.parametrize("source", ["ollama", "openai"])
+def test_missing_embedding_model_is_reported_when_the_segment_is_built(
+    monkeypatch, source
+):
+    # without the check the provider client failed on the first item with
+    # its own validation error
+    monkeypatch.setattr("talkpipe.llm.embedding.get_config", dict)
+    monkeypatch.setattr(
+        "talkpipe.llm.embedding_adapters_openai._require_openai", lambda: Mock()
+    )
+    with pytest.raises(ValueError) as excinfo:
+        LLMEmbed(source=source)
+    message = str(excinfo.value)
+    assert f"No embedding model given for source '{source}'" in message
+    assert "default_embedding_model_name" in message
+    # a chatterlang script reports it as the segment that could not be built
+    with pytest.raises(Exception, match="No embedding model given"):
+        compile(f'INPUT FROM echo[data="hi"] | llmEmbed[source="{source}"]')

@@ -238,3 +238,41 @@ def test_main_exits_when_a_load_module_file_is_missing(capsys, tmp_path):
     err = capsys.readouterr().err
     assert "Custom module file not found" in err
     assert str(missing) in err
+
+
+def test_runtime_error_names_the_step_it_came_from(capsys, tmp_path):
+    """A failure while items flow says which step raised it, not only the
+    exception text, for a decorated function and for a component class."""
+    module = tmp_path / "steps.py"
+    module.write_text(
+        "from talkpipe import register_segment, segment\n"
+        "@register_segment('toIntForTest')\n"
+        "@segment()\n"
+        "def to_int(items):\n"
+        "    for item in items:\n"
+        "        yield int(item)\n"
+    )
+    script = 'INPUT FROM echo[data="a,2"] | toIntForTest | scale[multiplier=2] | print'
+    from talkpipe.chatterlang import registry
+
+    try:
+        with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
+            ns = _mock_namespace(script)
+            ns.load_module = [str(module)]
+            mock_args.return_value = (ns, [])
+            with pytest.raises(SystemExit) as excinfo:
+                main()
+    finally:  # the test's segment stays out of the shared registry
+        registry.segment_registry._registry.pop("toIntForTest", None)
+    assert excinfo.value.code == 1
+    first = capsys.readouterr().err.splitlines()[0]
+    assert first == (
+        "Error: invalid literal for int() with base 10: 'a' (in segment 'toIntForTest')"
+    )
+
+    script = 'INPUT FROM "this_file_does_not_exist_12345.jsonl" | readJsonl | print'
+    with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
+        mock_args.return_value = (_mock_namespace(script), [])
+        with pytest.raises(SystemExit):
+            main()
+    assert "(in segment 'readJsonl')" in capsys.readouterr().err

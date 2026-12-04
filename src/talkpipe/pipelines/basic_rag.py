@@ -95,7 +95,10 @@ def construct_background(
 
 
 def _stored_or_emitted(
-    p: Params, result: Type, *requires: Requires, otherwise: Type | None = None
+    p: Params,
+    result: Type,
+    *requires: Requires | Assigns,
+    otherwise: Type | None = None,
 ) -> IO:
     """``result`` stored under ``set_as`` on the item, or emitted by itself."""
     target = p["set_as"]
@@ -119,7 +122,14 @@ def _rag_answer_io(answer: Any) -> Any:
     """Signature of a RAG pipeline that answers with ``answer``."""
 
     def signature(p: Params) -> IO:
-        return _stored_or_emitted(p, from_annotation(answer), need(p, "content_field"))
+        # the pipeline keeps what it retrieves on the item, whatever content_field
+        # is, so the item must be a dictionary or object, never a plain string
+        return _stored_or_emitted(
+            p,
+            from_annotation(answer),
+            need(p, "content_field"),
+            Assigns("_background"),
+        )
 
     return signature
 

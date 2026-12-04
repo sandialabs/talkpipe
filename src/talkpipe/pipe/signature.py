@@ -1194,8 +1194,12 @@ def check(upstream: Type, signature: IO, component: str = "") -> list[Diagnostic
                     message=(
                         f"{label} stores its result on the item ({via}), but it "
                         f"receives {describe(upstream)}, which cannot take a new "
-                        'field. Wrap the value first, e.g. toDict[field_list="_:text"], '
-                        "or drop the parameter to emit the result itself."
+                        'field. Wrap the value first, e.g. toDict[field_list="_:text"]'
+                        + (
+                            ", or drop the parameter to emit the result itself."
+                            if req.param
+                            else "."  # a field the component always sets
+                        )
                     ),
                     component=component,
                     param=req.param,

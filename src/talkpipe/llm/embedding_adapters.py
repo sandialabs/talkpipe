@@ -7,9 +7,30 @@ from typing import Any, overload
 import numpy as np
 
 from talkpipe.util.config import resolve_timeout
-from talkpipe.util.constants import DEFAULT_LLM_TIMEOUT, LLM_TIMEOUT
+from talkpipe.util.constants import (
+    DEFAULT_LLM_TIMEOUT,
+    LLM_TIMEOUT,
+    TALKPIPE_EMBEDDING_MODEL_NAME,
+)
 
 from ._ollama_common import ollama_connection_error, resolve_ollama_server_url
+
+
+def require_embedding_model(model: str | None, source: str) -> str:
+    """Return ``model``, or raise a ``ValueError`` saying how to name one.
+
+    For providers that cannot pick a model themselves: without this check a
+    missing model surfaces only on the first item, as the provider client's
+    own validation error.
+    """
+    if not model:
+        raise ValueError(
+            f"No embedding model given for source '{source}'. Set model=... on the "
+            f"segment (embedding_model=... on the RAG and vector database segments), "
+            f"or {TALKPIPE_EMBEDDING_MODEL_NAME} in ~/.talkpipe.toml / "
+            f"TALKPIPE_{TALKPIPE_EMBEDDING_MODEL_NAME} in the environment."
+        )
+    return model
 
 
 def _vector_to_list(vec: Any) -> list[float]:
@@ -103,7 +124,7 @@ class OllamaEmbedderAdapter(AbstractEmbeddingAdapter):
         server_url: str | None = None,
         timeout: float | None = None,
     ):
-        super().__init__(model, "ollama")
+        super().__init__(require_embedding_model(model, "ollama"), "ollama")
         self._server_url = server_url
         self._timeout = resolve_timeout(timeout, LLM_TIMEOUT, DEFAULT_LLM_TIMEOUT)
 

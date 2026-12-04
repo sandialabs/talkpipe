@@ -1073,11 +1073,13 @@ class MainWindow(QMainWindow):
             anchor = selected  # into the frame
         chosen: Kind = cast("Kind", kind) if kind in theme.KIND_COLOURS else "segment"
         if anchor is not None and before:
-            self.scene.add_component(chosen, name, None, before=anchor.id)
+            node = self.scene.add_component(chosen, name, None, before=anchor.id)
         else:
-            self.scene.add_component(
+            node = self.scene.add_component(
                 chosen, name, None, anchor.id if anchor is not None else None
             )
+        # the new step is selected: show its form, as a click on it does
+        self._on_node_clicked(node.id)
 
     def _on_problem_clicked(self, item: QListWidgetItem) -> None:
         node_id = item.data(_NODE_ROLE)

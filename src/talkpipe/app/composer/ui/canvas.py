@@ -851,7 +851,10 @@ class CanvasScene(QGraphicsScene):
         if kind == "loop":  # held by its title
             placed = QPointF(pos.x() - 40, pos.y() - FRAME_TITLE / 2)
         chosen: Kind = cast("Kind", kind) if kind in theme.KIND_COLOURS else "segment"
-        return self.add_component(chosen, name, placed, target)
+        node = self.add_component(chosen, name, placed, target)
+        # the dropped step is selected: show its form, as a click on it does
+        self.node_clicked.emit(node.id)
+        return node
 
     def dragMoveEvent(self, event: QGraphicsSceneDragDropEvent) -> None:
         dragged = self._dragged(event)
