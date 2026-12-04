@@ -369,6 +369,28 @@ class MainWindow(QMainWindow):
         self.fit_action = self._action(
             "Fit", self.view.zoom_to_fit, "Ctrl+9", "Show every step at once"
         )
+        self.zoom_in_action = self._action(
+            "Zoom In", self.view.zoom_in, tip="Draw the canvas larger (Ctrl++)"
+        )
+        # Ctrl+= as well: on most keyboards + needs Shift
+        self.zoom_in_action.setShortcuts(
+            [QKeySequence(QKeySequence.StandardKey.ZoomIn), QKeySequence("Ctrl+=")]
+        )
+        self.zoom_out_action = self._action(
+            "Zoom Out",
+            self.view.zoom_out,
+            QKeySequence.StandardKey.ZoomOut,
+            "Draw the canvas smaller (Ctrl+-)",
+        )
+        self.reset_zoom_action = self._action(
+            "Actual Size", self.view.reset_zoom, "Ctrl+0", "Draw the canvas at 100%"
+        )
+        # short on the toolbar, in full in the View menu
+        self.zoom_in_action.setIconText("+")
+        self.zoom_out_action.setIconText("\u2212")  # a minus sign
+        self.view.zoom_changed.connect(
+            lambda zoom: self._say(f"Zoom {round(zoom * 100)}%")
+        )
         bar = QToolBar("Main")
         bar.setObjectName("Main")
         bar.setMovable(False)
@@ -378,6 +400,8 @@ class MainWindow(QMainWindow):
         bar.addAction(self.paste_action)
         bar.addSeparator()
         bar.addAction(self.tidy_action)
+        bar.addAction(self.zoom_out_action)
+        bar.addAction(self.zoom_in_action)
         bar.addAction(self.fit_action)
         bar.addAction(self.delete_action)
         bar.addSeparator()
@@ -413,11 +437,17 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.paste_action)
         edit_menu.addAction(self.delete_action)
         edit_menu.addAction(self.tidy_action)
-        edit_menu.addAction(self.fit_action)
-        edit_menu.addAction(self._action("Reset Zoom", self.view.reset_zoom, "Ctrl+0"))
         edit_menu.addSeparator()
         edit_menu.addAction(self.settings_action)
         view_menu = self.view_menu = self.menuBar().addMenu("&View")
+        for action in (
+            self.zoom_in_action,
+            self.zoom_out_action,
+            self.reset_zoom_action,
+            self.fit_action,
+        ):
+            view_menu.addAction(action)
+        view_menu.addSeparator()
         for number, dock in enumerate(self.docks.values(), start=1):
             toggle = dock.toggleViewAction()
             toggle.setShortcut(QKeySequence(f"Ctrl+{number}"))

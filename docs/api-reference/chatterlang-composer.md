@@ -50,8 +50,13 @@ can validly come next**.
   Outside a fork a step has one input and one output, so linking a step
   that already had a link replaces it (the status bar says which). Edit ▸
   Undo (Ctrl+Z) takes back a change to the workflow, moving a step
-  included. Ctrl+wheel
-  zooms; **Fit** (Ctrl+9) shows the whole workflow.
+  included.
+
+  The canvas zooms from 30% to 250%: **+** and **−** on the toolbar, View ▸
+  Zoom In and Zoom Out (Ctrl++ or Ctrl+=, and Ctrl+-), Ctrl with the mouse
+  wheel, or a pinch on a trackpad. View ▸ Actual Size (Ctrl+0) goes back to
+  100% and **Fit** (Ctrl+9) shows the whole workflow. On a Mac, Ctrl in
+  these is the Command key.
 
   Every step shows what it emits. A step that cannot work with what it
   receives is outlined in red, as is the link into it.

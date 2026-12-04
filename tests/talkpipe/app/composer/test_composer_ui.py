@@ -1464,3 +1464,66 @@ def test_without_pyside_the_command_says_what_to_install(monkeypatch, capsys):
     monkeypatch.setitem(sys.modules, "PySide6.QtCore", None)
     assert main([]) == 1
     assert 'pip install "talkpipe[composer]"' in capsys.readouterr().err
+
+
+def test_the_canvas_zooms_from_the_menu_within_limits(window):
+    view = window.view
+    assert view.zoom() == pytest.approx(1.0)
+    assert [a.text() for a in window.view_menu.actions()[:4]] == [
+        "Zoom In",
+        "Zoom Out",
+        "Actual Size",
+        "Fit",
+    ]
+    window.zoom_in_action.trigger()
+    assert view.zoom() == pytest.approx(1.25)
+    assert window.statusBar().currentMessage() == "Zoom 125%"
+    for _ in range(10):
+        window.zoom_in_action.trigger()
+    assert view.zoom() == pytest.approx(view.MAX_ZOOM)
+    for _ in range(20):
+        window.zoom_out_action.trigger()
+    assert view.zoom() == pytest.approx(view.MIN_ZOOM)
+    window.reset_zoom_action.trigger()
+    assert view.zoom() == pytest.approx(1.0)
+    assert window.statusBar().currentMessage() == "Zoom 100%"
+
+
+def test_the_canvas_zooms_with_the_wheel_and_a_pinch(window):
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtGui import QNativeGestureEvent, QPointingDevice, QWheelEvent
+
+    view = window.view
+
+    def wheel(delta, modifiers):
+        event = QWheelEvent(
+            QPointF(50, 50),
+            QPointF(50, 50),
+            QPoint(0, 0),
+            QPoint(0, delta),
+            Qt.MouseButton.NoButton,
+            modifiers,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        view.wheelEvent(event)
+
+    wheel(120, Qt.KeyboardModifier.ControlModifier)
+    assert view.zoom() == pytest.approx(1.15)
+    wheel(-120, Qt.KeyboardModifier.ControlModifier)
+    assert view.zoom() == pytest.approx(1.0)
+    wheel(120, Qt.KeyboardModifier.NoModifier)  # scrolls, does not zoom
+    assert view.zoom() == pytest.approx(1.0)
+
+    pinch = QNativeGestureEvent(
+        Qt.NativeGestureType.ZoomNativeGesture,
+        QPointingDevice.primaryPointingDevice(),
+        2,
+        QPointF(50, 50),
+        QPointF(50, 50),
+        QPointF(50, 50),
+        0.2,
+        QPointF(0, 0),
+    )
+    assert view.viewportEvent(pinch)
+    assert view.zoom() == pytest.approx(1.2)

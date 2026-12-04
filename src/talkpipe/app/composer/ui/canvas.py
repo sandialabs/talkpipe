@@ -14,13 +14,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, cast
 
-from PySide6.QtCore import QLineF, QPointF, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QLineF, QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
     QFontMetricsF,
     QKeyEvent,
+    QNativeGestureEvent,
     QPainter,
     QPainterPath,
     QPainterPathStroker,
@@ -919,6 +920,12 @@ class CanvasScene(QGraphicsScene):
 class CanvasView(QGraphicsView):
     """Scrollable, zoomable view of the canvas."""
 
+    MIN_ZOOM = 0.3
+    MAX_ZOOM = 2.5
+    ZOOM_STEP = 1.25
+    #: The user zoomed in or out, or back to actual size: the new value.
+    zoom_changed = Signal(float)
+
     def __init__(self, scene: CanvasScene) -> None:
         super().__init__(scene)
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -956,18 +963,55 @@ class CanvasView(QGraphicsView):
                 "Then drag segments onto a step to add them after it.",
             )
 
+    def zoom(self) -> float:
+        """How large the canvas is drawn: 1.0 is actual size."""
+        return self.transform().m11()
+
+    def zoom_by(self, factor: float, under_mouse: bool = False) -> None:
+        """Enlarge (or with a factor below 1, shrink) the canvas, within
+        ``MIN_ZOOM`` and ``MAX_ZOOM``. What stays in place is the middle of
+        the view, or with ``under_mouse`` what the pointer is over."""
+        target = min(max(self.zoom() * factor, self.MIN_ZOOM), self.MAX_ZOOM)
+        factor = target / self.zoom()
+        if abs(factor - 1.0) < 1e-6:
+            return
+        Anchor = QGraphicsView.ViewportAnchor
+        self.setTransformationAnchor(
+            Anchor.AnchorUnderMouse if under_mouse else Anchor.AnchorViewCenter
+        )
+        self.scale(factor, factor)
+        self.zoom_changed.emit(self.zoom())
+
+    def zoom_in(self) -> None:
+        self.zoom_by(self.ZOOM_STEP)
+
+    def zoom_out(self) -> None:
+        self.zoom_by(1 / self.ZOOM_STEP)
+
     def wheelEvent(self, event: QWheelEvent) -> None:
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
-            scale = self.transform().m11() * factor
-            if 0.3 <= scale <= 2.5:
-                self.scale(factor, factor)
+            # Ctrl (Cmd on a Mac) and the wheel; a touchpad pinch arrives
+            # this way on Linux and Windows
+            if event.angleDelta().y():
+                up = event.angleDelta().y() > 0
+                self.zoom_by(1.15 if up else 1 / 1.15, under_mouse=True)
             event.accept()
             return
         super().wheelEvent(event)
 
+    def viewportEvent(self, event: QEvent) -> bool:
+        # a pinch on a Mac's trackpad
+        if (
+            isinstance(event, QNativeGestureEvent)
+            and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture
+        ):
+            self.zoom_by(1.0 + event.value(), under_mouse=True)
+            return True
+        return super().viewportEvent(event)
+
     def reset_zoom(self) -> None:
         self.resetTransform()
+        self.zoom_changed.emit(self.zoom())
 
     def reveal(self, item: QGraphicsItem) -> None:
         """Bring a new step into view without losing the rest: scroll when
@@ -991,6 +1035,6 @@ class CanvasView(QGraphicsView):
         factor = min(
             visible.width() / bounds.width(), visible.height() / bounds.height(), 1.0
         )
-        factor = max(factor, 0.3)
+        factor = max(factor, self.MIN_ZOOM)
         self.scale(factor, factor)
         self.centerOn(bounds.center())
