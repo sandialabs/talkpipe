@@ -29,7 +29,7 @@ from talkpipe.app.composer.script import parse_value
 if TYPE_CHECKING:
     from talkpipe.app.composer.ui.main_window import MainWindow
 
-Area = Literal["right", "left", "bottom"]
+Area = Literal["right", "column", "left", "bottom"]
 
 __all__ = ["Area", "Composer", "WorkflowError"]
 
@@ -54,7 +54,7 @@ class Composer(QObject):
         #: The main window. Not part of the stable surface.
         self.window = window
         self._panes: list[QDockWidget] = []
-        self._menu: QMenu | None = None
+        self._menu: tuple[QMenu, QAction] | None = None
 
     # -- reading -----------------------------------------------------------
 
@@ -271,11 +271,16 @@ class Composer(QObject):
     ) -> QDockWidget:
         """Show ``widget`` as a panel of the window and return its dock.
 
-        On the right it gets a column of its own beside the Selected step
-        panel; further panes share that column as tabs. "left" and "bottom"
-        add it as a tab beside the Components or the Workflow panel. Like
-        the built-in panels it can be moved, floated and closed by the user,
-        and is listed in the View menu.
+        It becomes a tab beside one of the window's own panels: the
+        Selected step panel ("right"), the Components panel ("left") or the
+        Workflow panel ("bottom"). The window's panel stays in front; call
+        ``raise_()`` on the dock to bring the new one forward. "column"
+        gives it a column of its own to the right of the Selected step
+        panel instead, for a pane to keep in view beside the step's form;
+        further "column" panes share that column as tabs.
+
+        Like the built-in panels it can be moved, floated and closed by the
+        user, and is shown again from the View menu or the Plugins menu.
         """
         window = self.window
         dock = QDockWidget(title, window)
@@ -286,13 +291,25 @@ class Composer(QObject):
             | QDockWidget.DockWidgetFeature.DockWidgetFloatable
             | QDockWidget.DockWidgetFeature.DockWidgetClosable
         )
-        beside = {"left": "Components", "bottom": "Workflow"}.get(area)
+        beside = {
+            "right": "Selected step",
+            "left": "Components",
+            "bottom": "Workflow",
+        }.get(area)
         if beside is not None:
             window.addDockWidget(window.dockWidgetArea(window.docks[beside]), dock)
             window.tabifyDockWidget(window.docks[beside], dock)
+            dock.show()
+            # the window's own panel stays the one in front
+            window.docks[beside].raise_()
+            if area == "right":
+                # room to read and type in: the step's form alone is narrower
+                window.resizeDocks(
+                    [window.docks[beside]], [340], Qt.Orientation.Horizontal
+                )
         else:
             window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
-            others = [p for p in self._panes if p.property("area") == "right"]
+            others = [p for p in self._panes if p.property("area") == "column"]
             if others:
                 window.tabifyDockWidget(others[-1], dock)
             else:
@@ -309,9 +326,13 @@ class Composer(QObject):
         toggle = dock.toggleViewAction()
         toggle.setStatusTip(f"Show or hide the {title} panel")
         window.view_menu.addAction(toggle)
+        # also where a plugin's user looks first for a pane they closed
+        menu, separator = self._plugins_menu()
+        menu.insertAction(separator, toggle)
         self._panes.append(dock)
-        dock.show()
-        dock.raise_()
+        if beside is None:
+            dock.show()
+            dock.raise_()
         return dock
 
     def remove_pane(self, dock: QDockWidget) -> None:
@@ -319,6 +340,7 @@ class Composer(QObject):
         if dock in self._panes:
             self._panes.remove(dock)
             self.window.view_menu.removeAction(dock.toggleViewAction())
+            self._plugins_menu()[0].removeAction(dock.toggleViewAction())
             self.window.removeDockWidget(dock)
             dock.deleteLater()
 
@@ -328,11 +350,8 @@ class Composer(QObject):
     def add_action(
         self, text: str, callback: Any, shortcut: str | None = None, tip: str = ""
     ) -> QAction:
-        """Add an entry to the Plugins menu (created with the first one)."""
+        """Add an entry to the Plugins menu, below the panes it lists."""
         window = self.window
-        if self._menu is None:
-            self._menu = QMenu("&Plugins", window)
-            window.menuBar().insertMenu(window.help_menu.menuAction(), self._menu)
         action = QAction(text, window)
         action.triggered.connect(lambda _checked=False: callback())
         if shortcut:
@@ -340,8 +359,19 @@ class Composer(QObject):
         if tip:
             action.setToolTip(tip)
             action.setStatusTip(tip)
-        self._menu.addAction(action)
+        self._plugins_menu()[0].addAction(action)
         return action
+
+    def _plugins_menu(self) -> tuple[QMenu, QAction]:
+        """The Plugins menu, created when first needed, and the separator in
+        it: the plugins' panes to show or hide go above the separator, the
+        plugins' own entries below."""
+        if self._menu is None:
+            window = self.window
+            menu = QMenu("&Plugins", window)
+            window.menuBar().insertMenu(window.help_menu.menuAction(), menu)
+            self._menu = (menu, menu.addSeparator())
+        return self._menu
 
     def say(self, text: str) -> None:
         """Show a line in the status bar for a few seconds."""

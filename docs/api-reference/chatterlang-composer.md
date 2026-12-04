@@ -83,7 +83,10 @@ can validly come next**.
 
 On a small screen, the View menu hides and shows each panel (Ctrl+1
 Components, Ctrl+2 Selected step, Ctrl+3 Workflow) to give the canvas the
-room; a panel's close button does the same.
+room; a panel's close button does the same. A plugin's panel that was
+closed comes back from the View menu or the Plugins menu.
+
+The composer is drawn in light colours whatever the desktop's theme is.
 
 Nothing is ever blocked. A link the types say is wrong is drawn red and
 listed as a problem, but you can still make it and run it: a declaration can
@@ -336,7 +339,7 @@ def plugin(composer):
         )
 
     composer.changed.connect(show)
-    composer.add_pane("Types", view)  # a column on the right
+    composer.add_pane("Types", view)  # a tab beside Selected step
     composer.add_action("Tidy and run", lambda: (composer.tidy(), composer.run()))
 ```
 
@@ -367,8 +370,9 @@ Three plugins ship with the composer. Each is an ordinary plugin, declared
 in talkpipe's own entry points and reaching the window only through the
 `Composer` object (`talkpipe.app.composer.builtin`), so they are also worked
 examples.
-They share a column on the right as tabs; close one and it stays listed in
-the View menu.
+They are tabs beside the Selected step panel, which stays the one in front
+until you pick another. Close one and it stays listed in the View menu and
+the Plugins menu.
 
 **Recipes** lists starter workflows: ask a model, chat, summarize files,
 score and filter, a news feed digest, indexing documents and asking them
@@ -441,11 +445,14 @@ raises `WorkflowError` with the reason and changes nothing.
 - `add_step(..., after=id)` links the step in exactly as double-clicking a
   component does with that step selected, including the automatic `field`
   suggestion. `kind` may also be `"variable"`, `"fork"` or `"loop"`.
-- `add_pane` puts the widget in a column of its own to the right of the
-  Selected step panel; further panes share that column as tabs.
-  `area="left"` or `"bottom"` adds it as a tab beside the Components or the
-  Workflow panel. The user can move, float and close it like any panel, and
-  it is listed in the View menu.
+- `add_pane` adds the widget as a tab beside the Selected step panel, which
+  stays in front (call `raise_()` on the dock it returns to bring the new
+  tab forward). `area="left"` or `"bottom"` adds it beside the Components or
+  the Workflow panel instead. `area="column"` gives it a column of its own
+  to the right of the Selected step panel, for a pane to keep in view
+  beside the step's form; further `"column"` panes share that column as
+  tabs. The user can move, float and close a pane like any panel, and show
+  it again from the View menu or the Plugins menu.
 - Call all of it from the Qt (main) thread. A plugin that works in another
   thread, as one that waits on a language model should, hands its results
   back with a signal.

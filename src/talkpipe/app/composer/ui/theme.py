@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
 
 from talkpipe.app.composer.components import FitStatus
 
@@ -48,6 +48,48 @@ CANVAS_COLOUR = "#f5f6f8"
 GRID_COLOUR = "#e4e7ec"
 TEXT_COLOUR = "#1f2430"
 MUTED_COLOUR = "#6b7280"
+
+DISABLED_COLOUR = "#9aa1ad"
+PANEL_COLOUR = "#eef0f3"
+
+
+def light_palette() -> QPalette:
+    """The colours the composer is drawn in, whatever the desktop's theme.
+
+    The style sheet and the canvas are light. Text that followed a dark
+    desktop theme would be white on those backgrounds.
+    """
+    palette = QPalette()
+    Role = QPalette.ColorRole
+    for role, colour in (
+        (Role.Window, PANEL_COLOUR),
+        (Role.WindowText, TEXT_COLOUR),
+        (Role.Base, "#ffffff"),
+        (Role.AlternateBase, CANVAS_COLOUR),
+        (Role.Text, TEXT_COLOUR),
+        (Role.Button, "#e3e6eb"),
+        (Role.ButtonText, TEXT_COLOUR),
+        (Role.BrightText, "#ffffff"),
+        (Role.ToolTipBase, "#ffffff"),
+        (Role.ToolTipText, TEXT_COLOUR),
+        (Role.PlaceholderText, MUTED_COLOUR),
+        (Role.Highlight, SELECTION_COLOUR),
+        (Role.HighlightedText, "#ffffff"),
+        (Role.Link, SELECTION_COLOUR),
+    ):
+        palette.setColor(role, QColor(colour))
+    for role in (Role.WindowText, Role.Text, Role.ButtonText):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(DISABLED_COLOUR))
+    return palette
+
+
+def use_light_colours() -> None:
+    """Draw the whole application light: the native controls (on macOS and
+    Windows a dark desktop would otherwise draw them dark) and the palette
+    every window, dialog and floating panel starts from."""
+    QGuiApplication.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    QGuiApplication.setPalette(light_palette())
+
 
 STYLE = """
 QMainWindow, QDockWidget { background: #eef0f3; }

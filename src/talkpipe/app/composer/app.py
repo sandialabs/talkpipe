@@ -44,6 +44,9 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("talkpipe composer")
+    from talkpipe.app.composer.ui import theme
+
+    theme.use_light_colours()
     window = MainWindow(load_plugins=not args.no_plugins)
     if args.workflow:
         try:

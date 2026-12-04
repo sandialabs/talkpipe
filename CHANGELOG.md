@@ -12,19 +12,23 @@
   **`composer` extra** installs: `pip install "talkpipe[composer]"`. The
   extra is deliberately not part of `all`, so no existing install gains Qt.
   Without it the command is present and says what to install. See
-  `docs/api-reference/chatterlang-composer.md`.
+  `docs/api-reference/chatterlang-composer.md`. It is drawn in light colours
+  whatever the desktop's theme, so a dark desktop does not leave light text
+  on its light panels.
 - **Composer plugins.** A package can add to the composer through the
   `talkpipe.composer.plugins` entry-point group: a callable that receives
   the window's `Composer` (`talkpipe.app.composer.api`), which reads the
   workflow (script, steps with their types and problems, what fits after a
   step), edits it through the same checked, undoable paths as the window
   (add, link, set parameters, remove, import a script), runs it and listens
-  for changes, and adds panels (`add_pane`, by default a column on the
-  right) and Plugins-menu entries. A failing plugin is listed under
+  for changes, and adds panels (`add_pane`, by default a tab beside the
+  Selected step panel, or a column of its own with `area="column"`) and
+  Plugins-menu entries. A plugin's panel is listed in the View menu and the
+  Plugins menu, to show again once closed. A failing plugin is listed under
   Problems; `--no-plugins` or `TALKPIPE_COMPOSER_NO_PLUGINS=1` starts
   without any.
-- **The composer comes with three plugins**, each a tab in a column on the
-  right (`talkpipe.app.composer.builtin`, declared in the
+- **The composer comes with three plugins**, each a tab beside the Selected
+  step panel (`talkpipe.app.composer.builtin`, declared in the
   `talkpipe.composer.plugins` entry points like any other plugin).
   **Recipes** puts a starter workflow on the canvas in one undoable step.
   **Environment** lists `~/.talkpipe.toml`, the `TALKPIPE_*` environment

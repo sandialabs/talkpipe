@@ -137,22 +137,89 @@ def test_a_plugin_registered_later_starts_on_reload_and_only_once(window, enable
 # -- panes and actions -----------------------------------------------------
 
 
-def test_a_pane_goes_in_its_own_column_on_the_right(window):
+def plugins_menu(window):
+    [menu] = [a.menu() for a in window.menuBar().actions() if a.text() == "&Plugins"]
+    return menu
+
+
+def test_a_pane_is_a_tab_beside_the_selected_step(window, app):
     composer = window.composer
     window.show()
     dock = composer.add_pane("Assistant", QLabel("hello"))
+    second = composer.add_pane("Notes", QLabel("more"))
+    app.processEvents()
     assert window.dockWidgetArea(dock) == Qt.DockWidgetArea.RightDockWidgetArea
     assert dock.widget().text() == "hello"
-    assert not dock.isHidden()
-    # beside the Selected step panel, not tabbed with it
-    assert dock not in window.tabifiedDockWidgets(window.docks["Selected step"])
-    assert dock.toggleViewAction() in window.view_menu.actions()
-    second = composer.add_pane("Notes", QLabel("more"))
-    assert second in window.tabifiedDockWidgets(dock)
+    step = window.docks["Selected step"]
+    assert window.tabifiedDockWidgets(step) == [dock, second]
+    # the step's form stays the tab in front
+    assert not step.visibleRegion().isEmpty()
+    assert dock.visibleRegion().isEmpty()
     assert composer.panes() == [dock, second]
     composer.remove_pane(second)
     assert composer.panes() == [dock]
     assert second.toggleViewAction() not in window.view_menu.actions()
+    assert second.toggleViewAction() not in plugins_menu(window).actions()
+
+
+def test_a_closed_pane_is_shown_again_from_either_menu(window, app):
+    window.show()
+    dock = window.composer.add_pane("Assistant", QLabel("hello"))
+    toggle = dock.toggleViewAction()
+    assert toggle in window.view_menu.actions()
+    window.composer.add_action("Explain", lambda: None)
+    entries = plugins_menu(window).actions()
+    # panes first, then the plugins' own entries
+    assert [a.text() for a in entries if not a.isSeparator()] == [
+        "Assistant",
+        "Explain",
+    ]
+    assert entries[1].isSeparator()
+    dock.close()
+    app.processEvents()
+    assert dock.isHidden()
+    assert not toggle.isChecked()
+    toggle.trigger()
+    app.processEvents()
+    assert not dock.isHidden()
+    assert dock in window.tabifiedDockWidgets(window.docks["Selected step"])
+
+
+def test_a_pane_can_have_a_column_of_its_own(window):
+    composer = window.composer
+    window.show()
+    dock = composer.add_pane("Assistant", QLabel("hello"), area="column")
+    assert window.dockWidgetArea(dock) == Qt.DockWidgetArea.RightDockWidgetArea
+    assert not dock.isHidden()
+    # beside the Selected step panel, not tabbed with it
+    assert dock not in window.tabifiedDockWidgets(window.docks["Selected step"])
+    second = composer.add_pane("Notes", QLabel("more"), area="column")
+    assert second in window.tabifiedDockWidgets(dock)
+
+
+def test_the_window_is_light_whatever_the_desktop_theme(app, window):
+    from PySide6.QtGui import QColor, QPalette
+
+    from talkpipe.app.composer.ui import theme
+
+    def lightness(widget, role):
+        return widget.palette().color(role).lightness()
+
+    for widget in (window, window.script_view, window.inspector, window.problems):
+        assert lightness(widget, QPalette.ColorRole.Text) < 80
+        assert lightness(widget, QPalette.ColorRole.WindowText) < 80
+        assert lightness(widget, QPalette.ColorRole.Base) > 200
+
+    before = app.palette()
+    dark = QPalette(QColor("#202020"))
+    app.setPalette(dark)
+    try:
+        assert app.palette().color(QPalette.ColorRole.WindowText).lightness() > 200
+        theme.use_light_colours()
+        assert app.palette().color(QPalette.ColorRole.WindowText).lightness() < 80
+        assert app.palette().color(QPalette.ColorRole.Base).lightness() > 200
+    finally:
+        app.setPalette(before)
 
 
 def test_a_pane_can_join_the_left_or_bottom_panels(window):

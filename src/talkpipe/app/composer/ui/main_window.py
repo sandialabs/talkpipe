@@ -135,6 +135,9 @@ class MainWindow(QMainWindow):
         self._load_plugins = load_plugins
 
         self.resize(1360, 860)
+        # for a window inside some other application; chatterlang_composer
+        # itself makes the whole application light (theme.use_light_colours)
+        self.setPalette(theme.light_palette())
         self.setStyleSheet(theme.STYLE)
         if self.typed:
             # room for the legend from the start: it appears with the first
