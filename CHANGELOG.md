@@ -69,8 +69,15 @@
   A number or a record where a `Path` is wanted is now a definite mismatch
   (it was "possible"); a `str` there is still only doubtful. A path or web
   address found in a metadata field is no longer reported as doubtful.
+- **A requirement can say the component converts its input**
+  (`need(..., converts=True)`, `field_io(..., converts=True)`): the type is
+  what the component is made for, and nothing else is a mismatch. The
+  `llmPrompt` family and `llmEmbed`, which call `str` on their item, now
+  declare `str` this way, so they count as made for text (bold green in the
+  composer after a step that emits text, and text-emitting components are
+  bold green before them) while still taking anything.
 - **The composer's component list can show what can come before a step**
-  ("What can follow" / "What can come before" above the list): select a
+  ("What can come before" / "What can follow" above the list): select a
   segment and the sources and segments that emit what it needs are marked,
   and a double click puts one in front of it. With no step selected the
   list is about the last step of the pipeline (the first, for what can

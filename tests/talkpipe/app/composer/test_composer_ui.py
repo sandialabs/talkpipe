@@ -1766,3 +1766,12 @@ def test_with_nothing_selected_the_list_is_about_the_ends_of_the_pipeline(window
     assert picker.fit_of(lib[("segment", "listFiles")]).shade == "yes"
     picker.follows.click()
     assert "After <b>readFile</b> (the last step" in picker.context.text()
+
+
+def test_what_can_come_before_is_the_first_of_the_two_switches(window):
+    picker = window.picker
+    picker.resize(320, 600)
+    picker.show()
+    QApplication.processEvents()
+    assert picker.precedes.x() < picker.follows.x()
+    assert picker.follows.isChecked()  # what can follow is still the default

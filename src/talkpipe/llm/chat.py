@@ -20,7 +20,6 @@ from talkpipe.pipe.signature import (
     INPUT,
     IO,
     STR,
-    UNKNOWN,
     ConfiguredBy,
     Content,
     Params,
@@ -269,7 +268,10 @@ class LLMPrompt(AbstractSegment[Any, Any]):
     def io_signature(cls, params: Params) -> IO:
         """The prompt is the item or its ``field``; the answer is emitted, or
         stored under ``set_as``. ``pass_prompts`` emits each prompt as well."""
-        signature = field_io(params, UNKNOWN, from_annotation(cls._answer_type(params)))
+        # the prompt is str(item): text is what it is for, anything is taken
+        signature = field_io(
+            params, STR, from_annotation(cls._answer_type(params)), converts=True
+        )
         if params["pass_prompts"]:
             return signature.also_emits(PathOf(INPUT, params["field"]))
         return signature

@@ -11,7 +11,7 @@ from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe.core import AbstractFieldSegment, is_metadata
 from talkpipe.pipe.signature import (
     FLOAT,
-    UNKNOWN,
+    STR,
     ConfiguredBy,
     ListOf,
     declare_io,
@@ -87,7 +87,7 @@ class EmbeddingTokenOverflowError(RuntimeError):
 
 
 @register_segment("llmEmbed")
-@declare_io(lambda p: field_io(p, UNKNOWN, ListOf(FLOAT)))
+@declare_io(lambda p: field_io(p, STR, ListOf(FLOAT), converts=True))
 class LLMEmbed(AbstractFieldSegment[Any, Any]):
     """Create embeddings from text using an embedding model.
 

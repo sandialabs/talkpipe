@@ -275,6 +275,9 @@ print(keep_known().describe_io().requires)
   rule; `need(p, "param", type)` is "the path named by this parameter must
   hold this type"; `INPUT` is the incoming item, and `With(INPUT, "name", T)`
   is the incoming item with a field added.
+- `converts=True` on `need` and `field_io` — for a component that turns
+  whatever it reads into the type itself (`llmPrompt` calls `str` on its
+  item): the type is what it is made for, and no other type is a mismatch.
 - `also_reads(declaration, "param", ...)` — the declaration, plus the fields
   those parameters name (one path or a `path:label` list). For fields read
   beside the main input: `also_reads(same(), "subject_field", "body_fields")`.

@@ -492,8 +492,8 @@ class ExportPane(QWidget):
         self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.copy_button = QPushButton("Copy")
         self.save_button = QPushButton("Save…")
+        # the name, then the form under it: each gets the panel's full width
         top = QHBoxLayout()
-        top.addWidget(self.kind, 1)
         top.addWidget(QLabel("Name"))
         top.addWidget(self.name, 1)
         buttons = QHBoxLayout()
@@ -506,6 +506,7 @@ class ExportPane(QWidget):
         options.addWidget(self.single_out)
         options.addStretch(1)
         layout.addLayout(top)
+        layout.addWidget(self.kind)
         layout.addLayout(options)
         layout.addWidget(self.text, 1)
         layout.addLayout(buttons)

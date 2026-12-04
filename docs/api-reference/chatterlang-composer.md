@@ -38,7 +38,7 @@ can validly come next**.
   (the last pipeline, when there are several), so a double click carries on
   from its end.
 
-  **What can follow / What can come before** switches the list round. When
+  **What can come before / What can follow** switches the list round. When
   you know the step you want (`readFile`) but not what should feed it,
   select it and choose *What can come before*: sources and segments are
   then marked by what they emit, bold green for the ones that emit what the

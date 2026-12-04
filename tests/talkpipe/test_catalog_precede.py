@@ -62,3 +62,32 @@ def test_only_a_registered_segment_has_something_before_it():
         catalog.can_precede("noSuchSegment")
     with pytest.raises(KeyError):
         catalog.can_precede("echo")  # a source
+
+
+def test_a_segment_that_converts_its_input_is_made_for_what_it_converts_to():
+    # llmPrompt calls str() on its item: text is what it is for
+    prompt = catalog.signature_of("llmPrompt")
+    assert prompt.io.requires[0].converts
+    assert prompt.requires_text() == "str (anything is converted)"
+    assert prompt.to_dict()["input"][0]["converts"] is True
+    found = before("llmPrompt")
+    assert found[("source", "prompt")].specific
+    assert found[("source", "echo")].specific
+    assert found[("segment", "readFile")].specific  # pointed at its text
+    # numbers are taken too, and nothing is a mismatch
+    numbers = found[("source", "range")]
+    assert (numbers.fit, numbers.specific) == ("yes", False)
+    after_text = {c.name: c for c in catalog.can_follow('INPUT FROM echo[data="x"]')}
+    assert after_text["llmPrompt"].specific
+    assert after_text["llmEmbed"].specific
+    after_numbers = {
+        c.name: c for c in catalog.can_follow("INPUT FROM range[lower=0, upper=2]")
+    }
+    assert (after_numbers["llmPrompt"].fit, after_numbers["llmPrompt"].specific) == (
+        "yes",
+        False,
+    )
+    # it is still pointed at the text of a fielded item
+    read = 'INPUT FROM echo[data="x"] | listFiles | readFile'
+    after_file = {c.name: c for c in catalog.can_follow(read)}
+    assert after_file["llmPrompt"].params == {"field": "content"}

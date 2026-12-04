@@ -807,12 +807,17 @@ class Requires:
     ``lenient`` says the component carries on when the field is not there
     (it reads ``None``): a missing field is then reported as possible, never
     as a mismatch.
+
+    ``converts`` says the component turns whatever it is given into
+    ``type`` itself (a prompt segment calls ``str`` on its item): the type
+    is what it is made for, and no other type is a mismatch.
     """
 
     type: Type
     path: str | None = None
     param: str | None = None
     lenient: bool = False
+    converts: bool = False
 
 
 @dataclass(frozen=True)
@@ -943,15 +948,19 @@ def declare_io(
     return apply
 
 
-def need(params: Params, param: str, value: Any = UNKNOWN) -> Requires:
+def need(
+    params: Params, param: str, value: Any = UNKNOWN, *, converts: bool = False
+) -> Requires:
     """A requirement that the path named by ``params[param]`` holds ``value``.
 
-    No path (``None``, ``""`` or ``"_"``) means the whole item.
+    No path (``None``, ``""`` or ``"_"``) means the whole item. ``converts``
+    is for a component that turns any value into ``value`` itself: see
+    :class:`Requires`.
     """
     path = params[param]
     if not isinstance(path, str) or path in ("", "_"):
         path = None
-    return Requires(type=as_type(value), path=path, param=param)
+    return Requires(type=as_type(value), path=path, param=param, converts=converts)
 
 
 def need_each(
@@ -1012,15 +1021,17 @@ def field_io(
     field: str = "field",
     set_as: str = "set_as",
     role: FieldRole | None = None,
+    converts: bool = False,
 ) -> IO:
     """The signature of the ``field`` / ``set_as`` protocol.
 
     The component reads ``value`` from the path named by its ``field``
     parameter (or the whole item) and produces ``result``. Without
     ``set_as`` it emits the result; with it, it emits the incoming item with
-    the result stored under that name.
+    the result stored under that name. ``converts`` marks a component that
+    turns whatever it reads into ``value`` itself: see :class:`Requires`.
     """
-    requirement = need(params, field, value)
+    requirement = need(params, field, value, converts=converts)
     target = params[set_as]
     result_type = as_type(result)
     if isinstance(target, str) and target:
@@ -1207,7 +1218,7 @@ def check(upstream: Type, signature: IO, component: str = "") -> list[Diagnostic
             )
             continue
         verdict = fit(actual, req.type)
-        if verdict is Fit.YES:
+        if verdict is Fit.YES or req.converts:
             continue
         found.append(
             Diagnostic(

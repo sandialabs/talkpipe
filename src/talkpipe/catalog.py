@@ -93,6 +93,8 @@ class ComponentSignature:
                     else describe(requirement.type)
                 )
                 parts.append(f"{wanted} in the field '{requirement.path}'")
+            elif requirement.converts:
+                parts.append(f"{describe(requirement.type)} (anything is converted)")
             elif not isinstance(requirement.type, Unknown):
                 parts.append(describe(requirement.type))
         return "; ".join(parts) or "anything"
@@ -176,6 +178,7 @@ def _requirement_to_dict(requirement: Requires | Assigns) -> dict[str, Any]:
         "param": requirement.param,
         "type": type_to_dict(requirement.type),
         "lenient": requirement.lenient,
+        "converts": requirement.converts,
     }
 
 
@@ -351,7 +354,11 @@ def _asks_for(signature: IO, incoming: Type) -> bool:
             continue
         if not isinstance(requirement.type, Scalar | ListOf | MapOf | OneOf | Record):
             continue
-        if not isinstance(resolve_path(incoming, requirement.path), Unknown):
+        actual = resolve_path(incoming, requirement.path)
+        if isinstance(actual, Unknown):
+            continue
+        # one that converts anything is made for the type it converts to
+        if not requirement.converts or fit(actual, requirement.type) is Fit.YES:
             return True
     return False
 
@@ -373,7 +380,9 @@ def _suggest_params(cls: Any, upstream: Type) -> tuple[dict[str, Any], str]:
         if not isinstance(requirement, Requires) or not requirement.param:
             continue
         fits_as_is = not check(upstream, IO((requirement,), UNKNOWN))
-        open_ended = requirement.path is None and isinstance(requirement.type, Unknown)
+        open_ended = requirement.path is None and (
+            isinstance(requirement.type, Unknown) or requirement.converts
+        )
         if fits_as_is and (passes_through or not open_ended):
             continue
         best = _best_path(upstream, requirement.type, suggested.values())

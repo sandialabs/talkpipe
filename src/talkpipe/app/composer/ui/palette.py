@@ -140,8 +140,8 @@ class Palette(QWidget):
         )
         direction = QHBoxLayout()
         direction.setSpacing(0)
-        direction.addWidget(self.follows)
         direction.addWidget(self.precedes)
+        direction.addWidget(self.follows)
 
         self.only_fitting = QCheckBox("Hide what does not fit")
         self.only_fitting.toggled.connect(self._apply_filter)

@@ -325,3 +325,14 @@ def test_the_pane_follows_the_workflow_and_saves(window, tmp_path):
     assert (tmp_path / "out.py").read_text() == pane.text.toPlainText()
     pane.copy()
     assert QApplication.clipboard().text() == pane.text.toPlainText()
+
+
+def test_the_export_form_is_chosen_under_the_name(window, app):
+    pane = ex.ExportPane(window.composer)
+    pane.resize(260, 500)
+    pane.show()
+    app.processEvents()
+    assert pane.kind.y() > pane.name.y()
+    # the list has the whole width of a narrow panel
+    assert pane.kind.width() > pane.width() - 40
+    pane.close()
