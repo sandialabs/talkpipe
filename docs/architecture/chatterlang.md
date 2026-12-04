@@ -47,7 +47,7 @@ hello
 | **`@name`** | A variable. As a segment (`\| @numbers`) it stores every item that passes; as a source (`INPUT FROM @numbers`) it replays them. |
 | **`CONST name = value`** | A constant, used as a bare word in a parameter (`multiplier=factor`). `SET` is a synonym. Constants come first in a script. |
 | **`$name`** | A configuration value: `--name value` on the command line, a `TALKPIPE_`-prefixed environment variable, or `name = ...` in `~/.talkpipe.toml` (see [Configuration](configuration.md)). An unset `$name` is an error that names the key. |
-| **`LOOP n TIMES { ... }`** | Runs the statements in the braces `n` times. `n` is a whole number written in the script (`LOOP 3 TIMES`); a `CONST` or `$key` cannot be used there. |
+| **`LOOP n TIMES { ... }`** | Runs the statements in the braces `n` times. `n` is a whole number written in the script (`LOOP 3 TIMES`); a `CONST` or `$key` cannot be used there. A fractional count (`LOOP 2.7 TIMES`) is truncated with a deprecation warning and will be a compile error in TalkPipe 2.0. |
 | **`fork(a, b)` and `-> name`** | Send the stream down several branches; see [Forking](#forking) below. |
 | **`snippet[script_source="..."]`** | A segment that runs another script, from a file or given inline, as one step: `\| snippet[script_source="clean.script"] \| print`. The script it loads should start with `\|`. |
 
@@ -233,6 +233,8 @@ INPUT FROM range[lower=0, upper=4]
 | `mode` | `"broadcast"` sends every item to every branch; `"round_robin"` deals the items out, one branch each in turn | `"broadcast"` |
 | `max_queue_size` | How many items may wait in front of a branch before the fork holds back its input | `100` |
 | `num_threads` | Worker threads running the branches | one per branch |
+
+Any other name in the brackets is ignored with a deprecation warning; in TalkPipe 2.0 it will be a compile error.
 
 With `mode="round_robin"` the example prints `0`, `100`, `20`, and `300` (in some order): each item went to one branch. In Python the same options are keyword arguments of `ForkSegment`; note that the `fork(...)` helper in `talkpipe.pipe.fork` defaults to round-robin, unlike ChatterLang and `ForkSegment` itself.
 

@@ -80,7 +80,7 @@ export TALKPIPE_API_KEY="change-me"
 
 1. **Prefix Removal**: The `TALKPIPE_` prefix is stripped from the environment variable name
 2. **Key Normalization**: The remaining name becomes the configuration key (matched case-insensitively against other config sources)
-3. **Type Preservation**: Values remain as strings and are converted by consuming code as needed
+3. **Type Preservation**: Values remain as strings and are converted by consuming code as needed (in TalkPipe 2.0, plain decimal numbers become numbers)
 
 ## Command-Line Arguments
 
@@ -139,7 +139,7 @@ INPUT FROM echo[data=$base_url] | print
 https://example.com
 ```
 
-`--count 3` (or `--count=3`) arrives as the integer `3` (see the type inference rules above), so it can be used where a number is expected. A value from the environment is always text: the environment variable for `count` set to `3` gives the string `"3"`, which a number parameter such as `range`'s `upper` refuses. For a number, pass it on the command line or write `count = 3` (unquoted) in `~/.talkpipe.toml`.
+`--count 3` (or `--count=3`) arrives as the integer `3` (see the type inference rules above), so it can be used where a number is expected. A value from the environment is always text: the environment variable for `count` set to `3` gives the string `"3"`, which a number parameter such as `range`'s `upper` refuses. For a number, pass it on the command line or write `count = 3` (unquoted) in `~/.talkpipe.toml`. This changes in TalkPipe 2.0: an environment value written as a plain decimal number (`3`, `0.5`; not `0042` or `1e5`) will become a number, so code that relies on getting text should convert with `str()`.
 
 Separate the pipelines with `;` (a newline alone does not end a statement). A `$key` that is not set anywhere stops the script with a one-line `Error: Unknown configuration value '$key'...` that names the key and the three places it can be set (the command line, a `TALKPIPE_`-prefixed environment variable, `~/.talkpipe.toml`).
 

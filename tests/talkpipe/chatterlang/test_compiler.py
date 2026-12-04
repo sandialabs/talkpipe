@@ -974,9 +974,32 @@ def test_fork_bad_option_is_a_compile_error(options, said):
 
 
 def test_fork_unknown_option_is_ignored_with_a_warning(caplog):
-    with caplog.at_level("WARNING"):
+    with (
+        caplog.at_level("WARNING"),
+        pytest.warns(DeprecationWarning, match="compile error in TalkPipe 2.0"),
+    ):
         assert len(_fork_output("[colour=1]")) == 8
     assert "unknown option 'colour'" in caplog.text
+
+
+def test_fractional_loop_count_is_truncated_with_a_warning(caplog):
+    script = (
+        'INPUT FROM echo[data="a"] | @d;\n'
+        "LOOP 2.7 TIMES { INPUT FROM @d | @d };\n"
+        "INPUT FROM @d | print"
+    )
+    with (
+        caplog.at_level("WARNING"),
+        pytest.warns(DeprecationWarning, match="line 2, column 6: LOOP 2.7") as rec,
+    ):
+        compiler.compile(script)
+    assert compiler.script_parser.parse(script).pipelines[1].iterations == 2
+    assert "compile error in TalkPipe 2.0" in str(rec[0].message)
+    assert "LOOP 2.7 TIMES runs 2 times" in caplog.text
+    # a whole number gives no warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        compiler.compile(script.replace("2.7", "2"))
 
 
 def test_fork_stage_has_a_position():

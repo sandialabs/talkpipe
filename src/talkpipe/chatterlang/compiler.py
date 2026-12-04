@@ -238,6 +238,15 @@ def iter_deprecated_syntax(script: ParsedScript) -> Iterator[tuple[int, int, str
 
     def walk(node: Any) -> Iterator[tuple[int, int, str]]:
         if isinstance(node, ParsedLoop):
+            if node.fractional_count is not None:
+                line, column, count = node.fractional_count
+                message = (
+                    f"LOOP {count} TIMES runs {int(count)} times: the count is "
+                    "truncated. A count that is not a whole number is "
+                    "deprecated and will be a compile error in TalkPipe 2.0; "
+                    f"write LOOP {int(count)} TIMES."
+                )
+                yield line, column, message
             for inner in node.pipelines:
                 yield from walk(inner)
             return
@@ -959,10 +968,13 @@ def _fork_options(fork: ForkNode, runtime: RuntimeComponent) -> dict[str, Any]:
     options: dict[str, Any] = {}
     for key, value in given.items():
         if key not in _FORK_OPTIONS:
-            logger.warning(
+            message = (
                 f"fork: ignoring unknown option '{key}'. "
-                f"Options: {', '.join(_FORK_OPTIONS)}."
+                f"Options: {', '.join(_FORK_OPTIONS)}. An unknown option is "
+                "deprecated and will be a compile error in TalkPipe 2.0."
             )
+            warnings.warn(message, DeprecationWarning, stacklevel=2)
+            logger.warning(message)
         elif key == "mode":
             try:
                 options[key] = ForkMode(str(value).lower())

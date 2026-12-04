@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Deprecated, to become errors in TalkPipe 2.0:** a fractional `LOOP`
+  count (`LOOP 2.7 TIMES`, which runs twice) and an unknown option in an
+  inline `fork([...] ...)` now raise a `DeprecationWarning`, also logged,
+  naming the line and column or the option. Both still compile as before.
+  Also announced: in 2.0 a `TALKPIPE_*` environment value written as a plain
+  decimal number (`3`, `0.5`) becomes a number instead of text; code that
+  needs text should convert with `str()`.
+
 - **Fixed: signals reach every step of a longer pipeline.** A segment that
   does not process signals is meant to pass them on, but in a chain of three
   or more steps (`a | b | c`, and every ChatterLang script of that length)

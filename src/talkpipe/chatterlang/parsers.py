@@ -82,6 +82,12 @@ class ParsedLoop:
     """The number of iterations for the loop."""
     pipelines: list["ParsedPipeline"]
     """The pipelines to execute in the loop."""
+    fractional_count: tuple[int, int, float] | None = field(default=None, compare=False)
+    """1-indexed (line, column) and value of a count written with a fraction.
+
+    ``LOOP 2.7 TIMES`` runs twice: the count is truncated. That is deprecated
+    and will be a compile error in TalkPipe 2.0.
+    """
 
     def __iter__(self) -> Iterator["ParsedPipeline"]:
         return iter(self.pipelines)
@@ -543,12 +549,16 @@ def pipeline() -> Any:
 @generate
 def loop() -> Any:
     yield lexeme("LOOP")
+    line, column = yield line_info
     iterations = yield number
     yield lexeme("TIMES")
     yield lexeme("{")
     pipes = yield script_parser
     yield lexeme("}")
-    return ParsedLoop(int(iterations), pipes)
+    fractional = None
+    if not isinstance(iterations, int):
+        fractional = (line + 1, column + 1, iterations)
+    return ParsedLoop(int(iterations), pipes, fractional_count=fractional)
 
 
 """A parser for a loop in the pipeline language.  Loops consist of a number of iterations over a series of pipelines."""
