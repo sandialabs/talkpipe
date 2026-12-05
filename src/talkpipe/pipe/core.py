@@ -170,6 +170,12 @@ class HasRuntimeComponent:
 
     _runtime: RuntimeComponent | None = None
 
+    #: The name the component was written with in a ChatterLang script, set
+    #: by the compiler; run-time errors name the segment by it (see
+    #: :func:`raised_in`). ``None`` for components built with the pipe API,
+    #: which are named by their class.
+    chatterlang_name: str | None = None
+
     @property
     def runtime(self) -> RuntimeComponent | None:
         return self._runtime
@@ -406,7 +412,13 @@ class AbstractSegment(ABC, HasRuntimeComponent, Generic[T, U]):
                     UserWarning,
                     stacklevel=2,
                 )
-            results = list(self([item] if single_in else item))
+            try:
+                results = list(self([item] if single_in else item))
+            except Exception as exc:
+                # A pipeline has already named the segment; a lone segment
+                # (a one-segment script) is named here.
+                _record_raised_in(exc, self)
+                raise
             if single_out:
                 if len(results) != 1:
                     raise ValueError(f"Expected 1 result, got {len(results)}")
@@ -994,6 +1006,64 @@ class AbstractFieldSegment(AbstractSegment[T, U]):
                     yield result
 
 
+# --- Naming the segment a run-time error came from ----------------------------
+
+_RAISED_IN = "_talkpipe_raised_in"
+
+
+def _component_name(op: Any) -> str:
+    return getattr(op, "chatterlang_name", None) or type(op).__name__
+
+
+def _record_raised_in(exc: Exception, op: Any) -> None:
+    """Mark ``exc`` as raised in ``op``, unless a segment upstream already did.
+
+    An error passes through every segment downstream of the one that raised
+    it, so only the first (innermost) mark is the right one. Pipelines,
+    scripts and loops are containers, not segments: the operations inside
+    them mark the error.
+    """
+    if isinstance(op, Pipeline | Script | Loop):
+        return
+    if getattr(exc, _RAISED_IN, None) is not None:
+        return
+    name = _component_name(op)
+    try:
+        setattr(exc, _RAISED_IN, name)
+    except AttributeError:  # an exception type that refuses new attributes
+        return
+    exc.add_note(f"Raised in segment '{name}'.")
+
+
+def _naming_errors(op: Any, items: Iterable[Any]) -> Iterator[Any]:
+    """Iterate ``items`` and mark an error raised while doing so as ``op``'s."""
+    try:
+        yield from items
+    except Exception as exc:
+        _record_raised_in(exc, op)
+        raise
+
+
+def raised_in(exc: BaseException) -> str | None:
+    """The segment a pipeline was running when it raised ``exc``, or ``None``.
+
+    The ChatterLang name for a compiled script, the class name otherwise.
+    The same name is also in a note on the exception, which tracebacks show.
+    """
+    return getattr(exc, _RAISED_IN, None)
+
+
+def describe_error(exc: BaseException) -> str:
+    """``str(exc)`` followed by the segment that raised it, when known.
+
+    For a one-line error report, where a traceback (and so the exception's
+    notes) is not printed: ``Stop argument for islice() must be None or an
+    integer (in segment 'firstN')``.
+    """
+    name = raised_in(exc)
+    return f"{exc} (in segment '{name}')" if name else str(exc)
+
+
 class Pipeline(AbstractSegment[Any, Any]):
     """A pipeline is a sequence of operations chained together for data processing.
 
@@ -1045,7 +1115,15 @@ class Pipeline(AbstractSegment[Any, Any]):
         """
         current_iter = input_iter
         for op in self.operations:
-            current_iter = op() if isinstance(op, AbstractSource) else op(current_iter)
+            try:
+                current_iter = (
+                    op() if isinstance(op, AbstractSource) else op(current_iter)
+                )
+            except Exception as exc:
+                _record_raised_in(exc, op)
+                raise
+            if current_iter is not None:
+                current_iter = _naming_errors(op, current_iter)
         if current_iter is None:
             raise TypeError("Nothing to iterate: no input and no producing operation")
         yield from current_iter
@@ -1114,10 +1192,16 @@ class Script(AbstractSegment[Any, Any]):
         """
         current_iter = initial_input
         for i, seg in enumerate(self.segments):
-            if isinstance(seg, AbstractSource):
-                current_iter = seg()
-            else:
-                current_iter = seg(current_iter)
+            try:
+                if isinstance(seg, AbstractSource):
+                    current_iter = seg()
+                else:
+                    current_iter = seg(current_iter)
+            except Exception as exc:
+                _record_raised_in(exc, seg)
+                raise
+            if current_iter is not None:
+                current_iter = _naming_errors(seg, current_iter)
             if i < len(self.segments) - 1:
                 list(
                     current_iter

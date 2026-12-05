@@ -44,6 +44,7 @@ from talkpipe.app.server_common import (
 )
 from talkpipe.app.workbench import reference_api, suggest_api, workspace_api
 from talkpipe.chatterlang.compiler import compile
+from talkpipe.pipe.core import describe_error, raised_in
 from talkpipe.util.config import (
     add_config_values,
     load_module_file,
@@ -444,8 +445,11 @@ def compile_script(request: ScriptRequest) -> dict[str, Any]:
                 "output": output_text,
             }
         except Exception as e:
-            logger.error(f"Script execution failed: {e!s}")
-            raise HTTPException(status_code=400, detail=f"Execution error: {e}") from e
+            message = describe_error(e)
+            logger.error(f"Script execution failed: {message}")
+            raise HTTPException(
+                status_code=400, detail=f"Execution error: {message}"
+            ) from e
 
     return {"id": script_id, "interactive": is_interactive}
 
@@ -476,8 +480,10 @@ def interactive_go(request: InteractiveRequest) -> StreamingResponse:
             yield from iter_output_text(script_info["instance"]([request.user_input]))
         except Exception as e:
             logger.exception("Interactive execution failed")
+            segment = raised_in(e)
+            where = f" segment '{segment}'" if segment else ""
             yield (
-                f"\nError: the pipeline failed while running "
+                f"\nError: the pipeline failed while running{where} "
                 f"({type(e).__name__}). Check the segment parameters and "
                 "input values; the full error and traceback are in the "
                 "workbench server log."

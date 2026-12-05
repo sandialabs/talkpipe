@@ -6,7 +6,13 @@ import sys
 from typing import Any
 
 from talkpipe.chatterlang import compiler
-from talkpipe.pipe.core import AbstractSegment, AbstractSource, Pipeline, Script
+from talkpipe.pipe.core import (
+    AbstractSegment,
+    AbstractSource,
+    Pipeline,
+    Script,
+    describe_error,
+)
 from talkpipe.util import config
 from talkpipe.util.config import (
     add_config_values,
@@ -146,7 +152,7 @@ def main() -> None:
     except Exception as e:
         if args.verbose:
             raise
-        print(f"Error: {e}", file=sys.stderr)
+        print(f"Error: {describe_error(e)}", file=sys.stderr)
         sys.exit(1)
 
 

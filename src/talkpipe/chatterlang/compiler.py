@@ -619,6 +619,7 @@ def _(
                     _construction_failed_message("Source", source_name, e),
                     bad_name=source_name,
                 ) from None
+            ans.chatterlang_name = source_name
             logger.debug(f"Created registered input {source_name}")
         ans.runtime = runtime
 
@@ -663,6 +664,7 @@ def _(
                     _construction_failed_message("Segment", segment_name, e),
                     bad_name=segment_name,
                 ) from None
+            next_transform.chatterlang_name = segment_name
             logger.debug(f"Created segment {segment_name}")
         elif isinstance(transform, ForkNode):
             next_transform = compile(transform, runtime)

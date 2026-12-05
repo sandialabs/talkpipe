@@ -34,6 +34,16 @@
   list's index range. Code that matched the old text after `of type` needs
   updating; the exception is still an `AttributeError` starting
   `Property '<name>'`.
+- **Run-time errors name the segment that raised them.**
+  `chatterlang_script` now prints `Error: Stop argument for islice() must be
+  None or an integer: … (in segment 'firstN')`, and `chatterlang_serve` and
+  the workbench report the segment the same way. The pipeline runner
+  (pipelines, scripts, loops and fork branches) records the segment on the
+  exception: by its ChatterLang name in a compiled script, by its class name
+  in the pipe API. It is also added as an exception note, so tracebacks show
+  it. The exception's type and message are unchanged. New in
+  `talkpipe.pipe.core`: `raised_in(exc)` and `describe_error(exc)`, and the
+  `chatterlang_name` attribute the compiler sets on each source and segment.
 - **Fixed: every request to `chatterlang_serve`, the workbench and the other
   FastAPI apps failed in a fresh install** with `TypeError: get_logger()
   takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI
