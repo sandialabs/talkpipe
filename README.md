@@ -288,22 +288,13 @@ It prints the model's answer, along the lines of `TalkPipe is a Python toolkit f
 
 # Core Components
 
-The same pipeline can be drawn, written or coded. Start with whichever suits you and move between them as you go: the Composer shows the ChatterLang for what you draw, a ChatterLang script compiles to Pipe API objects, and a segment written in Python is available in all three.
+At the center is one language, ChatterLang. You can write it as text, write it as Python (the Pipe API), or draw it (the Composer), and move between the three as you go: the Composer shows the ChatterLang for what you draw, a ChatterLang script compiles to Pipe API objects, and a segment written in Python is available in all three.
 
-## 1. The ChatterLang Composer (drag and drop)
+## 1. ChatterLang: the core of TalkPipe
 
-```bash
-pip install "talkpipe[composer]"
-chatterlang_composer
-```
+**ChatterLang is what everything else in TalkPipe is built around.** Every TalkPipe pipeline can be written as a ChatterLang script: the Composer draws one and exports one, `chatterlang_script` runs one, `chatterlang_serve` serves one, and the Pipe API is the same language written as Python objects. The declared types are checked against a script, and `talkpipe.catalog` answers questions about one. Learn the language and every other part of TalkPipe is a different way of working with it.
 
-The Composer is where you design a pipeline; your application is where it runs. Drag sources and segments onto the canvas and link them; the component list marks what fits after the selected step, and the panel on the right edits its parameters and shows what it receives and emits. Forks, loops and variables are drawn too. To test as you go, **Run** executes the workflow and shows its output, and **Serve** tries it behind a web form and API. When it does what you want, the **Export** tab gives it to you in the form your application needs: the ChatterLang script (to compile in Python or run with `chatterlang_script`), Python that builds it with the Pipe API, a Python function, a shell command, or a compose service. The ChatterLang script is always visible below the canvas, and **Paste Script** or **File ▸ Import Script** turns an existing script into a drawing. To start from something that works, open the **Recipes** tab: a chat, a file summarizer, scoring, a news digest, indexing and asking your own documents, forks and loops.
-
-See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, keyboard use, plugins and settings.
-
-## 2. ChatterLang (External DSL)
-
-ChatterLang is the *external DSL*: a small language of its own, kept in a string or a file, with a Unix-like syntax for the same pipelines — perfect for rapid prototyping and experimentation. Run a script from the command line with `chatterlang_script --script '<script>'`, or compile it in Python with `compiler.compile('<script>')` as shown in the examples below:
+ChatterLang is an *external DSL*: a small language of its own, kept in a string or a file, with a Unix-like syntax (a source, then segments joined with `|`). A script is short enough to read at a glance, to keep in a configuration file or a database, and to hand to someone else (or have an agent write). Run a script from the command line with `chatterlang_script --script '<script>'`, or compile it in Python with `compiler.compile('<script>')` as shown in the examples below:
 
 ```bash
 chatterlang_script --script 'INPUT FROM echo[data="1,2,hello,3"] | cast[cast_type="int"] | print'
@@ -323,9 +314,9 @@ This prints `1`, `2`, and `3` on separate lines: `echo` splits its `data` on com
 
 The language reference, starting with a one-page [language at a glance](docs/architecture/chatterlang.md#the-language-at-a-glance), is in [ChatterLang](docs/architecture/chatterlang.md).
 
-## 3. The Pipe API (Internal DSL)
+## 2. The Pipe API (Internal DSL)
 
-TalkPipe's Pipe API is a Pythonic way to build the same pipelines using the `|` operator to chain components. It is an *internal DSL*: a small pipeline language made of ordinary Python objects, so it lives inside your Python code:
+The Pipe API is the same language inside Python: the same sources and segments, chained with the `|` operator. It is an *internal DSL*, made of ordinary Python objects, and it is what a ChatterLang script compiles to, so the two mix freely:
 
 <!-- doc-example: requires-ollama -->
 ```python
@@ -372,6 +363,17 @@ result = compiler.compile(script).as_function(single_out=False)()
 ```
 
 The `@registry.register_segment()` decorator makes your component discoverable by ChatterLang's compiler, so scripts can use it alongside built-in segments, and the Composer lists it with the built-in ones. The annotations `Iterable[str]` and `Iterator[str]` are its declared types: TalkPipe now knows `uppercase` takes and emits text, so it offers it after steps that emit text and warns if numbers are piped into it. A segment without annotations works the same, it just is not checked. For a plugin of your own, see [Extending TalkPipe](docs/architecture/extending-talkpipe.md).
+
+## 3. The ChatterLang Composer (drag and drop)
+
+```bash
+pip install "talkpipe[composer]"
+chatterlang_composer
+```
+
+The Composer is a visual editor for ChatterLang: it is where you design a pipeline, and your application is where it runs. Drag sources and segments onto the canvas and link them; the component list marks what fits after the selected step, and the panel on the right edits its parameters and shows what it receives and emits. Forks, loops and variables are drawn too. To test as you go, **Run** executes the workflow and shows its output, and **Serve** tries it behind a web form and API. When it does what you want, the **Export** tab gives it to you in the form your application needs: the ChatterLang script (to compile in Python or run with `chatterlang_script`), Python that builds it with the Pipe API, a Python function, a shell command, or a compose service. The ChatterLang script is always visible below the canvas, and **Paste Script** or **File ▸ Import Script** turns an existing script into a drawing. To start from something that works, open the **Recipes** tab: a chat, a file summarizer, scoring, a news digest, indexing and asking your own documents, forks and loops.
+
+See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, keyboard use, plugins and settings.
 
 # Detailed Examples
 
@@ -635,7 +637,7 @@ For comprehensive documentation and examples, see the **[docs/](docs/)** directo
 
 ## Design Principles
 
-- **One pipeline, three ways to build it** — the Composer for drag and drop, ChatterLang for concise, portable scripts, and pure Python (the Pipe API) for maximum flexibility and IDE support.
+- **One language at the core** — ChatterLang, as concise, portable scripts; the same language in pure Python (the Pipe API) for maximum flexibility and IDE support; and the Composer for drawing it by drag and drop.
 - **Declared types** — components say what they take and emit, so mistakes surface when a pipeline is put together, and people and agents can ask what fits next.
 - **Streaming architecture** — Python generators throughout: memory-efficient processing of large datasets, real-time results as data flows, natural integration with streaming sources.
 - **Extensibility first** — Simple decorators (`@source`, `@segment`, `@field_segment`) for adding functionality; components are just Python functions, easy to test and debug; mix TalkPipe with any Python code or library.
