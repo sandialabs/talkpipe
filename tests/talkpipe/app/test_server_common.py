@@ -26,6 +26,23 @@ def test_host_port_and_load_module_args() -> None:
     assert (args.host, args.port, args.load_module) == ("0.0.0.0", 8, ["a.py", "b.py"])
 
 
+@pytest.mark.parametrize("value", ["65536", "99999", "-1", "http"])
+def test_port_out_of_range_is_rejected(value, capsys: pytest.CaptureFixture[str]):
+    parser = argparse.ArgumentParser()
+    server_common.add_host_port_args(parser, default_host="h", default_port=1)
+    with pytest.raises(SystemExit) as exc:
+        parser.parse_known_args(["--port", value])
+    assert exc.value.code == 2
+    assert "invalid port" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["0", "1", "65535"])
+def test_port_range_ends_are_accepted(value) -> None:
+    parser = argparse.ArgumentParser()
+    server_common.add_host_port_args(parser, default_host="h", default_port=1)
+    assert parser.parse_args(["--port", value]).port == int(value)
+
+
 def test_apply_cli_constants_adds_config_values(capsys: pytest.CaptureFixture[str]):
     reset_config()
     try:

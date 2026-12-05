@@ -4,6 +4,7 @@ import sys
 from typing import Any
 
 from talkpipe.app.chatterlang_serve import ChatterlangServer, UserSession
+from talkpipe.app.server_common import port_number
 from talkpipe.pipe.fields import ToDict
 from talkpipe.pipe.io import Prompt
 from talkpipe.pipelines.basic_rag import RAGToText
@@ -115,7 +116,11 @@ def main() -> None:
 
     # Server settings
     parser.add_argument(
-        "-p", "--port", type=int, default=2026, help="Port to listen on (default: 2026)"
+        "-p",
+        "--port",
+        type=port_number,
+        default=2026,
+        help="Port to listen on (default: 2026)",
     )
     parser.add_argument(
         "-o", "--host", default="localhost", help="Host to bind to (default: localhost)"

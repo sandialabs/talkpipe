@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed: `--port` outside 0–65535 is rejected** by `chatterlang_serve`,
+  `serverag` and `chatterlang_workbench`, which now exit with
+  `invalid port 99999: must be between 0 and 65535`. The value used to wrap,
+  so the server printed one port and listened on another. `--port 0` still
+  lets the operating system pick a free port.
 - **Fixed: every request to `chatterlang_serve`, the workbench and the other
   FastAPI apps failed in a fresh install** with `TypeError: get_logger()
   takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI

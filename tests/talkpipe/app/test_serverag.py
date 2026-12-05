@@ -397,3 +397,13 @@ def test_embedder_other_than_recorded_fails_fast_even_with_same_dimension(
     assert "'rec-model'" in err
     assert "'other-model'" in err
     assert "Omit --embedding_model" in err
+
+
+def test_out_of_range_port_is_rejected(capsys):
+    with (
+        patch("sys.argv", ["serverag", "--path", "/tmp/db", "--port", "99999"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        serverag.main()
+    assert exc.value.code == 2
+    assert "invalid port 99999" in capsys.readouterr().err

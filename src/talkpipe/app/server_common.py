@@ -34,6 +34,26 @@ def mount_static(app: FastAPI) -> None:
 # --- Command line -------------------------------------------------------------
 
 
+def port_number(value: str) -> int:
+    """``argparse`` type for a TCP port: an integer from 0 to 65535.
+
+    Without the check an out-of-range value reaches the socket layer, which
+    wraps it, so the server would listen on a different port than it reports.
+    0 keeps its usual meaning: the operating system picks a free port.
+    """
+    try:
+        port = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"invalid port {value!r}: not an integer"
+        ) from None
+    if not 0 <= port <= 65535:
+        raise argparse.ArgumentTypeError(
+            f"invalid port {port}: must be between 0 and 65535"
+        )
+    return port
+
+
 def add_host_port_args(
     parser: argparse.ArgumentParser, *, default_host: str, default_port: int
 ) -> None:
@@ -47,7 +67,7 @@ def add_host_port_args(
     parser.add_argument(
         "-p",
         "--port",
-        type=int,
+        type=port_number,
         default=default_port,
         help=f"Port to listen on (default: {default_port})",
     )
