@@ -229,10 +229,44 @@ def extract_property(
         else:
             if fail_on_missing:
                 raise AttributeError(
-                    f"Property '{prop_name}' not found in the input data of type '{type(data)}'"
+                    _property_not_found(prop_list, prop_name, of_interest)
                 )
             return default
     return of_interest
+
+
+#: How many available keys or fields a "not found" message lists.
+_MAX_NAMES_SHOWN = 20
+
+
+def _property_not_found(prop_list: str, prop_name: str, container: Any) -> str:
+    """The message for a property that ``container`` does not have.
+
+    Names the container's type and, where it can, what is there instead: a
+    dictionary's keys, a model's fields, or a list's index range.
+    """
+    where = f" (from '{prop_list}')" if prop_list != prop_name else ""
+    message = (
+        f"Property '{prop_name}'{where} not found in the input data "
+        f"of type '{type(container).__name__}'"
+    )
+    if isinstance(container, dict):
+        names = [str(key) for key in container]
+    elif isinstance(getattr(type(container), "model_fields", None), dict):
+        names = list(type(container).model_fields)
+    elif isinstance(container, (list, tuple)):
+        if not container:
+            return message + "; it is empty"
+        return message + f"; use an index from 0 to {len(container) - 1}"
+    else:
+        return message
+    if not names:
+        return message + "; it is empty"
+    shown = ", ".join(f"'{name}'" for name in names[:_MAX_NAMES_SHOWN])
+    more = len(names) - _MAX_NAMES_SHOWN
+    if more > 0:
+        shown += f" and {more} more"
+    return message + f"; available: {shown}"
 
 
 def assign_property(data: Any, prop_name: str, value: Any) -> None:
