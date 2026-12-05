@@ -21,7 +21,7 @@ except ModuleNotFoundError as exc:  # tomllib is part of the stdlib only on Pyth
         f"module is unavailable on Python {sys.version.split()[0]}). "
         "Please upgrade your Python interpreter."
     ) from exc
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 from typing import Any
@@ -381,6 +381,34 @@ def load_module_file(fname: str, fail_on_missing: bool = False) -> Any | None:
     except Exception as e:
         # Log or handle specific exceptions as needed
         raise ImportError(f"Error loading module file: {e!s}") from e
+
+
+def load_module_files_or_exit(
+    module_files: Iterable[str], *, import_modules: bool = True
+) -> None:
+    """Import each ``--load-module`` file, exiting with a clear message if one is missing.
+
+    A command-line tool calls this so a mistyped path stops the run at once
+    rather than surfacing later as an unknown segment name. With
+    ``import_modules=False`` it only checks that every file exists, for a
+    tool that imports them later (the workbench imports them at app startup).
+    """
+    for module_file in module_files:
+        try:
+            if import_modules:
+                load_module_file(fname=module_file, fail_on_missing=True)
+                continue
+            path = os.path.abspath(os.path.expanduser(module_file))
+            if not os.path.exists(path):
+                raise FileNotFoundError(f"Custom module file not found: {path}")
+        except FileNotFoundError as exc:
+            print(
+                f"ERROR: {exc}. Relative paths are resolved against the current "
+                f"directory; run the command from the directory containing the "
+                f"module or pass an absolute path.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
 
 def parse_unknown_args(unknown_args: list[str]) -> dict[str, Any]:

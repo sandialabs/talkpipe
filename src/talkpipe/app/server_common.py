@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import hmac
 import ipaddress
-import sys
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
@@ -20,7 +19,11 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from talkpipe.util.config import add_config_values, load_module_file, parse_unknown_args
+from talkpipe.util.config import add_config_values, parse_unknown_args
+
+# Lives in talkpipe.util.config so chatterlang_script can use it without
+# importing FastAPI; re-exported here, where the servers have always found it.
+from talkpipe.util.config import load_module_files_or_exit as load_module_files_or_exit
 
 #: Browser assets shipped with the package (``talkpipe/app/static``).
 STATIC_DIR = Path(__file__).parent / "static"
@@ -94,21 +97,6 @@ def apply_cli_constants(unknown_args: list[str]) -> dict[str, Any]:
         add_config_values(constants, override=True)
         print(f"Added command-line values to configuration: {list(constants.keys())}")
     return constants
-
-
-def load_module_files_or_exit(module_files: Iterable[str]) -> None:
-    """Import each ``--load-module`` file, exiting with a clear message if one is missing."""
-    for module_file in module_files:
-        try:
-            load_module_file(fname=module_file, fail_on_missing=True)
-        except FileNotFoundError as exc:
-            print(
-                f"ERROR: {exc}. Relative paths are resolved against the current "
-                f"directory; run the command from the directory containing the "
-                f"module or pass an absolute path.",
-                file=sys.stderr,
-            )
-            sys.exit(1)
 
 
 def is_loopback_host(host: str) -> bool:

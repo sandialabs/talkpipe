@@ -221,3 +221,20 @@ def test_missing_script_file_error_says_it_was_read_inline(capsys):
     err = capsys.readouterr().err
     assert err.startswith("Error: Syntax error")
     assert "'no_such_file_12345.script' is not an existing file" in err
+
+
+def test_main_exits_when_a_load_module_file_is_missing(capsys, tmp_path):
+    missing = tmp_path / "nosuch.py"
+    with patch("argparse.ArgumentParser.parse_known_args") as mock_args:
+        mock_namespace = type("MockNamespace", (), {})()
+        mock_namespace.script = 'INPUT FROM echo[data="x"] | print'
+        mock_namespace.load_module = [str(missing)]
+        mock_namespace.logger_levels = None
+        mock_namespace.logger_files = None
+        mock_args.return_value = (mock_namespace, [])
+        with pytest.raises(SystemExit) as exc:
+            main()
+    assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert "Custom module file not found" in err
+    assert str(missing) in err

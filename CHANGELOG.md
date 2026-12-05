@@ -7,6 +7,13 @@
   `invalid port 99999: must be between 0 and 65535`. The value used to wrap,
   so the server printed one port and listened on another. `--port 0` still
   lets the operating system pick a free port.
+- **Changed: a missing `--load-module` file stops `chatterlang_script` and
+  `chatterlang_workbench`** with `ERROR: Custom module file not found: …`
+  and exit status 1, as `chatterlang_serve` already did. It used to be a
+  warning, and the run then failed with a "segment not found" error that
+  hid it. `load_module_file()` itself is unchanged (missing files still
+  return `None` unless `fail_on_missing=True`), and so is a module listed
+  in the workbench's `TALKPIPE_workbench_load_modules` setting.
 - **Fixed: every request to `chatterlang_serve`, the workbench and the other
   FastAPI apps failed in a fresh install** with `TypeError: get_logger()
   takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI
