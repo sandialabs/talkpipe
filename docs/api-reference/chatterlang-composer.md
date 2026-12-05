@@ -611,7 +611,7 @@ The code is `talkpipe.app.composer`; nothing else in talkpipe imports it.
 Its tests are in `tests/talkpipe/app/composer` and build real Qt widgets
 with `QT_QPA_PLATFORM=offscreen`, so they need no display. They are not
 collected when PySide6 is not installed: use `uv sync --all-extras`, or
-`pip install -e ".[dev,all,composer]"`.
+`pip install -e ".[dev,all]"`.
 
 Regenerate the screenshot with
 `python docs/api-reference/images/make_composer_screenshot.py`.

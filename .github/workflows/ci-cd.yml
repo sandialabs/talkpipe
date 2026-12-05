@@ -54,7 +54,7 @@ jobs:
         python -m venv .venv
         echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
         .venv/bin/python -m pip install --upgrade pip
-        .venv/bin/pip install -e ".[dev,all,composer]"
+        .venv/bin/pip install -e ".[dev,all]"
     
     - name: Run tests with coverage
       run: |
@@ -100,7 +100,7 @@ jobs:
         python -m venv .venv
         echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
         .venv/bin/python -m pip install --upgrade pip
-        .venv/bin/pip install -e ".[dev,all,composer]"
+        .venv/bin/pip install -e ".[dev,all]"
 
     - name: Ruff lint
       run: ruff check --output-format=github .
@@ -224,7 +224,7 @@ jobs:
         # both: a stale bundled setuptools fails the scan on an advisory
         # unrelated to anything this project declares or installs.
         .venv/bin/python -m pip install --upgrade pip setuptools
-        .venv/bin/pip install -e ".[dev,all,composer]"
+        .venv/bin/pip install -e ".[dev,all]"
         # The scanners get a venv of their own, outside the workspace, so the
         # scan covers what the project installs and not the scanners' own
         # dependencies (safety brings in nltk, which nothing here depends on).

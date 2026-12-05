@@ -62,7 +62,7 @@ lists the other extras so the container image stays without Qt). Nothing outside
 and its entry point must keep working (with an install hint) when PySide6 is
 absent. Its tests (`tests/talkpipe/app/composer`) are not collected without
 PySide6, so develop with `uv sync --all-extras` or
-`pip install -e ".[dev,all,composer]"`. `chatterlang_workbench` is deprecated
+`pip install -e ".[dev,all]"`. `chatterlang_workbench` is deprecated
 in its favour: fix bugs there, add features to the composer.
 Plugins reach the composer only through `talkpipe.app.composer.api.Composer`
 (entry-point group `talkpipe.composer.plugins`); treat its methods and
