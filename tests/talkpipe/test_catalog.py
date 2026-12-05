@@ -89,8 +89,11 @@ class TestEmittedType:
         assert catalog.emitted_type(script) != UNKNOWN
         assert "print" in by_name(catalog.can_follow(script))
 
-    def test_unparseable_script_is_unknown(self):
-        assert catalog.emitted_type("INPUT FROM [") == UNKNOWN
+    def test_unparseable_script_is_reported(self):
+        from talkpipe.chatterlang.compiler import CompileError
+
+        with pytest.raises(CompileError, match="line 1, column 12"):
+            catalog.emitted_type("INPUT FROM [")
 
 
 class TestCanFollow:
@@ -218,3 +221,18 @@ def test_a_script_naming_an_unknown_component_is_reported():
 def test_can_precede_names_the_required_parameters_of_an_upstream():
     found = by_name(catalog.can_precede("llmPrompt", include_unknown=False))
     assert found["echo"].required == ("data",)
+
+
+def test_a_script_that_does_not_parse_is_reported():
+    from talkpipe.chatterlang.compiler import CompileError
+
+    with pytest.raises(CompileError) as caught:
+        catalog.can_follow('INPUT FROM echo[data="a" | print')
+    assert caught.value.kind == "syntax"
+    assert (caught.value.line, caught.value.column) == (1, 26)
+
+
+def test_a_signature_carries_its_description():
+    signature = catalog.signature_of("readFile")
+    assert signature.description.startswith("A segment for extracting text")
+    assert signature.to_dict()["description"] == signature.description

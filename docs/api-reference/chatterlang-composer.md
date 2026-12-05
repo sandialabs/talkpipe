@@ -504,7 +504,7 @@ the workflow changes, with **Copy** and **Save…**:
 | Python (pipe API) | A Python file that builds the same pipeline with talkpipe's classes and `\|`, and runs it |
 | Python function | The ChatterLang script, compiled, then the optional part: `run`, a function made of it with `as_function`, and an example of calling it |
 | Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |
-| Compose service | A compose file for talkpipe's container image: `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
+| Compose service | A compose file for talkpipe's container image, tagged with the installed talkpipe's version (`experimental` for a pre-release, `latest` for a development build): `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
 
 For the Python function, **Takes one item** and **Returns one item** set
 `as_function`'s `single_in` and `single_out`: the function then takes one

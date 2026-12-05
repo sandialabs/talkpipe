@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import talkpipe
 from talkpipe.app.composer import settings
 from talkpipe.app.composer.api import Composer
 from talkpipe.app.composer.model import Loop, Node, Run, Workflow, branches_at, flatten
@@ -49,7 +50,8 @@ FILE_NAMES = {
     SHELL: "{name}.sh",
     COMPOSE: "compose.yaml",
 }
-IMAGE = "ghcr.io/sandialabs/talkpipe:latest"
+IMAGE_REPOSITORY = "ghcr.io/sandialabs/talkpipe"
+IMAGE = f"{IMAGE_REPOSITORY}:latest"
 SERVE_PORT = 2025
 EMPTY = "There is nothing to export yet: add a source and some segments."
 
@@ -411,6 +413,20 @@ def _yaml(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def image_for(version: str) -> str:
+    """The container image that matches a talkpipe version.
+
+    A release has an image tagged with its version; pre-releases are
+    published as ``experimental``; a development build has no image of its
+    own, so it gets ``latest``, the newest release.
+    """
+    if re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return f"{IMAGE_REPOSITORY}:{version}"
+    if re.fullmatch(r"\d+\.\d+\.\d+(a|b|rc)\d+", version):
+        return f"{IMAGE_REPOSITORY}:experimental"
+    return IMAGE
+
+
 def compose_service(workflow: Workflow, name: str = "workflow") -> str:
     """A compose file that runs the workflow in talkpipe's container image:
     served behind a web form when it takes input, run once when it does not.
@@ -435,7 +451,7 @@ def compose_service(workflow: Workflow, name: str = "workflow") -> str:
     lines = [
         "services:",
         f"  {service}:",
-        f"    image: {IMAGE}",
+        f"    image: {image_for(talkpipe.__version__)}",
         "    command:",
         *(f"      - {_yaml(part)}" for part in command),
         '      - "--script"',

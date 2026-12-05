@@ -552,6 +552,9 @@ def test_fitting_segments_follow_the_items_at_the_cursor():
 def test_fitting_segments_unknown_when_nothing_can_be_said():
     assert suggest.fitting_segments(*_at_end("INPUT FROM ")) is None
     assert suggest.fitting_segments(*_at_end("| lambda | ")) is None
+    # a half-typed script, or one with a misspelt step, narrows nothing
+    assert suggest.fitting_segments(*_at_end('INPUT FROM echo[data="a" | ')) is None
+    assert suggest.fitting_segments(*_at_end("INPUT FROM ecko | ")) is None
 
 
 def test_prompt_names_the_items_and_what_accepts_them():

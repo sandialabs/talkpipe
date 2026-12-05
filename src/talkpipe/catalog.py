@@ -73,6 +73,7 @@ class ComponentSignature:
     ``shape_params`` are the parameters the signature depends on: changing
     one of them can change what the component requires or emits.
     ``declared`` is False when the component says nothing about its types.
+    ``description`` is the first line of its docstring.
     """
 
     name: str
@@ -81,6 +82,7 @@ class ComponentSignature:
     params: dict[str, Any] = field(default_factory=dict)
     shape_params: tuple[str, ...] = ()
     declared: bool = True
+    description: str = ""
 
     def requires_text(self) -> str:
         """What the component needs of its input, in words."""
@@ -114,6 +116,7 @@ class ComponentSignature:
             "shape_params": list(self.shape_params),
             "input": [_requirement_to_dict(r) for r in self.io.requires],
             "output": type_to_dict(self.io.emits),
+            "description": self.description,
         }
 
 
@@ -272,6 +275,7 @@ def signature_of(
             dict(params),
             read,
             declared=not signature.is_unknown,
+            description=_description(cls),
         )
     raise KeyError(f"No registered {kind or 'component'} named '{name}'")
 
@@ -313,7 +317,13 @@ def _all(kind: Kind) -> list[ComponentSignature]:
         signature, read = _signature(cls, {})
         out.append(
             ComponentSignature(
-                name, kind, signature, {}, read, declared=not signature.is_unknown
+                name,
+                kind,
+                signature,
+                {},
+                read,
+                declared=not signature.is_unknown,
+                description=_description(cls),
             )
         )
     return out
@@ -337,7 +347,8 @@ def emitted_type(upstream: Any) -> Type:
     constructed source, segment or pipeline, or a ChatterLang script. A script
     that names a source or segment that is not registered raises
     :class:`~talkpipe.chatterlang.compiler.CompileError` naming the closest
-    matches, as compiling it would.
+    matches, as compiling it would, and so does a script that does not
+    parse.
     """
     if isinstance(upstream, Type):
         return upstream
@@ -355,16 +366,29 @@ def emitted_type(upstream: Any) -> Type:
 
 def _script_output(script: str) -> Type:
     # imported here: the compiler imports half of talkpipe
+    from parsy import ParseError
+
     from talkpipe.chatterlang.compiler import (
         CompileError,
+        _format_parse_error,
         _not_found_message,
+        parse_error_location,
         remove_comments,
     )
     from talkpipe.chatterlang.inference import infer_script
     from talkpipe.chatterlang.parsers import parse_for_analysis
 
+    text = remove_comments(script)
     try:
-        inferred = infer_script(parse_for_analysis(remove_comments(script)))
+        parsed = parse_for_analysis(text)
+    except ParseError as e:
+        # a script that does not parse says nothing about what fits after it
+        line, column = parse_error_location(text, e)
+        raise CompileError(
+            _format_parse_error(text, e), line=line, column=column, kind="syntax"
+        ) from None
+    try:
+        inferred = infer_script(parsed)
     except Exception:
         return UNKNOWN
     # A misspelt step would otherwise read as "nothing is known", and every

@@ -648,8 +648,11 @@ emits when the candidate feeds it, so every line of `describe_candidates`
 for `can_precede("listFiles")` ends in `-> path`.
 
 `catalog.signature_of(name, **params)`, `catalog.sources()` and
-`catalog.segments()` describe single components; every result has a
-`to_dict()` for JSON. `catalog.parameters_of(name)` lists the parameters a
+`catalog.segments()` describe single components, each with a one-line
+`description` (the first line of its docstring); every result has a
+`to_dict()` for JSON. A script passed as an upstream that does not parse, or
+that names a component nobody registered, raises `CompileError` at its line
+and column, as compiling it would. `catalog.parameters_of(name)` lists the parameters a
 component takes, one dictionary each with its `name`, `annotation` (type),
 `default`, `description` and `required`: what `chatterlang_reference_browser`
 shows. `catalog.emitted_type(upstream)` is the type an upstream emits, and

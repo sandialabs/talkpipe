@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The Composer's compose export uses the image for the installed
+  talkpipe**: the image tagged with its version for a release, `experimental`
+  for a pre-release, and `latest` only for a development build. It always
+  named `latest`, the newest final release, which lacks what a pre-release
+  added.
+- **`catalog.signature_of`, `catalog.sources()` and `catalog.segments()`
+  describe each component**: the first line of its docstring, as
+  `description` (also in `to_dict()`), so an agent choosing a source has
+  something to read. `can_follow` and `emitted_type` raise `CompileError`
+  for a script that does not parse, as they do for an unknown name, instead
+  of answering as if nothing were known.
 - **Compiling catches a required parameter left out of a function
   component.** A source or segment written as a decorated function
   (`splitText`, `regexReplace`, `echo`, and components of your own) that is

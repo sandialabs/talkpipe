@@ -21,6 +21,7 @@ from typing import Any
 
 from talkpipe import catalog
 from talkpipe.chatterlang import registry
+from talkpipe.chatterlang.compiler import CompileError
 from talkpipe.llm.config import getPromptAdapter
 
 # Explicit re-export: suggest_api reads (and tests monkeypatch) this through
@@ -318,7 +319,11 @@ def fitting_segments(
     if context_info["context"] not in ("pipe_stage", "after_stage"):
         return None
     before = _drop_partial_word(script[: max(0, min(cursor_offset, len(script)))])
-    incoming = catalog.emitted_type(before.rstrip().removesuffix("|"))
+    try:
+        incoming = catalog.emitted_type(before.rstrip().removesuffix("|"))
+    except CompileError:
+        # the script so far does not parse, or names an unknown component
+        return None
     if isinstance(incoming, Unknown):
         return None
     return incoming, catalog.can_follow(incoming)

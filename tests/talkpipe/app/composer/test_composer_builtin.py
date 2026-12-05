@@ -7,6 +7,7 @@ import pytest
 import yaml
 from PySide6.QtWidgets import QApplication
 
+import talkpipe
 from talkpipe.app.composer import plugins
 from talkpipe.app.composer.builtin import export as ex
 from talkpipe.app.composer.builtin import recipes
@@ -281,7 +282,7 @@ def test_the_compose_service_runs_or_serves_the_script():
         ex.export(ex.COMPOSE, workflow_from_script(LINEAR), "My flow")
     )
     service = once["services"]["my-flow"]
-    assert service["image"] == ex.IMAGE
+    assert service["image"] == ex.image_for(talkpipe.__version__)
     assert service["command"] == [
         "chatterlang_script",
         "--script",
@@ -390,3 +391,10 @@ def test_the_export_form_is_chosen_under_the_name(window, app):
     # the list has the whole width of a narrow panel
     assert pane.kind.width() > pane.width() - 40
     pane.close()
+
+
+def test_the_compose_image_matches_the_talkpipe_version():
+    assert ex.image_for("1.5.0") == "ghcr.io/sandialabs/talkpipe:1.5.0"
+    assert ex.image_for("1.5.0a1") == "ghcr.io/sandialabs/talkpipe:experimental"
+    assert ex.image_for("1.5.0rc2") == "ghcr.io/sandialabs/talkpipe:experimental"
+    assert ex.image_for("1.5.1.dev3+g1234567") == ex.IMAGE
