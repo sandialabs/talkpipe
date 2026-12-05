@@ -373,7 +373,7 @@ chatterlang_composer
 
 The Composer is a visual editor for ChatterLang: it is where you design a pipeline, and your application is where it runs. Drag sources and segments onto the canvas and link them; the component list marks what fits after the selected step, and the panel on the right edits its parameters and shows what it receives and emits. Forks, loops and variables are drawn too. To test as you go, **Run** executes the workflow and shows its output, and **Serve** tries it behind a web form and API. When it does what you want, the **Export** tab gives it to you in the form your application needs: the ChatterLang script (to compile in Python or run with `chatterlang_script`), Python that builds it with the Pipe API, a Python function, a shell command, or a compose service. The ChatterLang script is always visible below the canvas, and **Paste Script** or **File ▸ Import Script** turns an existing script into a drawing. To start from something that works, open the **Recipes** tab: a chat, a file summarizer, scoring, a news digest, indexing and asking your own documents, forks and loops.
 
-See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, keyboard use, plugins and settings.
+See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, plugins and settings.
 
 # Detailed Examples
 

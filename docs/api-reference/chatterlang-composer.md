@@ -159,15 +159,6 @@ Only a `print` step shows items, so a pipeline without one runs silently.
 From here, select a step and look at the component list: it shows what can
 follow it.
 
-### Without a mouse
-
-Tab moves between the panels. In the component list, type in Search and
-press Enter or Down to reach the matches, then Enter to add the highlighted
-one after the selected step. On the canvas the arrow keys move the
-selection along a pipeline (Left, Right) and between pipelines (Up, Down),
-and Delete removes the selected step. Run is F5, Serve F6, Stop Shift+F5,
-Paste Script Ctrl+Shift+V, Tidy Ctrl+L, Fit Ctrl+9, Undo Ctrl+Z.
-
 ## Loops, forks and variables
 
 The **Flow** group at the top of the component list holds three things that
