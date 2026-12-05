@@ -258,9 +258,10 @@ The compiler transforms the AST into executable Python objects using the Pipe AP
 
 1. **Parse Script**: Convert text to AST using `script_parser`
 2. **Resolve Constants**: Substitute constant values 
-3. **Create Runtime**: Initialize shared state component
-4. **Compile Components**: Transform AST nodes to Pipe API objects
-5. **Build Pipeline**: Connect components using `|` operator
+3. **Check Types**: Check every link of the script against the components' [declared input and output types](types.md), before any component is constructed; a definite mismatch is a `PipeTypeWarning` (or a `CompileError` with `type_check = "error"`) naming its line and column
+4. **Create Runtime**: Initialize shared state component
+5. **Compile Components**: Transform AST nodes to Pipe API objects
+6. **Build Pipeline**: Connect components using `|` operator
 
 The compiler uses Python's `@singledispatch` to route different AST node types (pipelines, loops, etc.) to specialized compilation functions. A `RuntimeComponent` holds shared state such as variables and constants across the pipeline.
 
@@ -386,11 +387,17 @@ python -m talkpipe.app.chatterlang_script --script "INPUT FROM echo[data='Hello'
 - Logger configuration
 - Error handling and reporting
 
-### 2. Web-Based Workbench
+### 2. ChatterLang Composer
+
+**Package**: `src/talkpipe/app/composer/` (install `talkpipe[composer]`)
+
+A desktop application that edits a ChatterLang script as a drawing: sources and segments on a canvas, forks, loops and variables as shapes, parameters in a form, and the script always shown beside it. Its component list marks which segments fit after the selected step, from their declared types. See [ChatterLang Composer](../api-reference/chatterlang-composer.md).
+
+### 3. Web-Based Workbench (deprecated)
 
 **File**: `src/talkpipe/app/chatterlang_workbench.py`
 
-Interactive development environment with:
+Deprecated in favour of the Composer and to be removed in a future release. Interactive development environment with:
 
 **Features**:
 - Script editor with syntax highlighting
@@ -420,7 +427,7 @@ if is_interactive:
     # Stream results back to client
 ```
 
-### 3. HTTP Server for Data Processing
+### 4. HTTP Server for Data Processing
 
 **File**: `src/talkpipe/app/chatterlang_serve.py`
 
@@ -470,7 +477,7 @@ ChatterLang scripts can be embedded in web applications, command-line tools, and
 
 ### 5. Debugging Support
 
-The compilation process provides clear error messages and the workbench offers interactive debugging capabilities.
+The compilation process provides clear error messages, with the line and column of the problem, and checks the script against the components' declared types before running anything. The Composer marks a step that does not fit what it receives, and its Problems tab lists them.
 
 ## Implementation Patterns
 

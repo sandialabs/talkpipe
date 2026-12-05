@@ -78,6 +78,7 @@ For each discovered component, extracts:
 - **Package Location**: Dotted module path
 - **Base Classes**: For class-based components
 - **Parameters**: Function/constructor arguments with types and defaults
+- **Requires / Emits** (generator only): what the component needs of the items it receives and the type of the items it emits, with its default parameters, for a component that [declares its types](../architecture/types.md)
 - **Docstrings**: Complete documentation with HTML formatting preserved
 
 #### Output Formats

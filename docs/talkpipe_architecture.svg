@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" font-family="Helvetica, Arial, sans-serif">
+  <!-- TalkPipe's layers, top to bottom: what you use, what it is built from.
+       Edit by hand; GitHub and Gitea show the SVG as it is. -->
+  <defs>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="120%">
+      <feDropShadow dx="2" dy="3" stdDeviation="2.5" flood-color="#000" flood-opacity="0.18"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+    </marker>
+    <style>
+      .title { font-size: 38px; font-weight: 700; fill: #111827; }
+      .subtitle { font-size: 17px; fill: #4b5563; }
+      .layer { stroke-width: 2.5; }
+      .name { font-size: 22px; font-weight: 700; fill: #111827; }
+      .note { font-size: 15px; font-style: italic; fill: #4b5563; }
+      .chip { fill: #ffffff; stroke: #374151; stroke-width: 1.2; }
+      .chiptext { font-size: 16px; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; fill: #111827; }
+      .hero { fill: #4453b8; stroke: #2f3b8f; stroke-width: 1.5; }
+      .herotext { font-size: 17px; font-weight: 700; fill: #ffffff; font-family: Helvetica, Arial, sans-serif; }
+      .flow { stroke: #4b5563; stroke-width: 2.5; fill: none; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="760" rx="10" fill="#ffffff"/>
+
+  <text x="600" y="58" text-anchor="middle" class="title">How TalkPipe Is Organized</text>
+  <text x="600" y="88" text-anchor="middle" class="subtitle">Start at the top with an application; drop down a layer whenever you need more control.</text>
+
+  <!-- Applications -->
+  <rect x="60" y="115" width="1080" height="135" rx="12" class="layer" fill="#fde8e8" stroke="#c53030" filter="url(#shadow)"/>
+  <text x="90" y="150" class="name">Applications</text>
+  <text x="1110" y="150" text-anchor="end" class="note">build, run and serve pipelines</text>
+  <rect x="90" y="172" width="250" height="52" rx="9" class="hero" filter="url(#shadow)"/>
+  <text x="215" y="204" text-anchor="middle" class="herotext">Composer: drag and drop</text>
+  <rect x="370" y="178" width="200" height="40" rx="7" class="chip"/>
+  <text x="470" y="204" text-anchor="middle" class="chiptext">chatterlang_serve</text>
+  <rect x="595" y="178" width="210" height="40" rx="7" class="chip"/>
+  <text x="700" y="204" text-anchor="middle" class="chiptext">chatterlang_script</text>
+  <rect x="830" y="178" width="280" height="40" rx="7" class="chip"/>
+  <text x="970" y="204" text-anchor="middle" class="chiptext">your own Python, Jupyter</text>
+
+  <!-- Layer 3 -->
+  <rect x="60" y="290" width="1080" height="120" rx="12" class="layer" fill="#e0e4fb" stroke="#4453b8" filter="url(#shadow)"/>
+  <text x="90" y="325" class="name">Ready-made pipelines</text>
+  <text x="1110" y="325" text-anchor="end" class="note">complete workflows in one step</text>
+  <rect x="90" y="345" width="190" height="40" rx="7" class="chip"/>
+  <text x="185" y="371" text-anchor="middle" class="chiptext">RAG answers</text>
+  <rect x="305" y="345" width="270" height="40" rx="7" class="chip"/>
+  <text x="440" y="371" text-anchor="middle" class="chiptext">RAG yes/no and scores</text>
+  <rect x="600" y="345" width="270" height="40" rx="7" class="chip"/>
+  <text x="735" y="371" text-anchor="middle" class="chiptext">makevectordatabase</text>
+  <rect x="895" y="345" width="215" height="40" rx="7" class="chip"/>
+  <text x="1002" y="371" text-anchor="middle" class="chiptext">serverag</text>
+
+  <!-- Layer 2 -->
+  <rect x="60" y="450" width="1080" height="120" rx="12" class="layer" fill="#ddf5e4" stroke="#1f9d55" filter="url(#shadow)"/>
+  <text x="90" y="485" class="name">AI and data building blocks</text>
+  <text x="1110" y="485" text-anchor="end" class="note">sources and segments</text>
+  <rect x="90" y="505" width="150" height="40" rx="7" class="chip"/>
+  <text x="165" y="531" text-anchor="middle" class="chiptext">LLM prompts</text>
+  <rect x="260" y="505" width="150" height="40" rx="7" class="chip"/>
+  <text x="335" y="531" text-anchor="middle" class="chiptext">embeddings</text>
+  <rect x="430" y="505" width="190" height="40" rx="7" class="chip"/>
+  <text x="525" y="531" text-anchor="middle" class="chiptext">vector search</text>
+  <rect x="640" y="505" width="210" height="40" rx="7" class="chip"/>
+  <text x="745" y="531" text-anchor="middle" class="chiptext">full-text search</text>
+  <rect x="870" y="505" width="240" height="40" rx="7" class="chip"/>
+  <text x="990" y="531" text-anchor="middle" class="chiptext">files, web, data</text>
+
+  <!-- Layer 1 -->
+  <rect x="60" y="610" width="1080" height="120" rx="12" class="layer" fill="#fdefd9" stroke="#b0561a" filter="url(#shadow)"/>
+  <text x="90" y="645" class="name">Foundation</text>
+  <text x="1110" y="645" text-anchor="end" class="note">one model of a pipeline, two languages</text>
+  <rect x="90" y="665" width="250" height="40" rx="7" class="chip"/>
+  <text x="215" y="691" text-anchor="middle" class="chiptext">Pipe API (Python |)</text>
+  <rect x="360" y="665" width="200" height="40" rx="7" class="chip"/>
+  <text x="460" y="691" text-anchor="middle" class="chiptext">ChatterLang</text>
+  <rect x="580" y="665" width="250" height="40" rx="7" class="chip"/>
+  <text x="705" y="691" text-anchor="middle" class="chiptext">declared item types</text>
+  <rect x="850" y="665" width="260" height="40" rx="7" class="chip"/>
+  <text x="980" y="691" text-anchor="middle" class="chiptext">forks, loops, variables</text>
+
+  <!-- each layer is built from the one below -->
+  <path d="M600 608 L600 574" class="flow" marker-end="url(#arrow)"/>
+  <path d="M600 448 L600 414" class="flow" marker-end="url(#arrow)"/>
+  <path d="M600 288 L600 254" class="flow" marker-end="url(#arrow)"/>
+</svg>

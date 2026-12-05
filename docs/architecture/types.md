@@ -10,6 +10,18 @@ to receive. TalkPipe uses those declarations to
 - list the segments that can come next, with the parameters that make each
   one fit.
 
+The same answers serve two kinds of builder. A **person** sees them in the
+[ChatterLang Composer](../api-reference/chatterlang-composer.md), whose
+component list marks each segment green (fits), amber (may fit) or red (does
+not fit) for the selected step, and on the command line, where a mismatch is
+reported at its line and column before anything runs. An **AI agent** gets
+them from `talkpipe.catalog` as plain data: instead of guessing at a
+component's parameters from its docstring, it can ask which segments can
+follow what it has so far, take the suggested parameters, and compile the
+result with `type_check = "error"` to confirm the whole pipeline before
+running it (see [What can come next](#what-can-come-next) and
+[Building a pipeline step by step](#building-a-pipeline-step-by-step)).
+
 Declaring is optional. **A component that declares nothing is *unknown*: it
 is never reported, and everything piped to or from it is accepted**, exactly
 as before this existed. Nothing here changes how a pipeline runs.
@@ -628,7 +640,44 @@ candidates = catalog.can_follow(upstream, include_unknown=False)
 print(catalog.describe_candidates(candidates[:5]))
 ```
 
-The same information is served by the workbench: each entry of
+The [ChatterLang Composer](../api-reference/chatterlang-composer.md) is
+built on these calls: the marks under **What can follow** come from
+`can_follow`, and the parameters it suggests for a segment come from that
+candidate's `params`.
+
+### Building a pipeline step by step
+
+An agent (or a script that generates pipelines) can grow one valid step at a
+time: ask what fits, choose by name, append the suggested ChatterLang, and
+repeat. The final compile with the type check set to error confirms the whole
+script before anything is constructed:
+
+```python
+from talkpipe import catalog
+from talkpipe.chatterlang import compile
+from talkpipe.util.config import get_config
+
+script = 'INPUT FROM echo[data="3,1,2"] | cast[cast_type="int"]'
+for wanted in ("scale", "toDict"):
+    candidates = catalog.can_follow(script, include_unknown=False)
+    step = next(c for c in candidates if c.name == wanted)
+    script += " | " + step.chatterlang()
+print(script)
+
+config = get_config()
+previous = config.get("type_check")
+config["type_check"] = "error"
+try:
+    pipeline = compile(script)  # raises CompileError on a definite mismatch
+finally:
+    config["type_check"] = previous
+```
+
+In a real agent the choice between candidates is the model's: give it
+`catalog.describe_candidates(candidates)`, one line per candidate with its
+parameters and what it would emit, and parse the name it picks.
+
+The deprecated workbench serves the same information over HTTP: each entry of
 `/api/reference` carries `input`, `output` (with field roles), `shape_params`
 and `declared`; `/api/lint` reports mismatches as `kind: "type"` diagnostics
 at their line and column; and the next-component suggestions are limited to

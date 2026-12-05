@@ -10,16 +10,23 @@ so the app also works as a way to learn the language.
 To start it: `pip install "talkpipe[composer]"`, then `chatterlang_composer`
 (details under [Install](#install)), and follow [A first pipeline](#a-first-pipeline).
 
-![The composer with a two-pipeline retrieval workflow: one pipeline indexes documents, the other answers typed questions. The component list marks which search segments fit after the selected embedding step.](images/chatterlang-composer.png)
+![The composer with a three-chain workflow: one pipeline reads and splits reports into @passages, one scores the passages with a model, one embeds and stores them. Each step card shows the type of item it emits; the selected addToLanceDB step lists what it receives, needs and emits.](images/chatterlang-composer.png)
 
-*An indexing pipeline and a question-answering pipeline. `llmEmbed` is
-selected, so the component list shows which segments can take the vector it
-emits (green) and which cannot (red, struck through); the pane under the list
-explains the highlighted component before it is used.*
+*Reports are read and split into passages kept in the variable `@passages`;
+one pipeline has a model score each passage, the other embeds and stores
+them. Every card shows the type of item its step emits (`→ ExtractionResult
+{content: str, …}`), and `readFile`'s amber border says its input only *may*
+fit: `echo` emits plain strings, which may or may not be file paths.
+`addToLanceDB` is selected, so the panel on the right lists what it receives
+and needs, and the component list marks each search segment for the
+position after it: green fits, red (struck through) does not.*
 
 What makes it more than a diagram editor: talkpipe components declare what
 they require and what they emit, and the composer uses that to show **what
-can validly come next**.
+can validly come next**. The same declarations are available in code through
+`talkpipe.catalog`, so a script or an AI agent can ask the questions the
+composer answers on screen; see
+[Declared input and output types](../architecture/types.md).
 
 ## What you see
 

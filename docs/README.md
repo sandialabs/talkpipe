@@ -1,17 +1,23 @@
 # TalkPipe Documentation
 
-Welcome to the TalkPipe documentation! This directory contains guides, API references, and examples for using TalkPipe effectively.
+TalkPipe builds AI workflows as pipelines: chains of small steps that stream items from one to the next. You can draw a pipeline in the **ChatterLang Composer**, write it as a **ChatterLang** script, or code it in **Python** with the Pipe API; all three build the same thing. Every step declares what it takes and what it emits, so TalkPipe can show what fits next and catch a mismatch before anything runs, for a person at the Composer or an agent assembling a pipeline in code.
 
 ## Quick Navigation
 
 ### 🚀 [Getting Started](quickstart.md)
 New to TalkPipe? Start here for installation, basic concepts, and your first pipeline.
 
+### 🎨 [ChatterLang Composer](api-reference/chatterlang-composer.md)
+Prefer to build by drag and drop? The Composer is a desktop app: place steps on a canvas, see which ones fit after the step you selected, fill in a form, and run or serve the result. Its Recipes tab has working starters, and the ChatterLang script is always shown beside the drawing (`pip install "talkpipe[composer]"`).
+
+### 🔎 [Declared input and output types](architecture/types.md)
+What each component takes and emits, the check that runs when a pipeline is put together, and `talkpipe.catalog`, which tells an editor or an AI agent which segments can come next and with which parameters.
+
 ### 📖 [RAG Commands](guides/makevectordatabase-and-serverag.md)
 Create vector databases and run RAG servers in two commands: `makevectordatabase` and `serverag`.
 
 ### 📂 [Reading, chunking and searching documents](guides/ingestion-and-search.md)
-List and read a folder of mixed files (text, Markdown, PDF, Word, CSV, JSON), cut them into passages and choose the sizes, then search them with Whoosh keywords, a LanceDB vector database, or a RAG answer.
+List and read a folder of mixed files (text, Markdown, PDF, Word, CSV, JSON), cut them into passages and choose the sizes, then search them with SQLite full-text search, a LanceDB vector database, or a RAG answer.
 
 ### ⚙️ [Model and source configuration](guides/model-and-source-configuration.md)
 The supported LLM providers — Ollama, OpenAI, and Anthropic for chat; Ollama, OpenAI, and in-process model2vec for embeddings — what each needs, and how to select one per segment, in `~/.talkpipe.toml`, or with environment variables.
@@ -31,11 +37,11 @@ Real-world usage examples and tutorials:
 
 ### 📚 [API Reference](api-reference/)
 Complete documentation for all TalkPipe commands and components:
-- [chatterlang_serve](api-reference/chatterlang-server.md) - Run a script as an API endpoint with a customizable web interface
 - [ChatterLang Composer](api-reference/chatterlang-composer.md) - Desktop application for building, running and serving pipelines by drag and drop (`talkpipe[composer]`)
+- [chatterlang_serve](api-reference/chatterlang-server.md) - Run a script as an API endpoint with a customizable web interface
 - [ChatterLang Workbench](api-reference/chatterlang-workbench.md) - Deprecated browser-based editor; use the Composer
 - [ChatterLang Script Runner](api-reference/chatterlang-script.md) - Run a script from the command line
-- [Documentation Generator](api-reference/talkpipe-ref.md) - Generate reference documentation for Segments and Sources
+- [Documentation Generator](api-reference/talkpipe-ref.md) - Browse or generate reference documentation for every segment and source; the generated reference includes what each one requires and emits
 - [Plugin Manager](api-reference/talkpipe-plugin-manager.md) - Manage and inspect TalkPipe plugins
 - [Lazy loading](api-reference/lazy-loading.md) - How the registry imports a component's module only when it is named
 

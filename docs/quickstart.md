@@ -1,6 +1,6 @@
 # Getting Started with TalkPipe
 
-This guide takes you from installation to a working pipeline. You can start with **no LLM**—the first examples work with the base install—then add LLM support when you're ready.
+This guide takes you from installation to a working pipeline. You can start with **no LLM**—the first examples work with the base install—then add LLM support when you're ready. Prefer to build by drag and drop? See [Build it by drag and drop](#build-it-by-drag-and-drop) for the ChatterLang Composer.
 
 ## Installation
 
@@ -39,6 +39,7 @@ glob and the command fails with "no matches found" before pip runs.
 | `model2vec` | `model2vec` package for in-process static embeddings |
 | `pypdf` | `pypdf` for PDF text extraction |
 | `all` | All of the above, plus `Pillow` for images |
+| `composer` | `PySide6` for the drag-and-drop ChatterLang Composer (not part of `all`) |
 
 Which provider needs what (servers, API keys) and how to select one is summarized under [LLM providers](guides/model-and-source-configuration.md#llm-providers).
 
@@ -49,12 +50,15 @@ A **pipeline** is a chain of components joined with `|`, through which items flo
 - A **source** starts the pipeline by producing items (`echo` emits the values you give it; others read files, feeds, or prompts).
 - A **segment** receives the items from the step before it, transforms, filters, or acts on them, and passes the results on (`cast`, `print`, `llmPrompt`, …).
 
-TalkPipe provides two ways to write the same pipeline:
+TalkPipe provides three ways to build the same pipeline:
 
-- **Pipe API**: pure Python, using the `|` operator on component objects (the docs also call this the *internal DSL*, a mini-language embedded in Python)
+- **ChatterLang Composer**: a desktop app where you draw the pipeline on a canvas; it shows the ChatterLang it stands for as you go
 - **ChatterLang**: a concise text syntax you can keep in a string or a file (the *external DSL*, a small language of its own)
+- **Pipe API**: pure Python, using the `|` operator on component objects (the docs also call this the *internal DSL*, a mini-language embedded in Python)
 
-Both use the same components and can be mixed.
+All three use the same components and can be mixed.
+
+Every component also **declares what it takes and what it emits**: `cast[cast_type="int"]` emits integers, `readFile` takes file paths and emits records with `content`, `source` and `title`. TalkPipe checks each link against those declarations when the pipeline is put together, before anything runs, and uses them to suggest what can come next (see [Mistakes caught before running](#mistakes-caught-before-running)).
 
 > **One word, two meanings:** a pipeline *source* is the component that starts a pipeline. The `source="..."` *parameter* on LLM segments is unrelated: it names the model provider (`"ollama"`, `"openai"`, `"anthropic"`).
 
@@ -103,6 +107,44 @@ script = 'INPUT FROM echo[data="1,2,hello,3,4"] | cast[cast_type="int"] | print'
 pipeline = compiler.compile(script).as_function(single_out=False)
 pipeline()  # Skips "hello", prints 1, 2, 3, 4
 ```
+
+### Mistakes caught before running
+
+`scale` multiplies numbers. Pipe text into it and TalkPipe says so when the script is compiled, before a single item flows:
+
+```bash
+chatterlang_script --script 'INPUT FROM echo[data="3,1,2"] | scale[multiplier=10] | print'
+```
+
+```
+WARNING:talkpipe.chatterlang.compiler:ChatterLang, line 1, column 33: scale needs int | float in the incoming item, but receives str. Convert it first, e.g. cast[cast_type="int"]. ...
+```
+
+By default the pipeline then runs anyway (and Python "multiplies" each string by repeating it). To make a mismatch stop the build instead, set `type_check = "error"` in `~/.talkpipe.toml` or `TALKPIPE_type_check=error` in the environment; in Python the compile then raises `CompileError` with the same line and column. Only a definite mismatch is reported: a component that declares nothing, such as a segment of your own without type annotations, is never flagged. [Declared input and output types](architecture/types.md) covers what is checked.
+
+### What can come next
+
+The same declarations answer "what could I put after this?", for you or for an AI agent building a pipeline:
+
+```python
+from talkpipe import catalog
+
+upstream = 'INPUT FROM echo[data="3,1,2"] | cast[cast_type="int"]'
+candidates = catalog.can_follow(upstream, include_unknown=False)
+names = {c.name for c in candidates}
+print("scale" in names, "readFile" in names)  # True False: numbers can be scaled, not opened as files
+```
+
+Each candidate carries the parameters that make it fit (`candidate.chatterlang()`) and what the pipeline would emit with it added (`candidate.emits`). The Composer shows the same answer as green, amber and red marks on its component list.
+
+## Build it by drag and drop
+
+```bash
+pip install "talkpipe[composer]"
+chatterlang_composer
+```
+
+The Composer opens with an empty canvas. Open the **Recipes** tab (beside **Selected step**) and pick one, or drag `echo` from **Components** onto the canvas, select it, and look at the list again: every segment is now marked green (fits after `echo`), amber (may fit) or red (does not). Drag `print` next to it, link the two, and press **Run** (F5). The script panel at the bottom shows the ChatterLang you built; paste a script there with **Paste Script** to see it drawn. [ChatterLang Composer](api-reference/chatterlang-composer.md) walks through a first pipeline step by step.
 
 ## Local Syntax Sandbox (No LLM Backend Needed)
 
@@ -219,8 +261,8 @@ so a configuration mistake shows up immediately rather than on the first query.
 
 ### Learn the Tools
 
-- **[chatterlang_serve](api-reference/chatterlang-server.md)** - Web APIs and forms
 - **[chatterlang_composer](api-reference/chatterlang-composer.md)** - Build pipelines by drag and drop (`pip install "talkpipe[composer]"`)
+- **[chatterlang_serve](api-reference/chatterlang-server.md)** - Web APIs and forms
 - **[chatterlang_workbench](api-reference/chatterlang-workbench.md)** - Deprecated; use chatterlang_composer
 - **[chatterlang_script](api-reference/chatterlang-script.md)** - Run scripts from files
 
@@ -231,7 +273,7 @@ chatterlang_reference_browser      # interactive: list, search <term>, show <nam
 chatterlang_reference_generator    # writes chatterlang_ref.html and chatterlang_ref.txt
 ```
 
-Both list every source and segment installed, with its description and parameters; see [reference tools](api-reference/talkpipe-ref.md). The [ChatterLang reference](architecture/chatterlang.md) covers the language itself (variables, constants, loops).
+Both list every source and segment installed, with its description and parameters (the generated reference also says what each one requires and emits); see [reference tools](api-reference/talkpipe-ref.md). The [ChatterLang reference](architecture/chatterlang.md) covers the language itself (variables, constants, loops).
 
 ### Explore Tutorials
 

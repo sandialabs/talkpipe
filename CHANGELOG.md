@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Documentation leads with the Composer and the declared types.** The
+  README opens with what TalkPipe is for, a new Composer screenshot, a
+  section on pipelines that know their types (the check before running,
+  what fits next, and `talkpipe.catalog` for agents), and the layer
+  diagram, now an SVG, ordered from the applications down to the
+  foundation. Getting started adds the type check, `can_follow` and a
+  drag-and-drop start; the types guide shows an agent growing a pipeline
+  one valid step at a time.
 - **Declared types match what the components do.** An audit of every
   source and segment found a few declarations that said less than the code:
   `fillNull`, `regexReplace` on a field, `makeVectorDatabase`, and

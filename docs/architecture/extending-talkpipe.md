@@ -36,6 +36,8 @@ print(list(fn()))
 
 Both `print` calls show `[10, 20, 30]`.
 
+The item annotations are more than documentation. TalkPipe reads them as the segment's **declared input and output types**: annotated `Iterator[Any]`, `doubleEach` accepts anything and promises nothing, so it is never flagged and fits anywhere. Annotate it `items: Iterable[int] -> Iterator[int]` and the compiler warns when text is piped into it, the [ChatterLang Composer](../api-reference/chatterlang-composer.md) marks it green only after steps that emit numbers, and `talkpipe.catalog.can_follow` offers it to an agent in the same places. When the output depends on a parameter such as `set_as`, use `@declare_io` instead; [Declared input and output types](types.md#declaring-a-component) shows both.
+
 To use a one-file segment like this from the command-line tools without packaging it, save the definition (the imports and the decorated function) as, say, `my_segments.py` and pass `--load-module my_segments.py` to `chatterlang_script` or `chatterlang_serve` (in [ChatterLang Composer](../api-reference/chatterlang-composer.md#components-of-your-own), name it under Run with Config or Edit ▸ Settings ▸ Extra modules); the file is imported first, so `doubleEach` is registered before the script compiles.
 
 Calling a pipeline (`pipeline()`) or a compiled script (`fn()`) directly returns a lazy generator, which is why both calls above are wrapped in `list(...)`. The README examples use `.as_function()` instead, which wraps the same call in a plain function that returns a list (or a single value with `single_out=True`).

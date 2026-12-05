@@ -6,15 +6,25 @@
 [![CI](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml)
 [![codecov](https://codecov.io/gh/sandialabs/talkpipe/graph/badge.svg)](https://codecov.io/gh/sandialabs/talkpipe)
 
-**Build and iterate on AI workflows efficiently.**
+**Build AI workflows you can see, check and ship.**
 
-TalkPipe is a Python toolkit for creating, testing, and deploying workflows that combine generative AI with your data and tools. Write pipelines in **Python** (the Pipe API, chaining steps with `|`) or in **ChatterLang** (a concise text DSL) — both use the same building blocks, with LLMs as one tool among many. Pipelines are **streaming generators**, so large datasets flow through without being loaded into memory, and a pipeline defined once can run from Python, Jupyter, Docker, `chatterlang_script`, or `chatterlang_serve`.
+"Read these reports, have a model score every passage, keep the risky ones, and index everything for search." In TalkPipe that is a **pipeline**: a chain of small steps, each taking items from the one before and handing its results to the next. Build it whichever way suits you:
 
-**Who it's for:** engineers and researchers who want scriptable AI pipelines — RAG, batch scoring, web ingestion, agents, and automation — without giving up normal Python when they need it. If your primary model is a large prebuilt agent platform or GUI-first orchestration, another tool may fit better (or layer one on top); TalkPipe stays close to code and scripts.
+- **Draw it** in the **ChatterLang Composer**, a desktop app: drag steps onto a canvas, link them, fill in a form, press Run.
+- **Write it** as a short **ChatterLang** script, the text form the Composer shows as you draw.
+- **Code it** in **Python**, chaining the same steps with `|`.
 
-**Typical vertical flow:** ingest → chunk/embed → index (for example LanceDB) → retrieve → prompt → answer, then expose the same script with `chatterlang_serve` if you want an API. See **[Example 5: RAG pipeline](#example-5-rag-pipeline-with-vector-database)** for a full walkthrough.
+All three are the same pipeline. A script runs from the command line, from Python or Jupyter, or behind a web API, and because pipelines stream, a million documents flow through without being loaded into memory.
 
-This README is a high-level overview. Use the **[documentation map](#documentation)** below or the [documentation hub](docs/README.md) for depth.
+**Every step says what it takes and what it gives.** `readFile` takes file paths and emits records with `content`, `source` and `title`; `llmScore` emits a score and an explanation, or adds them to the record it was given. TalkPipe uses these declared types to show **what can come next** while you build, and to point out a step that cannot work **before anything runs**, with the line and column of the mistake. That works the same whether you are dragging steps onto a canvas or an AI agent is assembling the pipeline for you.
+
+<center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: three short pipelines on a canvas, each step card showing the type of item it emits, the selected step's received and emitted types in the side panel, and the component list marking which search segments fit after it"></center>
+
+*The Composer: reports are read and split into passages, one pipeline scores them with a model and another embeds and stores them. Each card shows what its step emits; the list on the left marks in green what fits after the selected step and in red what does not; the ChatterLang script underneath is always in step with the drawing.*
+
+**Who it's for:** engineers, researchers and analysts who want AI pipelines (RAG, batch scoring, document and web ingestion, agents, automation) that they can read, rerun and hand to someone else, without giving up ordinary Python when they need it. TalkPipe stays close to code and scripts; the Composer is a way into them, not a replacement.
+
+This README is an overview. The **[documentation map](#documentation)** below and the [documentation hub](docs/README.md) go deeper.
 
 ## Try It in a Minute
 
@@ -31,26 +41,72 @@ chatterlang_script --script 'INPUT FROM echo[data="3,1,2"] | cast[cast_type="int
 20
 ```
 
-That one line is a complete **pipeline** written in ChatterLang: a **source** (`echo`, which starts the stream — here with three items) followed by **segments** (`cast`, `scale`, `print`), each of which transforms the items flowing past and hands them to the next through `|`. Every TalkPipe feature — LLM calls, document loading, vector search — is another source or segment you drop into the same chain. The **[Quick Start](#quick-start)** below runs the same kind of pipeline from Python and adds an LLM; **[Getting started](docs/quickstart.md)** is the step-by-step version.
+That one line is a complete **pipeline** written in ChatterLang: a **source** (`echo`, which starts the stream, here with three items) followed by **segments** (`cast`, `scale`, `print`), each of which transforms the items flowing past and hands them to the next through `|`. Every TalkPipe feature (LLM calls, document loading, vector search) is another source or segment you drop into the same chain.
+
+Now leave out the `cast`:
+
+```bash
+chatterlang_script --script 'INPUT FROM echo[data="3,1,2"] | scale[multiplier=10] | print'
+```
+
+Before anything runs, TalkPipe warns: `line 1, column 33: scale needs int | float in the incoming item, but receives str. Convert it first, e.g. cast[cast_type="int"].` By default it then runs anyway, and you get `3333333333`: Python "multiplied" the text by repeating it ten times. Add `TALKPIPE_type_check=error` in front of the command and it stops at the warning instead. That is the type check at work.
+
+To build the same thing by drag and drop, install the Composer and pick a starter from its **Recipes** tab:
+
+```bash
+pip install "talkpipe[composer]"   # while the Composer is in pre-release: pip install --pre "talkpipe[composer]"
+chatterlang_composer
+```
+
+The **[Quick Start](#quick-start)** below runs pipelines from Python and adds an LLM; **[Getting started](docs/quickstart.md)** is the step-by-step version.
+
+## Pipelines That Know Their Types
+
+Every built-in source and segment declares the kind of item it accepts and the kind it emits, down to the fields of a record and which of them is the main content. A segment you write declares itself from its type annotations. From those declarations TalkPipe can:
+
+- **Catch mistakes before anything runs.** Piping text into `scale`, reading a field the items cannot have, or adding a field to a plain string is reported when the pipeline is put together, at its line and column, instead of minutes into a run. By default it is a warning; set `type_check = "error"` to make it stop the build.
+- **Show what fits next.** The Composer marks every component green (fits), amber (may fit) or red (does not fit) for the step you select, and fills in the parameters that make it fit, such as which field to read.
+- **Tell an agent what it can build.** `talkpipe.catalog` answers the same questions in code: what a component takes and emits (`signature_of`), what an upstream pipeline produces (`emitted_type`), and which segments can follow it, with the parameters to use (`can_follow`). An agent can grow a pipeline one valid step at a time, then compile it with the type check set to error to confirm it before running anything.
+
+```python
+from talkpipe import catalog
+
+upstream = 'INPUT FROM echo[data="report.pdf"] | readFile'
+candidates = catalog.can_follow(upstream, include_unknown=False)
+chosen = [c for c in candidates if c.name in ("llmPrompt", "llmScore", "splitText")]
+print(catalog.describe_candidates(chosen))
+```
+
+```
+llmPrompt[field="content"] -> str
+llmScore[field="content"] -> Score {explanation: str, score: int}
+splitText[field="content"] -> str
+```
+
+Each candidate comes with the parameters that make it fit (`field="content"`, the record's main text) and what the pipeline would emit with it added; segments that cannot take a `readFile` record, such as `scale`, are not offered.
+
+Declaring types is optional: a component that declares nothing is simply not checked, and nothing about how pipelines run changes. See **[Declared input and output types](docs/architecture/types.md)**.
 
 ## What Can You Do With TalkPipe?
 
 - **Chat with LLMs** - Create multi-turn conversations with OpenAI, Ollama, or Anthropic models in just a few lines of code
-- **Process Documents** - Extract text from PDFs, analyze research papers, score content relevance
+- **Process Documents** - Extract text from PDFs and Word files, analyze research papers, score content relevance
 - **Build RAG Pipelines** - Create end-to-end Retrieval-Augmented Generation workflows with vector databases
+- **Search Your Data** - Full-text search on SQLite (built in) and vector search on LanceDB
 - **Analyze Web Content** - Download web pages (respecting robots.txt), extract readable text, and summarize
 - **Build Data Pipelines** - Chain together data transformations, filtering, and analysis with Unix-like simplicity
-- **Deploy Anywhere** - Run in Jupyter notebooks, as Docker containers, or as standalone Python applications
+- **Deploy Anywhere** - Run in Jupyter notebooks, as Docker containers, as web APIs, or as standalone Python applications
 
 ## How TalkPipe Is Organized
 
-<center><img src="docs/talkpipe_architecture.png" width=700></center>
+<center><img src="docs/talkpipe_architecture.svg" width=760 alt="TalkPipe's layers, top to bottom: applications (the Composer, chatterlang_serve, chatterlang_script, your own Python), ready-made pipelines, AI and data building blocks, and the foundation (Pipe API, ChatterLang, declared item types, forks, loops and variables)"></center>
 
-Three layers; use any mix of them in one project:
+Start at the top and go down a layer whenever you need more control; one project can use all of them:
 
-- **Pipe and ChatterLang** — Chain **sources** (which produce items), **segments** (which transform them), and sinks (segments such as `print` that write items somewhere) with `|` in Python, or write **ChatterLang** scripts for the same concepts (easy to drive from env vars and CI). One word does double duty: a pipeline *source* starts a pipeline, while the `source="ollama"` *parameter* on LLM segments names the model provider.
-- **AI and data primitives** — LLMs, full-text search, and vector databases behind one style of component.
-- **Pipelines and applications** — Higher-level RAG-style pieces plus CLIs and web apps.
+- **Applications** — the Composer for building by drag and drop, `chatterlang_script` and `chatterlang_serve` for running a script from the command line or behind a web API, and your own Python or Jupyter code.
+- **Ready-made pipelines** — complete workflows in one step: RAG answers (`ragToText`, `ragToBinaryAnswer`, `ragToScore`), and `makevectordatabase` and `serverag` for a vector database and a question-answering server in two commands.
+- **AI and data building blocks** — the sources and segments: LLM prompts, embeddings, vector and full-text search, and file, web and data handling, all in one style of component.
+- **Foundation** — one model of a pipeline in two languages: the Pipe API (Python, chaining with `|`) and ChatterLang (text), with the declared item types and the forks, loops and variables both share. **Sources** produce items, **segments** transform them, and sinks are segments such as `print` that write items somewhere. One word does double duty: a pipeline *source* starts a pipeline, while the `source="ollama"` *parameter* on LLM segments names the model provider.
 
 For the full story, see **[Architecture](docs/architecture/)**.
 
@@ -59,14 +115,7 @@ For the full story, see **[Architecture](docs/architecture/)**.
 Entry points for different usage scenarios, from interactive development to production deployment:
 
 - **[chatterlang_composer](docs/api-reference/chatterlang-composer.md)**
-  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, and the workflow runs or is served from the same window. The ChatterLang script is always shown. Install it with `pip install "talkpipe[composer]"`; its desktop toolkit is not part of `talkpipe[all]`.
-
-<center><img src="docs/api-reference/images/chatterlang-composer.png" width=700 alt="ChatterLang Composer: two pipelines on a canvas, the component list marking which segments fit after the selected step"></center>
-
-- **[chatterlang_workbench](docs/api-reference/chatterlang-workbench.md)** *(deprecated; use chatterlang_composer)*
-  A browser-based IDE for writing, testing, and running ChatterLang scripts: editor with autocomplete and live error checking, real-time execution, pipeline save/load, next-component suggestions, logging, and documentation lookup.
-
-<center><img src="docs/chatterlang_workbench_screenshot.png" width=700 alt="ChatterLang Workbench: pipeline editor with autocomplete, next-component suggestions, and pipeline output"></center>
+  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, recipes give a starting point, and the workflow runs or is served from the same window. The ChatterLang script is always shown, so it doubles as a way to learn the language. Install it with `pip install "talkpipe[composer]"`; its desktop toolkit is not part of `talkpipe[all]`.
 
 - **[chatterlang_script](docs/api-reference/chatterlang-script.md)**
   Runs ChatterLang scripts from files or directly from the command line, for batch processing and automation.
@@ -78,10 +127,13 @@ Entry points for different usage scenarios, from interactive development to prod
   Create vector databases from documents and run RAG web servers in two commands—no scripts required.
 
 - **[chatterlang_reference_browser & chatterlang_reference_generator](docs/api-reference/talkpipe-ref.md)**
-  Browse installed ChatterLang sources and segments interactively, or generate reference documentation for all of them in HTML and text formats.
+  Browse installed ChatterLang sources and segments interactively, or generate reference documentation for all of them in HTML and text formats, including what each one requires and emits.
 
 - **[talkpipe_plugins](docs/api-reference/talkpipe-plugin-manager.md)**
   View and manage plugins. TalkPipe's plugin system lets developers register their own sources and segments, so the ecosystem can grow through community contributions and domain-specific extensions.
+
+- **[chatterlang_workbench](docs/api-reference/chatterlang-workbench.md)** *(deprecated; use chatterlang_composer)*
+  The browser-based script editor, deprecated in favour of the Composer and to be removed in a future release.
 
 - **[Container images](docs/guides/container-images.md)**
   Pull release images from GitHub Container Registry (multi-platform on each GitHub release).
@@ -208,9 +260,44 @@ It prints the model's answer, along the lines of `TalkPipe is a Python toolkit f
 
 # Core Components
 
-## 1. The Pipe API (Internal DSL)
+The same pipeline can be drawn, written or coded. Start with whichever suits you and move between them as you go: the Composer shows the ChatterLang for what you draw, a ChatterLang script compiles to Pipe API objects, and a segment written in Python is available in all three.
 
-TalkPipe's Pipe API is a Pythonic way to build data pipelines using the `|` operator to chain components. It is an *internal DSL*: a small pipeline language made of ordinary Python objects, so it lives inside your Python code:
+## 1. The ChatterLang Composer (drag and drop)
+
+```bash
+pip install "talkpipe[composer]"
+chatterlang_composer
+```
+
+Drag sources and segments onto the canvas and link them; the component list marks what fits after the selected step, and the panel on the right edits its parameters and shows what it receives and emits. Forks, loops and variables are drawn too. **Run** executes the workflow and shows its output; **Serve** puts it behind a web form and API. The ChatterLang script is always visible below the canvas, and **Paste Script** or **File ▸ Import Script** turns an existing script into a drawing. To start from something that works, open the **Recipes** tab: a chat, a file summarizer, scoring, a news digest, indexing and asking your own documents, forks and loops.
+
+See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, keyboard use, plugins and settings.
+
+## 2. ChatterLang (External DSL)
+
+ChatterLang is the *external DSL*: a small language of its own, kept in a string or a file, with a Unix-like syntax for the same pipelines — perfect for rapid prototyping and experimentation. Run a script from the command line with `chatterlang_script --script '<script>'`, or compile it in Python with `compiler.compile('<script>')` as shown in the examples below:
+
+```bash
+chatterlang_script --script 'INPUT FROM echo[data="1,2,hello,3"] | cast[cast_type="int"] | print'
+```
+
+This prints `1`, `2`, and `3` on separate lines: `echo` splits its `data` on commas, and `cast` skips `hello`, which cannot be converted to an integer.
+
+### Key ChatterLang Features
+
+- **Variables**: Store intermediate results with `@variable_name`
+- **Constants**: Define reusable values with `CONST name = "value"`
+- **Loops**: Repeat operations with `LOOP n TIMES { ... }`
+- **Forks**: Send each item down several branches at once with `fork(a, b)`
+- **Multiple Pipelines**: Separate pipelines (and `CONST` definitions and `LOOP` blocks) with `;` — a newline alone does not end a statement, which is what lets one pipeline span several lines
+- **Configuration values**: Read a setting or command-line value with `$name`
+- **Type checking**: the compiler checks the whole script against the components' declared types before constructing anything, and reports a mismatch at its line and column
+
+The language reference, starting with a one-page [language at a glance](docs/architecture/chatterlang.md#the-language-at-a-glance), is in [ChatterLang](docs/architecture/chatterlang.md).
+
+## 3. The Pipe API (Internal DSL)
+
+TalkPipe's Pipe API is a Pythonic way to build the same pipelines using the `|` operator to chain components. It is an *internal DSL*: a small pipeline language made of ordinary Python objects, so it lives inside your Python code:
 
 <!-- doc-example: requires-ollama -->
 ```python
@@ -225,74 +312,38 @@ pipeline()  # Run the interactive pipeline (Ctrl+D to exit)
 
 ### Creating Custom Components
 
-Add new functionality with simple decorators:
+Add new functionality with simple decorators. Register the segment and it can be used from ChatterLang and the Composer as well:
 
 ```python
+from collections.abc import Iterable, Iterator
+
+from talkpipe.chatterlang import compiler, registry
 from talkpipe.pipe import core, io
 
-@core.segment()
-def uppercase(items):
-    """Convert each item to uppercase"""
-    for item in items:
-        yield item.upper()
-
-# Use it in a pipeline
-pipeline = io.echo(data="hello,world") | uppercase() | io.Print()
-result = pipeline.as_function(single_out=False)()
-
-# Output:
-# HELLO
-# WORLD
-# Returns: ['HELLO', 'WORLD']
-```
-
-## 2. ChatterLang (External DSL)
-
-ChatterLang is the *external DSL*: a small language of its own, kept in a string or a file, with a Unix-like syntax for the same pipelines — perfect for rapid prototyping and experimentation. Run a script from the command line with `chatterlang_script --script '<script>'`, or compile it in Python with `compiler.compile('<script>')` as shown in the examples below:
-
-```bash
-chatterlang_script --script 'INPUT FROM echo[data="1,2,hello,3"] | cast[cast_type="int"] | print'
-```
-
-This prints `1`, `2`, and `3` on separate lines: `echo` splits its `data` on commas, and `cast` skips `hello`, which cannot be converted to an integer.
-
-### Registering Custom Components for ChatterLang
-
-To make the `uppercase` segment from section 1 available in ChatterLang, register it with a decorator:
-
-```python
-from talkpipe.pipe import core
-from talkpipe.chatterlang import registry, compiler
 
 @registry.register_segment("uppercase")
 @core.segment()
-def uppercase(items):
+def uppercase(items: Iterable[str]) -> Iterator[str]:
     """Convert each item to uppercase"""
     for item in items:
         yield item.upper()
 
-# Now use it in ChatterLang scripts
-script = 'INPUT FROM echo[data="hello,world"] | uppercase | print'
-pipeline = compiler.compile(script).as_function(single_out=False)
-result = pipeline()
 
-# Output:
+# In Python
+pipeline = io.echo(data="hello,world") | uppercase() | io.Print()
+result = pipeline.as_function(single_out=False)()
+
+# In ChatterLang
+script = 'INPUT FROM echo[data="hello,world"] | uppercase | print'
+result = compiler.compile(script).as_function(single_out=False)()
+
+# Output (twice):
 # HELLO
 # WORLD
 # Returns: ['HELLO', 'WORLD']
 ```
 
-The `@registry.register_segment()` decorator makes your component discoverable by ChatterLang's compiler, so scripts can use it alongside built-in segments.
-
-### Key ChatterLang Features
-
-- **Variables**: Store intermediate results with `@variable_name`
-- **Constants**: Define reusable values with `CONST name = "value"`
-- **Loops**: Repeat operations with `LOOP n TIMES { ... }`
-- **Multiple Pipelines**: Separate pipelines (and `CONST` definitions and `LOOP` blocks) with `;` — a newline alone does not end a statement, which is what lets one pipeline span several lines
-- **Configuration values**: Read a setting or command-line value with `$name`
-
-The language reference, starting with a one-page [language at a glance](docs/architecture/chatterlang.md#the-language-at-a-glance), is in [ChatterLang](docs/architecture/chatterlang.md).
+The `@registry.register_segment()` decorator makes your component discoverable by ChatterLang's compiler, so scripts can use it alongside built-in segments, and the Composer lists it with the built-in ones. The annotations `Iterable[str]` and `Iterator[str]` are its declared types: TalkPipe now knows `uppercase` takes and emits text, so it offers it after steps that emit text and warns if numbers are piped into it. A segment without annotations works the same, it just is not checked. For a plugin of your own, see [Extending TalkPipe](docs/architecture/extending-talkpipe.md).
 
 # Detailed Examples
 
@@ -539,10 +590,12 @@ For comprehensive documentation and examples, see the **[docs/](docs/)** directo
 | Goal | Start here |
 |------|------------|
 | Install and first pipeline | [Getting started](docs/quickstart.md) |
+| Build pipelines by drag and drop | [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) |
+| What components take and emit, the type check, and `talkpipe.catalog` for tools and agents | [Declared input and output types](docs/architecture/types.md) |
 | Command-line tools | [API reference](docs/api-reference/) |
 | List every source and segment, with parameters | Run `chatterlang_reference_browser` (interactive: `list`, `search <term>`, `show <name>`), or `chatterlang_reference_generator` for an HTML/text catalogue — see [reference tools](docs/api-reference/talkpipe-ref.md) |
 | ChatterLang syntax (variables, loops, constants) | [ChatterLang](docs/architecture/chatterlang.md) |
-| Read a folder of files, chunk it, and search it (Whoosh, LanceDB, RAG) | [Reading, chunking and searching documents](docs/guides/ingestion-and-search.md) |
+| Read a folder of files, chunk it, and search it (SQLite full-text, LanceDB, RAG) | [Reading, chunking and searching documents](docs/guides/ingestion-and-search.md) |
 | Choose or switch LLM providers and set defaults | [Model and source configuration](docs/guides/model-and-source-configuration.md) |
 | Write your own source or segment | [Extending TalkPipe](docs/architecture/extending-talkpipe.md) |
 | Walkthroughs | [Tutorials](docs/tutorials/) |
@@ -554,7 +607,8 @@ For comprehensive documentation and examples, see the **[docs/](docs/)** directo
 
 ## Design Principles
 
-- **Dual-language architecture** — Pure Python (Pipe API) for maximum flexibility and IDE support; ChatterLang for concise, portable scripts.
+- **One pipeline, three ways to build it** — the Composer for drag and drop, ChatterLang for concise, portable scripts, and pure Python (the Pipe API) for maximum flexibility and IDE support.
+- **Declared types** — components say what they take and emit, so mistakes surface when a pipeline is put together, and people and agents can ask what fits next.
 - **Streaming architecture** — Python generators throughout: memory-efficient processing of large datasets, real-time results as data flows, natural integration with streaming sources.
 - **Extensibility first** — Simple decorators (`@source`, `@segment`, `@field_segment`) for adding functionality; components are just Python functions, easy to test and debug; mix TalkPipe with any Python code or library.
 
