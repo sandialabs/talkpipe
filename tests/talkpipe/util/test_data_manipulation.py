@@ -257,3 +257,65 @@ def test_assign_property_different_types():
     # None value
     data_manipulation.assign_property(data, "none_field", None)
     assert data["none_field"] is None
+
+
+class _Shape(BaseModel):
+    width: int = 1
+    height: int = 2
+
+
+@pytest.mark.parametrize(
+    ("data", "path", "expected"),
+    [
+        (
+            {"name": 1, "text": 2},
+            "format",
+            (
+                "Property 'format' not found in the input data of type 'dict'; "
+                "available: 'name', 'text'"
+            ),
+        ),
+        (
+            {"a": {"x": 1}},
+            "a.y",
+            (
+                "Property 'y' (from 'a.y') not found in the input data of type 'dict'; "
+                "available: 'x'"
+            ),
+        ),
+        (
+            _Shape(),
+            "depth",
+            (
+                "Property 'depth' not found in the input data of type '_Shape'; "
+                "available: 'width', 'height'"
+            ),
+        ),
+        (
+            [1, 2],
+            "5",
+            (
+                "Property '5' not found in the input data of type 'list'; "
+                "use an index from 0 to 1"
+            ),
+        ),
+        (
+            {},
+            "q",
+            "Property 'q' not found in the input data of type 'dict'; it is empty",
+        ),
+        ("text", "q", "Property 'q' not found in the input data of type 'str'"),
+    ],
+)
+def test_missing_property_message_names_the_type_and_what_is_there(
+    data, path, expected
+):
+    with pytest.raises(AttributeError) as exc:
+        data_manipulation.extract_property(data, path, fail_on_missing=True)
+    assert str(exc.value) == expected
+
+
+def test_missing_property_message_shortens_a_long_key_list():
+    data = {f"k{i}": i for i in range(25)}
+    with pytest.raises(AttributeError, match=r"'k19' and 5 more$"):
+        data_manipulation.extract_property(data, "z", fail_on_missing=True)

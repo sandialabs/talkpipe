@@ -14,6 +14,15 @@
   hid it. `load_module_file()` itself is unchanged (missing files still
   return `None` unless `fail_on_missing=True`), and so is a module listed
   in the workbench's `TALKPIPE_workbench_load_modules` setting.
+- **Changed: a missing field names what is there.** `extract_property` (and
+  every segment that reads a `field`) now says
+  `Property 'format' not found in the input data of type 'dict'; available:
+  'name', 'text'` instead of printing a raw `<class 'dict'>`. The type is the
+  one the lookup failed in, so a dotted path reports the nested value, and
+  the message lists a dictionary's keys or a model's fields (up to 20) or a
+  list's index range. Code that matched the old text after `of type` needs
+  updating; the exception is still an `AttributeError` starting
+  `Property '<name>'`.
 - **Fixed: every request to `chatterlang_serve`, the workbench and the other
   FastAPI apps failed in a fresh install** with `TypeError: get_logger()
   takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI
