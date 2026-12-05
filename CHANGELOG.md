@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The release process tries the Composer with a model.** RELEASING.md
+  and the release checklist add a step: build a pipeline that calls an LLM
+  in `chatterlang_composer`, run it, export the script and run that with
+  `chatterlang_script`. `scripts/composer_llm_check.py` does the same
+  offscreen through the Composer's own window and API, for a release run
+  without a display. Alpha tags (`vX.Y.ZaN`) and pre-releases tagged on a
+  feature branch are documented.
 - **`chatterlang_serve` shows talkpipe's warnings.** It set up no logging,
   so the type check's warnings about the served script, the warning for a
   file pattern that matches nothing, and output asked for with

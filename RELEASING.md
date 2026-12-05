@@ -11,8 +11,14 @@ Tags are PEP 440 versions with a `v` prefix, on `main`:
 | Kind        | Tag          | Example      |
 |-------------|--------------|--------------|
 | Final       | `vX.Y.Z`     | `v1.0.0`     |
+| Alpha       | `vX.Y.ZaN`   | `v1.5.0a1`   |
 | Beta        | `vX.Y.ZbN`   | `v1.0.0b2`   |
 | Release candidate | `vX.Y.ZrcN` | `v1.0.0rc1` |
+
+A pre-release (alpha, beta, release candidate) of work that has not reached
+`main` yet, such as a long-running feature branch, is tagged on that
+branch instead, with the next minor version: everything below applies with
+that branch in place of `main`, and `stable` does not move.
 
 Do not use other spellings (`v1.0.0-beta.1`, `v1.0.0.b1`) — they exist in old
 history and only made version sorting harder. Semantic versioning rules
@@ -26,7 +32,26 @@ history and only made version sorting harder. Semantic versioning rules
 2. **Changelog.** Rename the `## Unreleased` section in `CHANGELOG.md` to
    `## X.Y.Z (YYYY-MM-DD)` and add a fresh empty `## Unreleased` above it.
    Land that through the normal branch → merge request flow.
-3. **Tag** the merge commit on `main` and push the tag:
+3. **Try the Composer with a model.** Install the built wheel with its
+   `all` extra in a fresh environment, start `chatterlang_composer`, and
+   build a pipeline by hand that calls an LLM: drag `echo` onto the canvas
+   and give it a prompt as `data`, add `llmPrompt` after it (set `model` and
+   `source`, or the defaults in Edit ▸ Settings) and `print` after that.
+   Press **Run** and check the model's answer appears under Output. Then
+   **Export** the ChatterLang script and run it with `chatterlang_script`:
+   it must print an answer too. Without a display (or when an agent does
+   the release run), the same steps are scripted, through the Composer's own
+   window and API, offscreen:
+
+   ```bash
+   QT_QPA_PLATFORM=offscreen python scripts/composer_llm_check.py \
+       --model llama3.2 --source ollama --screenshot composer-check.png
+   ```
+
+   It exits 0 when both the Composer's run and the exported script
+   answered; look at the screenshot as well. A pre-release whose headline is
+   the Composer gets the hand-built check too, not only the script.
+4. **Tag** the merge commit on `main` and push the tag:
 
    ```bash
    git checkout main && git pull
@@ -42,7 +67,7 @@ history and only made version sorting harder. Semantic versioning rules
    git push origin vX.Y.Z^{commit}:stable
    ```
 
-4. **Publish a release** for the tag on the GitHub mirror (*Releases →
+5. **Publish a release** for the tag on the GitHub mirror (*Releases →
    Draft a new release*). The CI workflow's `release: published` trigger
    runs `build-container`, which builds and pushes the `linux/amd64` and
    `linux/arm64` images to ghcr.io, and then `publish-package`, which builds
@@ -56,7 +81,7 @@ history and only made version sorting harder. Semantic versioning rules
    run there, so `publish-package` is skipped with it. `publish-package`
    also ignores any tag that does not start with `v`, so a stray publish
    cannot upload to PyPI.
-5. **Verify** with a fresh environment: `pip install talkpipe==X.Y.Z`,
+6. **Verify** with a fresh environment: `pip install talkpipe==X.Y.Z`,
    `python -c "import talkpipe; print(talkpipe.__version__)"`. The
    container build receives the same version as a build argument, so the
    published image should report it too:
@@ -105,7 +130,7 @@ A hotfix differs from the steps above in these points and no others:
    evidence is the push run of the `chore/**` branch.
 5. **Merge, tag, publish.** Only then is `stable` advanced, to the same
    commit on both hosts. The tag goes on that commit on `stable` rather than
-   on `main`, and the GitHub release is published as in step 4.
+   on `main`, and the GitHub release is published as in step 5.
 6. **Afterwards**, as part of the same hotfix, the agent merges `stable`
    back into `main` through a merge request on Gitea, so `main` carries
    the tag and the floors. When CI passes on the merged `main` there, it
