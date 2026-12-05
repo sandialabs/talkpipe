@@ -5,9 +5,11 @@ import numpy as np
 from sklearn.manifold import TSNE
 
 from talkpipe import AbstractSegment, register_segment
+from talkpipe.pipe.signature import declare_io
 
 
 @register_segment("reduceTSNE")
+@declare_io(emits=np.ndarray)
 class ReduceTSNE(AbstractSegment[Any, Any]):
     """Use t-SNE to reduce dimensionality of provided matrix.
 

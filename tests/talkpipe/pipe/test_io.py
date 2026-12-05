@@ -619,6 +619,21 @@ def test_fileExistsFilter_directories(tmpdir):
     assert result[0]["data"] == "directory"
 
 
+def test_fileExistsFilter_reads_the_path_of_an_object(tmpdir):
+    """An object such as readFile's ExtractionResult works as a dict does."""
+    present = tmpdir.join("here.txt")
+    present.write("x")
+    items = [
+        Mock(spec=["source"], source=str(present)),
+        Mock(spec=["source"], source=str(tmpdir.join("gone.txt"))),
+        Mock(spec=[]),
+    ]
+
+    result = list(io.FileExistsFilter(path_field="source")(items))
+
+    assert result == [items[0]]
+
+
 def test_deleteFile_basic(tmpdir):
     """Test deleteFile basic functionality - deletes file after yielding."""
     # Create test files

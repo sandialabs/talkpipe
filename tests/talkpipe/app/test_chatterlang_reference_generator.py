@@ -397,7 +397,9 @@ def test_reference_shows_what_components_require_and_emit(tmp_path):
     generator.generate_text(items, str(text_file))
     generator.generate_html(items, str(html_file))
     text = text_file.read_text(encoding="utf-8")
-    assert "  Requires: list[float] in the field 'vector'" in text  # addToLanceDB
+    assert (
+        "  Requires: dict[str, unknown]; list[float] in the field 'vector'"
+    ) in text  # addToLanceDB
     assert "  Emits: ExtractionResult {content: str" in text  # readFile
     assert '<p class="io"><strong>Emits:</strong> str</p>' in html_file.read_text(
         encoding="utf-8"

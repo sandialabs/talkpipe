@@ -20,7 +20,6 @@ UNDECLARED = {
     "lambda": "evaluates an arbitrary expression",
     "snippet": "compiles a script file when the pipeline runs",
     "toDataFrame": "emits a pandas DataFrame; pandas is imported only on use",
-    "reduceTSNE": "emits a numpy array; numpy is imported only on use",
 }
 
 _BASES = (AbstractSegment, AbstractSource, AbstractFieldSegment)

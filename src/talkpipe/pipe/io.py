@@ -123,12 +123,12 @@ class Print(AbstractSegment[Any, Any]):
         self.field_list = field_list
 
     def transform(
-        self, input_iter: Annotated[Iterable[int], "Iterable input data"]
-    ) -> Iterator[int]:
+        self, input_iter: Annotated[Iterable[Any], "Iterable input data"]
+    ) -> Iterator[Any]:
         """Execute the operation on an iterable input.
 
         Yields:
-            int: Each element of the input iterable
+            Each element of the input iterable, unchanged
         """
         for x in input_iter:
             to_print: Any = x
@@ -164,12 +164,12 @@ class Log(AbstractSegment[Any, Any]):
         self.logger = logging.getLogger(log_name)
 
     def transform(
-        self, input_iter: Annotated[Iterable[int], "Iterable input data"]
-    ) -> Iterator[int]:
+        self, input_iter: Annotated[Iterable[Any], "Iterable input data"]
+    ) -> Iterator[Any]:
         """Execute the operation on an iterable input.
 
         Yields:
-            int: Each element of the input iterable
+            Each element of the input iterable, unchanged
         """
         for x in input_iter:
             to_log: Any = x
@@ -337,14 +337,17 @@ def writePickle(
     """Write items to a pickle file while passing them through the pipeline.
 
     This segment is a passthrough - it writes to disk as a side effect but yields
-    all input items unchanged, allowing further processing downstream.
+    all input items unchanged, allowing further processing downstream. With
+    ``field`` it yields the value it wrote (that field of the item) instead of
+    the item.
 
     Pickle format is Python-specific and best used for caching within Python
     applications. For interoperability with other tools, consider JSON or CSV.
 
     All input items are yielded, regardless of first_only setting. When first_only
-    is True, only the first item is written to the file, but all items are still
-    yielded for downstream processing.
+    is True, only the first item is written to the file (and, with ``field``,
+    replaced by the value written), but all items are still yielded for
+    downstream processing.
 
     The output file is not opened (and any existing file is not truncated) until
     there is something to write, so an upstream failure leaves a pre-existing
@@ -392,14 +395,17 @@ def writeString(
     """Write string representations of items to a text file while passing them through.
 
     This segment is a passthrough - it writes to disk as a side effect but yields
-    all input items unchanged, allowing further processing downstream.
+    all input items unchanged, allowing further processing downstream. With
+    ``field`` it yields the value it wrote (that field of the item) instead of
+    the item.
 
     Each item is converted to a string using str() before writing. Optionally appends
     a newline after each item for line-delimited output.
 
     All input items are yielded, regardless of first_only setting. When first_only
-    is True, only the first item is written to the file, but all items are still
-    yielded for downstream processing.
+    is True, only the first item is written to the file (and, with ``field``,
+    replaced by the value written), but all items are still yielded for
+    downstream processing.
 
     The output file is not opened (and any existing file is not truncated) until
     there is something to write, so an upstream failure leaves a pre-existing
@@ -445,7 +451,7 @@ def FileExistsFilter(
     """
     Segment that filters out items where the file path doesn't exist.
 
-    Expects input items as dicts with a field containing a file path.
+    Expects input items (dicts or objects) with a field containing a file path.
     Only yields items where the file exists on the filesystem.
 
     This is useful for handling race conditions where files are deleted
@@ -455,7 +461,9 @@ def FileExistsFilter(
     Yields items where the specified path field points to an existing file.
     """
     for item in items:
-        path = item.get(path_field)
+        path = data_manipulation.extract_property(
+            item, path_field, fail_on_missing=False
+        )
         if path and os.path.exists(path):
             yield item
 

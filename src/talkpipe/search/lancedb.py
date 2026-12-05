@@ -15,7 +15,11 @@ from talkpipe.pipe.signature import (
     FLOAT,
     INPUT,
     IO,
+    UNKNOWN,
     ListOf,
+    MapOf,
+    Params,
+    Requires,
     also_reads,
     declare_io,
     need,
@@ -156,10 +160,20 @@ def search_lancedb(
             yield from search_results
 
 
+def _add_to_lancedb_io(p: Params) -> IO:
+    """Items pass through; the vector is read from ``vector_field``. Without
+    ``metadata_field_list`` the whole item is stored, so it must be a
+    dictionary."""
+    vector = need(p, "vector_field", ListOf(FLOAT))
+    if p["metadata_field_list"]:
+        return IO((vector,), INPUT)
+    return IO((Requires(MapOf(UNKNOWN)), vector), INPUT)
+
+
 @register_segment("addToLanceDB", "addToLancDB")
 @declare_io(
     also_reads(
-        lambda p: IO((need(p, "vector_field", ListOf(FLOAT)),), INPUT),
+        _add_to_lancedb_io,
         "doc_id_field",
         "metadata_field_list",
         lenient=True,

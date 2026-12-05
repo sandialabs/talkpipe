@@ -168,7 +168,9 @@ def progressTicks(
 @registry.register_segment(name="describe")
 @declare_io(emits=list | str)
 class DescribeData(AbstractSegment[Any, Any]):
-    """Returns a dictionary of all attributes of the input data.
+    """Emits a description of each item's attributes: a list of its field
+    names (a nested field as a one-entry dictionary of its own fields), or the
+    string "list of N" for a list.
 
     This is useful mostly for debugging and understanding the
     structure of the data.

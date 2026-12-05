@@ -204,6 +204,9 @@ def downloadImageURLSegment(
     url: Annotated[UrlStr, "URL of the image to download"],
     fail_on_error: Annotated[bool, "Raise on download errors"] = True,
     timeout: Annotated[int, "Request timeout in seconds"] = 10,
-) -> ImageResult:
-    """Download an image from a URL respecting robots.txt."""
+) -> ImageResult | None:
+    """Download an image from a URL respecting robots.txt.
+
+    With ``fail_on_error=False`` a failed or disallowed download gives None.
+    """
     return load_image_from_url(url, fail_on_error=fail_on_error, timeout=timeout)

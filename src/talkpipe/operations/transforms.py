@@ -11,6 +11,7 @@ from talkpipe.pipe.signature import (
     STR,
     UNKNOWN,
     ListOf,
+    MapOf,
     Params,
     PathOf,
     Requires,
@@ -28,7 +29,8 @@ def _regex_replace_io(p: Params) -> IO:
     item in place."""
     if p["field"] in (None, "", "_"):
         return IO((Requires(STR),), STR)
-    return IO((need(p, "field", STR),), INPUT)
+    # the new string is put back with item[field] = ..., so a dictionary
+    return IO((Requires(MapOf(UNKNOWN)), need(p, "field", STR)), INPUT)
 
 
 @registry.register_segment("regexReplace")
@@ -86,13 +88,13 @@ def regex_replace(
 
 
 def _fill_null_io(p: Params) -> IO:
-    """Items pass through; a field named as a parameter is added when the
-    item does not have it."""
+    """Dictionaries pass through; a field named as a parameter is added when
+    the item does not have it."""
     emitted: Type = INPUT
     for name in p:
         if name not in ("default", "process_metadata", "process_signals"):
             emitted = With(emitted, name, UNKNOWN)
-    return IO(emits=emitted)
+    return IO((Requires(MapOf(UNKNOWN)),), emitted)
 
 
 @registry.register_segment("fillNull")

@@ -12,7 +12,15 @@ from talkpipe.chatterlang import register_segment
 from talkpipe.pipe import segment
 from talkpipe.pipe.core import is_metadata
 from talkpipe.pipe.metadata import Flush
-from talkpipe.pipe.signature import INPUT, IO, STR, UNKNOWN, also_reads, declare_io
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    STR,
+    UNKNOWN,
+    MapOf,
+    also_reads,
+    declare_io,
+)
 from talkpipe.util.config import parse_key_value_str
 from talkpipe.util.data_manipulation import (
     DocID,
@@ -353,7 +361,7 @@ def WhooshSearcher(index_path: str, reload_seconds: int = -1) -> Iterator[Any]:
 @register_segment("indexWhoosh")
 @declare_io(
     also_reads(
-        lambda p: IO(emits=UNKNOWN if p["yield_doc"] else INPUT),
+        lambda p: IO(emits=MapOf(UNKNOWN) if p["yield_doc"] else INPUT),
         "field_list",
         lenient=True,
     )

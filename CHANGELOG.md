@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Declared types match what the components do.** An audit of every
+  source and segment found a few declarations that said less than the code:
+  `fillNull`, `regexReplace` on a field, `makeVectorDatabase`, and
+  `addToLanceDB` without `metadata_field_list` work only on dictionaries and now say so, so the type check and the
+  composer flag them after a step that emits text. `downloadImageURL` says
+  it can give `None` (with `fail_on_error=False`), `indexWhoosh` with
+  `yield_doc` says it yields a dictionary, and `reduceTSNE` declares the
+  array it emits. `print` and `log` no longer annotate their items as
+  integers, and the docstrings of `writeString`, `writePickle` and
+  `describe` now say what they emit.
+- **Fixed: `fileExistsFilter` works on objects.** It read the path with
+  `item.get`, so after `readFile` (whose items are `ExtractionResult`
+  objects) it failed with an `AttributeError` although its declaration said
+  it fits. It now reads the field as `deleteFile` does; dictionaries behave
+  as before.
+
 - **Deprecated, to become errors in TalkPipe 2.0:** a fractional `LOOP`
   count (`LOOP 2.7 TIMES`, which runs twice) and an unknown option in an
   inline `fork([...] ...)` now raise a `DeprecationWarning`, also logged,

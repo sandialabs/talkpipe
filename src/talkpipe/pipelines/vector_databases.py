@@ -17,10 +17,12 @@ from talkpipe.pipe.signature import (
     INPUT,
     IO,
     STR,
+    UNKNOWN,
     Assigns,
     ConfiguredBy,
     Content,
     ListOf,
+    MapOf,
     Meta,
     Params,
     PathStr,
@@ -68,9 +70,10 @@ _VECTOR = ListOf(FLOAT)
 
 
 def _make_vector_database_io(p: Params) -> IO:
-    """Items pass through with their embedding stored under ``vector``."""
+    """Dictionaries pass through with their embedding stored under ``vector``
+    (each is stored whole, as addToLanceDB does without a field list)."""
     return IO(
-        (need(p, "embedding_field"), Assigns("vector")),
+        (Requires(MapOf(UNKNOWN)), need(p, "embedding_field"), Assigns("vector")),
         With(INPUT, "vector", _VECTOR),
     )
 
