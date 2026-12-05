@@ -8,7 +8,7 @@ This guide takes you from installation to a working pipeline. You can start with
 pip install talkpipe
 ```
 
-The base install includes data processing, file I/O, search (Whoosh, LanceDB), and web serving. For LLM and PDF support, add optional extras. TalkPipe does not depend on any one LLM provider — install whichever you use:
+The base install includes data processing, file I/O, search (SQLite full-text, LanceDB, and the deprecated Whoosh), and web serving. For LLM and PDF support, add optional extras. TalkPipe does not depend on any one LLM provider — install whichever you use:
 
 ```bash
 # LLM providers (install one or more)

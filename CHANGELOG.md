@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **New: full-text search on SQLite FTS5.** `indexFTS` and `searchFTS`
+  (`talkpipe.search.sqlite_fts`) keep a full-text index in one SQLite file;
+  SQLite comes with Python, so nothing extra is installed. They take the
+  same parameters as `indexWhoosh` and `searchWhoosh`. Tutorial 1 now uses
+  them.
+- **Deprecated: `indexWhoosh` and `searchWhoosh`.** They stay supported and
+  maintained throughout the 1.x series; TalkPipe 2.0 removes them and the
+  `whoosh` dependency (Whoosh has had no release since 2016). They now give
+  a `FutureWarning` that says so and names the replacement. To move, rename
+  the segments, point `index_path` at a file (e.g. `./full_text_index.db`)
+  and index the documents again: a Whoosh index cannot be converted.
 - **Fixed: `--port` outside 0–65535 is rejected** by `chatterlang_serve`,
   `serverag` and `chatterlang_workbench`, which now exit with
   `invalid port 99999: must be between 0 and 65535`. The value used to wrap,

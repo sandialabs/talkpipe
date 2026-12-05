@@ -995,3 +995,20 @@ def test_writer_wrapper_merges_periodically(temp_index_dir):
     searcher = WhooshFullTextIndex(temp_index_dir, ["title", "content"])
     results = searcher.text_search("content", limit=100)
     assert len(results) == merge_every + 5
+
+
+@pytest.mark.parametrize(
+    ("script", "replacement"),
+    [
+        ('| indexWhoosh[index_path="{path}", field_list="_:content"]', "indexFTS"),
+        ('| searchWhoosh[index_path="{path}"]', "searchFTS"),
+    ],
+)
+def test_whoosh_segments_warn_that_2_0_removes_them(
+    temp_index_dir, script, replacement
+):
+    list(indexWhoosh(index_path=temp_index_dir)(["seed"]))
+    pipeline = compile(script.format(path=temp_index_dir))
+    with pytest.warns(FutureWarning, match=replacement) as caught:
+        list(pipeline(["hello"]))
+    assert any("1.x series" in str(w.message) for w in caught)

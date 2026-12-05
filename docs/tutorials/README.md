@@ -30,7 +30,7 @@ The 5-minute path skips Step 1 by using the pre-generated `stories.json` include
 
 | Tutorial | What You Build | Time |
 |----------|----------------|------|
-| [**1: Document Indexing**](Tutorial_1-Document_Indexing/) | Full-text search: synthetic data, Whoosh index, web UI + REST API | ~30 min |
+| [**1: Document Indexing**](Tutorial_1-Document_Indexing/) | Full-text search: synthetic data, SQLite full-text index, web UI + REST API | ~30 min |
 | [**2: Search & RAG**](Tutorial_2-Search_by_Example_and_RAG/) | Vector embeddings, semantic search, RAG answers | ~25 min |
 | [**3: Report Generation**](Tutorial_3_Report_Writing/) | Executive summaries, multi-section reports, format-specific outputs | ~25 min |
 
@@ -44,7 +44,7 @@ The 5-minute path skips Step 1 by using the pre-generated `stories.json` include
 ## Key Concepts
 
 - **Composability**: Each tutorial reuses the previous one's output rather than rebuilding it.
-- **Segment isolation**: Built-in segments (Whoosh, LanceDB) can be replaced with custom segments or plugins (e.g. Elasticsearch, cloud vector DBs) when you scale—pipeline logic stays the same. Switching LLM providers needs no custom code at all: `source`/`model` are segment parameters (e.g. `source="openai"` instead of `source="ollama"`); see [LLM providers](../guides/model-and-source-configuration.md#llm-providers).
+- **Segment isolation**: Built-in segments (SQLite full-text search, LanceDB) can be replaced with custom segments or plugins (e.g. Elasticsearch, cloud vector DBs) when you scale—pipeline logic stays the same. Switching LLM providers needs no custom code at all: `source`/`model` are segment parameters (e.g. `source="openai"` instead of `source="ollama"`); see [LLM providers](../guides/model-and-source-configuration.md#llm-providers).
 - **Streaming**: Process large files, see results as they generate, chain without intermediate storage.
 - **Configuration over code**: YAML defines UIs; pipeline logic stays separate.
 
@@ -56,12 +56,12 @@ For document Q&A without writing scripts, use [makevectordatabase and serverag](
 
 - **REST API**: Every `chatterlang_serve` exposes `POST /process` for JSON requests
 - **Embed in code**: Use `compiler.compile(script).as_function()` to call pipelines from Python
-- **Scale**: Write custom segments or use plugins for Elasticsearch, cloud vector DBs, etc., when you outgrow built-in Whoosh and LanceDB
+- **Scale**: Write custom segments or use plugins for Elasticsearch, cloud vector DBs, etc., when you outgrow the built-in full-text search and LanceDB
 
 ## Advanced Tips
 
 - Use `progressTicks` to identify bottlenecks
-- Swap segments incrementally when scaling (Whoosh for metadata + cloud vectors is a common hybrid)
+- Swap segments incrementally when scaling (local full-text search for metadata + cloud vectors is a common hybrid)
 - See [Extending TalkPipe](../architecture/extending-talkpipe.md) for custom segments and plugins
 
 ---

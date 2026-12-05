@@ -563,7 +563,7 @@ talkpipe/
 ├── operations/   # Algorithms and data processing
 ├── pipe/         # Core pipeline infrastructure
 ├── pipelines/    # High-level pipeline components (RAG, vector DB)
-├── search/       # Search engine integrations (Whoosh, LanceDB)
+├── search/       # Search engine integrations (SQLite full-text, Whoosh, LanceDB)
 └── util/         # Utility functions and configuration
 ```
 
