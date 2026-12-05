@@ -41,7 +41,7 @@ from talkpipe.app.server_common import (
 )
 from talkpipe.chatterlang import compile, register_source
 from talkpipe.chatterlang.compiler import CompileError
-from talkpipe.pipe.core import AbstractSource
+from talkpipe.pipe.core import AbstractSource, describe_error
 from talkpipe.util.config import get_config, load_script, script_not_found_hint
 from talkpipe.util.constants import ALLOWED_ORIGINS, API_KEY
 
@@ -598,7 +598,7 @@ class ChatterlangServer:
                 timestamp=datetime.now(),
             )
         except Exception as e:
-            error_msg = f"Error processing data: {e!s}"
+            error_msg = f"Error processing data: {describe_error(e)}"
             session.add_output(error_msg, "error")
             logger.error(f"Port {self.port} Session {session.session_id}: {error_msg}")
             raise HTTPException(status_code=500, detail=error_msg) from e
@@ -615,7 +615,7 @@ class ChatterlangServer:
             try:
                 output_items.extend(item for item in result if item is not None)
             except Exception as e:
-                error_msg = f"Error processing iterator: {e!s}"
+                error_msg = f"Error processing iterator: {describe_error(e)}"
                 session.add_output(error_msg, "error")
                 output_items.append({"error": error_msg})
         elif result is not None:

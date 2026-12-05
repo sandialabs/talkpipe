@@ -13,7 +13,7 @@ from enum import Enum
 from queue import Empty, Full, Queue
 from typing import Any
 
-from .core import AbstractSegment, AbstractSource
+from .core import AbstractSegment, AbstractSource, _record_raised_in
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +97,7 @@ class ForkSegment(AbstractSegment[Any, Any]):
                     break  # consumer went away; stop producing
 
         except Exception as e:
+            _record_raised_in(e, branch)
             logger.error(f"Error in fork branch {branch_id}: {e}")
             raise
         finally:
