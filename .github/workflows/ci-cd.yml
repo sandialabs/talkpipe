@@ -2,9 +2,9 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main, stable, io-typing, feat/io-signatures, 'bugfix/**', 'feature/**', "chore/**" ]
+    branches: [ main, v2, stable, io-typing, feat/io-signatures, 'bugfix/**', 'feature/**', "chore/**" ]
   pull_request:
-    branches: [ main, io-typing, feat/io-signatures, 'bugfix/**', 'feature/**', "chore/**" ]
+    branches: [ main, v2, io-typing, feat/io-signatures, 'bugfix/**', 'feature/**', "chore/**" ]
   release:
     types: [ published ]
 
