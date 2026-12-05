@@ -634,7 +634,7 @@ plugin entry point). Each candidate has
 - `required` — the parameters it cannot be built without that `params`
   does not set (`system_prompt` for `llmScore`), so the script must give
   them;
-- `description` — what it does: the first line of its docstring.
+- `description` — what it does: the first sentence of its docstring.
 
 Segments that definitely cannot take the upstream's items are left out.
 Candidates that fit come first, the `specific` ones before the rest, then
@@ -649,7 +649,7 @@ for `can_precede("listFiles")` ends in `-> path`.
 
 `catalog.signature_of(name, **params)`, `catalog.sources()` and
 `catalog.segments()` describe single components, each with a one-line
-`description` (the first line of its docstring); every result has a
+`description` (the first sentence of its docstring); every result has a
 `to_dict()` for JSON. A script passed as an upstream that does not parse, or
 that names a component nobody registered, raises `CompileError` at its line
 and column, as compiling it would. `catalog.parameters_of(name)` lists the parameters a
@@ -711,7 +711,7 @@ a misspelt step is not mistaken for one that anything may follow.
 In a real agent the choice between candidates is the model's: give it
 `catalog.describe_candidates(candidates, descriptions=True)`, one line per
 candidate with its parameters, what it would emit and what it does (the first
-line of its docstring, also `candidate.description`), and parse the name it
+sentence of its docstring, also `candidate.description`), and parse the name it
 picks.
 
 `chatterlang()` holds only the parameters that make a candidate *fit*. A

@@ -438,9 +438,8 @@ class LlmScore(AbstractLLMGuidedGeneration):
     Parameters (inherited / expected)
     ---------------------------------
     While this class adds no new constructor arguments beyond those of
-    AbstractLLMGuidedGeneration, the following (typical) parameters of the base
-    class are especially relevant here (names may vary depending on your concrete
-    implementation):
+    AbstractLLMGuidedGeneration, the following parameters of the base class are
+    especially relevant here:
     - system_prompt (str, required):
          A carefully crafted instruction that:
             * Defines the integer scoring range (e.g., 0-10).
@@ -456,7 +455,7 @@ class LlmScore(AbstractLLMGuidedGeneration):
     - model:
          Name of the LLM model to use.
     - source:
-         The input source for the text segments (e.g., "ollama" or "openai").
+         The model provider: "ollama", "openai" or "anthropic".
     - pass_prompts (bool, optional):
          Whether to include the original prompts in the output.
     - multi_turn (bool, optional):

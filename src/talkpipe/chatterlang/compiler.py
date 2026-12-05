@@ -163,6 +163,10 @@ def _bad_param_message(kind: str, name: str, component: Any, error: TypeError) -
     """Build a CompileError message for an invalid parameter on a component."""
     msg = f"{kind} '{name}' was given invalid parameters: {error}."
     valid = _valid_param_names(component)
+    given = re.search(r"unexpected keyword argument '(\w+)'", str(error))
+    close = difflib.get_close_matches(given.group(1), valid, n=1) if given else []
+    if close:
+        msg += f" Did you mean '{close[0]}'?"
     if valid:
         msg += f" Valid parameters: {', '.join(valid)}."
     return msg

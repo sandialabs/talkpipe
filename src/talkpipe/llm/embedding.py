@@ -374,9 +374,9 @@ class LLMEmbed(AbstractFieldSegment[Any, Any]):
             except EmbeddingTokenOverflowError:
                 raise
             except Exception as exc:
-                logger.error(f"Error during embedding: {exc}")
                 if self.fail_on_error:
-                    raise
+                    raise  # reported by whoever catches it: not logged twice
+                logger.error(f"Error during embedding: {exc}")
                 continue
             yield from self._yield_result(item, vector)
 

@@ -1089,6 +1089,20 @@ class TestMainFunction:
             assert call_args["script_content"] == "| print"
 
     @patch("talkpipe.app.chatterlang_serve.ChatterlangServer")
+    @patch("talkpipe.app.chatterlang_serve.configure_logger")
+    @patch("sys.argv", ["script.py"])
+    def test_go_configures_logging(self, mock_configure_logger, mock_server_class):
+        """Warnings (the type check's, a pattern that matches no files) and
+        logger_levels reach the console, as they do for chatterlang_script."""
+        with (
+            patch("talkpipe.app.server_common.parse_unknown_args", return_value={}),
+            patch("talkpipe.app.server_common.add_config_values"),
+            patch("talkpipe.app.chatterlang_serve.load_script", return_value=None),
+        ):
+            go()
+        mock_configure_logger.assert_called_once_with()
+
+    @patch("talkpipe.app.chatterlang_serve.ChatterlangServer")
     @patch("talkpipe.app.chatterlang_serve.load_script")
     @patch("sys.argv", ["script.py", "--script", "test_script.cl"])
     def test_go_with_uncompilable_script_exits(

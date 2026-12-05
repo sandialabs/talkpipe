@@ -13,8 +13,10 @@ classes and the parameters given.
 
 from __future__ import annotations
 
+import difflib
 import inspect
 import logging
+import re
 import warnings
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
@@ -73,7 +75,7 @@ class ComponentSignature:
     ``shape_params`` are the parameters the signature depends on: changing
     one of them can change what the component requires or emits.
     ``declared`` is False when the component says nothing about its types.
-    ``description`` is the first line of its docstring.
+    ``description`` is the first sentence of its docstring.
     """
 
     name: str
@@ -133,7 +135,7 @@ class Candidate:
     emits (text, a path, a vector) from one that fits because it takes
     anything (``print``, ``firstN``). ``required`` names the parameters the
     segment cannot be built without that ``params`` does not set: a script
-    must give them too. ``description`` is the first line of its docstring.
+    must give them too. ``description`` is the first sentence of its docstring.
     """
 
     name: str
@@ -194,9 +196,11 @@ def _required(cls: Any, given: dict[str, Any]) -> tuple[str, ...]:
 
 
 def _description(cls: Any) -> str:
-    """The first line of a component's docstring."""
+    """The first sentence of a component's docstring, on one line (a first
+    sentence that wraps onto the next line is not cut short)."""
     doc = inspect.getdoc(getattr(cls, "_original_func", None) or cls) or ""
-    return doc.strip().split("\n", 1)[0].strip()
+    paragraph = " ".join(doc.strip().split("\n\n", 1)[0].split())
+    return re.split(r"(?<=[.!?])\s+(?=[A-Z])", paragraph, maxsplit=1)[0]
 
 
 def _literal(value: Any) -> str:
@@ -253,6 +257,18 @@ def _lookup(kind: Kind, name: str) -> Any | None:
         return None
 
 
+def _unknown(name: str, kind: Kind | None, message: str = "") -> KeyError:
+    """The ``KeyError`` for a name nobody registered, with the closest
+    registered names, as compiling a script with a misspelt step gives."""
+    kinds: tuple[Kind, ...] = (kind,) if kind else ("segment", "source")
+    names = sorted({n for k in kinds for n in _registry(k).available_names})
+    message = message or f"No registered {kind or 'component'} named '{name}'"
+    close = [m for m in difflib.get_close_matches(name, names, n=3) if m != name]
+    if close:
+        message += ". Did you mean " + " or ".join(repr(m) for m in close) + "?"
+    return KeyError(message)
+
+
 def signature_of(
     name: str, kind: Kind | None = None, **params: Any
 ) -> ComponentSignature:
@@ -277,7 +293,7 @@ def signature_of(
             declared=not signature.is_unknown,
             description=_description(cls),
         )
-    raise KeyError(f"No registered {kind or 'component'} named '{name}'")
+    raise _unknown(name, kind)
 
 
 def parameters_of(name: str, kind: Kind | None = None) -> list[dict[str, Any]]:
@@ -306,7 +322,7 @@ def parameters_of(name: str, kind: Kind | None = None) -> list[dict[str, Any]]:
             name, cls, detect_component_type(cls, candidate_kind.capitalize())
         )
         return [asdict(p) for p in info.parameters] if info else []
-    raise KeyError(f"No registered {kind or 'component'} named '{name}'")
+    raise _unknown(name, kind)
 
 
 def _all(kind: Kind) -> list[ComponentSignature]:
@@ -633,7 +649,9 @@ def can_precede(
     """
     target = _lookup("segment", downstream)
     if target is None:
-        raise KeyError(f"No segment named {downstream!r} is registered.")
+        raise _unknown(
+            downstream, "segment", f"No segment named {downstream!r} is registered"
+        )
     wanted, _ = _signature(target, params)
     order = {"yes": 0, "possible": 1, "unknown": 2}
     found = []

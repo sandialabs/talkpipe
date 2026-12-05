@@ -13,7 +13,7 @@
 # The pipeline is:
 # 1. Read the JSONL file "stories.json" created in Step 1.
 # 2. Use the `indexFTS` segment to index the content and title fields.
-# 3. The index is stored in the specified path "./full_text_index".
+# 3. The index is stored in the SQLite file "./full_text_index.db".
 ###################################################################################
 
 INPUT FROM "stories.json"

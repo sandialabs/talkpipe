@@ -708,6 +708,17 @@ def test_compile_error_invalid_parameter_lists_valid_params():
     assert "cast_type" in msg  # valid parameter of the Cast segment
 
 
+def test_compile_error_invalid_parameter_suggests_the_closest_one():
+    """A misspelt parameter is answered with the valid name it is closest to."""
+    with pytest.raises(compiler.CompileError) as excinfo:
+        compiler.compile(
+            'INPUT FROM echo[data="hi"] | llmPrompt[modle="m", source="eliza"]'
+        )
+    msg = str(excinfo.value)
+    assert "unexpected keyword argument 'modle'. Did you mean 'model'?" in msg
+    assert "Valid parameters: model," in msg
+
+
 def test_compile_error_invalid_parameter_on_function_based_components():
     """Function-based components reject a mistyped parameter at compile time."""
     for script, expected in [

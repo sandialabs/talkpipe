@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- **`chatterlang_serve` shows talkpipe's warnings.** It set up no logging,
+  so the type check's warnings about the served script, the warning for a
+  file pattern that matches nothing, and output asked for with
+  `logger_levels` (`TALKPIPE_logger_levels`) were all discarded. It now
+  configures logging as `chatterlang_script` does.
+- **The Composer's Serve says when the first step reads each whole
+  submission.** A workflow tested with Run gets plain lines; served, a first
+  step with no `field` set (an `llmPrompt`, say) is given the form's whole
+  dictionary. The Serve output now names the step and the `field` to set.
+  The Composer's problem for a component the install does not know suggests
+  the closest names.
+- **Defaults given in a component's decorator are shown.** A default set in
+  `@segment(...)` or `@source(...)` (`scale`'s `multiplier=2`, `range`'s
+  `lower=0` and `upper=10`, among others) was missing from
+  `chatterlang_reference_browser`, `catalog.parameters_of` and the
+  Composer's parameter form, so those parameters looked as if they had none.
+- **Closer hints for misspellings.** A parameter a component does not take
+  is answered with the valid name it is closest to (`modle` → "Did you mean
+  'model'?") before the list of valid parameters, and
+  `catalog.signature_of`, `catalog.parameters_of` and `catalog.can_precede`
+  name the closest registered components in the `KeyError` for an unknown
+  one.
+- **A component's `description` in `talkpipe.catalog` is its docstring's
+  whole first sentence**, so one that wraps onto a second line
+  (`llmScore`'s) is no longer cut off mid-sentence.
+- **An embedding error that is raised is no longer also logged**, so a
+  missing provider extra or an unreachable server is reported once;
+  `llmEmbed[fail_on_error=false]` still logs the items it skips.
+- **Documentation:** `llmScore`'s help calls `source` the model provider;
+  the model-configuration guide's `llmVisionPrompt` example passes a field
+  name as `image_field`; Tutorial 1 names its index file
+  `full_text_index.db` throughout; the Composer's help pages use the words
+  "type check", "error" and "remote server" where they explain them, so its
+  search finds them.
+
 - **The Composer's compose export uses the image for the installed
   talkpipe**: the image tagged with its version for a release, `experimental`
   for a pre-release, and `latest` only for a development build. It always

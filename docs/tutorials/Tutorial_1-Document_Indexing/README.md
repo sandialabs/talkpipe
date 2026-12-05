@@ -20,7 +20,7 @@ TalkPipe lets you prototype searchable document systems without external databas
 | Step | Goal | Outcome |
 |------|------|---------|
 | **1** | Create content | 50 AI-generated stories in `stories.json` |
-| **2** | Build the index | Full-text search index in `full_text_index/` |
+| **2** | Build the index | Full-text search index in `full_text_index.db` |
 | **3** | Add search | Web form + REST API for searching |
 
 ---

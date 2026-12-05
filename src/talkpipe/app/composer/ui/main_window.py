@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import html
 import json
 import re
@@ -731,8 +732,15 @@ class MainWindow(QMainWindow):
             severity: str | None = None
             component = self.component_for(node)
             if component is None:
+                known = [name for kind, name in self.library if kind == node.kind]
+                close = difflib.get_close_matches(node.name, known, n=2)
                 messages.append(
                     f"'{node.name}' is not a {node.kind} the installed talkpipe knows."
+                    + (
+                        " Did you mean " + " or ".join(f"'{c}'" for c in close) + "?"
+                        if close
+                        else ""
+                    )
                 )
                 severity = "error"
             elif any(i.severity in ("mismatch", "error") for i in issues):
@@ -1438,6 +1446,27 @@ class MainWindow(QMainWindow):
             + ", ".join(names)
             + ": each submission reaches the first step as an item with "
             "those values (Run ▸ Serve Settings changes the form).\n"
+            + self.whole_submission_note(names[0])
+        )
+
+    def whole_submission_note(self, field: str) -> str:
+        """A line for the Serve output when the first step reads the whole
+        submission although it could read one field of it: Run hands it plain
+        lines, so the workflow worked there, but served it is given the form's
+        dictionary."""
+        chains = self.workflow.chains()
+        if not chains:
+            return ""
+        first = chains[0][0]
+        component = self.component_for(first)
+        if component is None or "field" not in {p.name for p in component.params}:
+            return ""
+        if str(first.params.get("field", "")).strip():
+            return ""
+        return (
+            f"{self.workflow.label(first.id)} reads each whole submission (a "
+            "dictionary of the form's fields), not the text typed: set its "
+            f'field parameter, e.g. field="{field}", to give it one value.\n'
         )
 
     def served_url(self) -> str:

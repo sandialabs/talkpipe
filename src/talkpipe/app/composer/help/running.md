@@ -32,7 +32,9 @@ workflow it was started with.
 
 ## When a run fails
 
-Read the last lines of the Output tab first; TalkPipe says which step failed.
-The Problems tab lists what the composer could tell before running. The most
+Read the last lines of the Output tab first: an error names the step that
+failed.
+The Problems tab lists what the composer could tell before running, type
+check mismatches included. The most
 common first failure is a model step with no model: see
 [Models and settings](topic:models).

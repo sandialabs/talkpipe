@@ -290,9 +290,12 @@ def extract_component_info(
             accepts_extra = func_info.get("accepts_extra", False)
             # A value given to the decorator (``@source(n=1)``) stands in
             # for a default the function itself does not have.
+            decorator_kwargs = getattr(cls, "_decorator_kwargs", {})
             for spec in parameters:
-                if spec.name in getattr(cls, "_decorator_kwargs", {}):
+                if spec.name in decorator_kwargs:
                     spec.required = False
+                    if not spec.default:
+                        spec.default = str(decorator_kwargs[spec.name])
             # Use function docstring if class docstring is generic
             if not docstring or "Abstract base class" in docstring:
                 func_docstring = func_info["docstring"]
@@ -388,6 +391,10 @@ def extract_parameters_dict(cls: type) -> dict[str, str]:
     """
     parameters = {}
 
+    # a value given to the decorator (``@segment(n=2)``) is the default of a
+    # parameter the function itself gives none
+    decorator_kwargs = getattr(cls, "_decorator_kwargs", {})
+
     def _process_parameter(param_name: str, param: inspect.Parameter) -> str:
         """Format a single parameter as 'name: type = default  # description'."""
         param_str = param_name
@@ -397,6 +404,8 @@ def extract_parameters_dict(cls: type) -> dict[str, str]:
             param_str += f": {annotation_str}"
         if param.default != param.empty:
             param_str += f" = {param.default}"
+        elif param_name in decorator_kwargs:
+            param_str += f" = {decorator_kwargs[param_name]}"
         if description:
             param_str += f"  # {description}"
 

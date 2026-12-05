@@ -43,7 +43,12 @@ from talkpipe.chatterlang import compile, register_source
 from talkpipe.chatterlang.compiler import CompileError, log_type_warnings_only
 from talkpipe.pipe.core import AbstractSource, describe_error
 from talkpipe.pipe.signature import declare_io
-from talkpipe.util.config import get_config, load_script, script_not_found_hint
+from talkpipe.util.config import (
+    configure_logger,
+    get_config,
+    load_script,
+    script_not_found_hint,
+)
 from talkpipe.util.constants import ALLOWED_ORIGINS, API_KEY
 
 logger = logging.getLogger(__name__)
@@ -1001,6 +1006,11 @@ def go() -> None:
 
     # Leftover --key value arguments become configuration values ($key in scripts)
     apply_cli_constants(unknown_args)
+    # talkpipe's library logger has a NullHandler, so without this the
+    # compiler's type warnings, a pattern that matches no files and the
+    # logger_levels setting (TALKPIPE_logger_levels, --logger_levels) would
+    # all go nowhere, as they do not for chatterlang_script.
+    configure_logger()
     load_module_files_or_exit(args.load_module)
 
     # Get API key from command line, or fall back to configuration (which checks environment variable)

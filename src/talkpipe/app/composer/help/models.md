@@ -23,7 +23,8 @@ lasts until the composer is closed.
 ## What each provider needs
 
 - **Ollama**: Ollama running, and the model pulled (`ollama pull llama3.2`).
-  If it runs on another machine, set `OLLAMA_SERVER_URL` in Settings.
+  If it runs on another machine (a remote server), set `OLLAMA_SERVER_URL`
+  in Settings.
 - **OpenAI** and **Anthropic**: the provider's API key in the environment
   (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) before the composer starts, or
   set for this session in Settings.

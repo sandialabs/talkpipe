@@ -19,7 +19,7 @@ the **Problems** found in it (click one to go to the step), and the
 ## The colours in the component list
 
 Every segment is marked for the position after the selected step (the last
-step, when none is selected).
+step, when none is selected). These marks are the type check.
 
 - **Green, bold**: made for this. It asks for what the selected step emits.
 - **Pale green**: takes anything, so it fits here too.

@@ -136,6 +136,23 @@ def test_fail_on_error_parameter():
     assert mock_embedder.execute_one.call_count == 1
 
 
+def test_a_raised_embedding_error_is_not_also_logged(caplog):
+    """An error that is raised is reported once, by whoever catches it; one
+    that skips the item is logged, since nothing else will say so."""
+    mock_embedder = Mock()
+    mock_embedder.execute_one = Mock(side_effect=RuntimeError("Embedding failed"))
+    raising = LLMEmbed(model="test-model", source="ollama", fail_on_error=True)
+    raising.embedder = mock_embedder
+    with caplog.at_level("ERROR", logger="talkpipe.llm.embedding"):
+        with pytest.raises(RuntimeError):
+            list(raising(["test input"]))
+        assert "Error during embedding" not in caplog.text
+        skipping = LLMEmbed(model="test-model", source="ollama", fail_on_error=False)
+        skipping.embedder = mock_embedder
+        assert list(skipping(["test input"])) == []
+        assert "Error during embedding: Embedding failed" in caplog.text
+
+
 def test_missing_embedding_source_names_the_setting(monkeypatch):
     # nothing configured: the error says what to set, not "Source 'None'"
     monkeypatch.setattr("talkpipe.llm.embedding.get_config", dict)

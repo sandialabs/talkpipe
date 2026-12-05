@@ -307,7 +307,11 @@ follow are drawn (and written) as part of that branch, `fork(a) | b` as
      reads: `llmPrompt[field="query"]` is served a `query` field.
   3. Otherwise it is talkpipe's own form, a single `prompt` field.
 
-  The output says which fields the form has each time you serve.
+  The output says which fields the form has each time you serve, and
+  points out a first step that takes a `field` but has none set: Run
+  hands it plain lines, but served it is given the whole submission (a
+  dictionary of the form's fields), so set `field="prompt"` (or the name
+  of your field) on it.
 - **Stop** (Shift+F5) ends either.
 
 With several pipelines on the canvas, Run executes all of them, one after

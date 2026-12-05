@@ -904,6 +904,25 @@ def test_the_served_form_follows_the_first_step_or_the_settings(window):
     assert window.workflow.serve_settings == {}
 
 
+def test_an_unknown_component_gets_the_closest_names(window):
+    window.import_script('INPUT FROM echo[data="hi"] | llmPromt | print')
+    assert any(
+        "'llmPromt' is not a segment" in p and "Did you mean 'llmPrompt'" in p
+        for p in window.composer.problems()
+    )
+
+
+def test_serving_says_when_the_first_step_reads_the_whole_submission(window):
+    window.import_script('| llmPrompt[system_prompt="Translate."] | print')
+    note = window.whole_submission_note("prompt")
+    assert "llmPrompt reads each whole submission" in note
+    assert 'field="prompt"' in note
+    window.import_script('| llmPrompt[field="prompt"] | print', replace=True)
+    assert window.whole_submission_note("prompt") == ""
+    window.import_script("| print", replace=True)  # takes no field
+    assert window.whole_submission_note("prompt") == ""
+
+
 def test_serving_uses_the_form(window, tmp_path):
     import urllib.request
 

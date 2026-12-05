@@ -41,6 +41,14 @@ class TestSignatureOf:
         with pytest.raises(KeyError, match="nope"):
             catalog.signature_of("nope")
 
+    def test_a_misspelt_name_gets_the_closest_ones(self):
+        with pytest.raises(KeyError, match="Did you mean 'llmPrompt'"):
+            catalog.signature_of("llmPromt")
+        with pytest.raises(KeyError, match="Did you mean 'llmPrompt'"):
+            catalog.parameters_of("llmPromt")
+        with pytest.raises(KeyError, match="Did you mean 'readFile'"):
+            catalog.can_precede("readFiel")
+
     def test_text_without_a_field_names_the_item(self):
         assert catalog.signature_of("slice").emits_text() == "the input item"
         assert "None" not in catalog.signature_of("extractProperty").emits_text()
@@ -236,3 +244,10 @@ def test_a_signature_carries_its_description():
     signature = catalog.signature_of("readFile")
     assert signature.description.startswith("A segment for extracting text")
     assert signature.to_dict()["description"] == signature.description
+
+
+def test_a_description_is_the_whole_first_sentence():
+    # llmScore's first sentence wraps onto a second docstring line
+    description = catalog.signature_of("llmScore").description
+    assert description.endswith("for each prompt using an LLM.")
+    assert "\n" not in description

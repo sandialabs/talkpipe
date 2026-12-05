@@ -247,6 +247,12 @@ class TestExtractComponentInfo:
             "count": False,
             "label": True,
         }
+        # ... and is shown as the default, as the reference browser lists it
+        assert {p.name: p.default for p in result.parameters} == {
+            "count": "3",
+            "label": "",
+        }
+        assert extract_parameters_dict(MockSource)["count"] == "count: int = 3"
 
 
 class TestExtractParametersDict:

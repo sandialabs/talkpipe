@@ -276,7 +276,7 @@ INPUT FROM echo[data="/path/to/diagram.png"]
 from talkpipe.llm.vision import LLMVisionPrompt
 
 segment = LLMVisionPrompt(
-    image_field="/path/to/image",
+    image_field="image",  # the item field holding the image's path or URL
     model="gpt-4o",
     source="openai",
     prompt="Describe the chart.",
