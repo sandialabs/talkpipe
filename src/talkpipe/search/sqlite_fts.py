@@ -39,8 +39,6 @@ from .abstract import DocumentStore, MutableDocumentStore, SearchResult, TextSea
 
 logger = logging.getLogger(__name__)
 
-_FTS_TABLE = "talkpipe_fts"
-_ID_TABLE = "talkpipe_fts_ids"
 _META_TABLE = "talkpipe_fts_meta"
 
 #: Names a field cannot have: FTS5 reserves them. (``doc_id``, which holds
@@ -131,7 +129,7 @@ class SQLiteFullTextIndex(DocumentStore, MutableDocumentStore, TextSearchable):
 
         if stored:
             (value,) = conn.execute(
-                f"SELECT value FROM {_META_TABLE} WHERE key='fields'"
+                "SELECT value FROM talkpipe_fts_meta WHERE key='fields'"
             ).fetchone()
             index_fields: list[str] = json.loads(value)
             if fields is not None and set(fields) != set(index_fields):
@@ -158,16 +156,17 @@ class SQLiteFullTextIndex(DocumentStore, MutableDocumentStore, TextSearchable):
         columns = ", ".join(_quote(f) for f in fields)
         with conn:
             conn.execute(
-                f"CREATE TABLE {_META_TABLE} (key TEXT PRIMARY KEY, value TEXT)"
+                "CREATE TABLE talkpipe_fts_meta (key TEXT PRIMARY KEY, value TEXT)"
             )
             conn.execute(
-                f"INSERT INTO {_META_TABLE} VALUES ('fields', ?)", (json.dumps(fields),)
+                "INSERT INTO talkpipe_fts_meta VALUES ('fields', ?)",
+                (json.dumps(fields),),
             )
             conn.execute(
-                f"CREATE TABLE {_ID_TABLE} "
+                "CREATE TABLE talkpipe_fts_ids "
                 "(rowid INTEGER PRIMARY KEY, doc_id TEXT NOT NULL UNIQUE)"
             )
-            conn.execute(f"CREATE VIRTUAL TABLE {_FTS_TABLE} USING fts5({columns})")
+            conn.execute(f"CREATE VIRTUAL TABLE talkpipe_fts USING fts5({columns})")
         return list(fields)
 
     @property
@@ -186,17 +185,17 @@ class SQLiteFullTextIndex(DocumentStore, MutableDocumentStore, TextSearchable):
             row = None
             if upsert:
                 row = self.conn.execute(
-                    f"SELECT rowid FROM {_ID_TABLE} WHERE doc_id=?", (doc_id,)
+                    "SELECT rowid FROM talkpipe_fts_ids WHERE doc_id=?", (doc_id,)
                 ).fetchone()
             if row is not None:
                 rowid = row[0]
-                self.conn.execute(f"DELETE FROM {_FTS_TABLE} WHERE rowid=?", (rowid,))
+                self.conn.execute("DELETE FROM talkpipe_fts WHERE rowid=?", (rowid,))
             else:
                 rowid = self.conn.execute(
-                    f"INSERT INTO {_ID_TABLE} (doc_id) VALUES (?)", (doc_id,)
+                    "INSERT INTO talkpipe_fts_ids (doc_id) VALUES (?)", (doc_id,)
                 ).lastrowid
             self.conn.execute(
-                f"INSERT INTO {_FTS_TABLE} ({columns}) VALUES ({marks})",
+                f"INSERT INTO talkpipe_fts ({columns}) VALUES ({marks})",  # nosec B608 - table names are fixed; columns are _quote()d field names
                 (rowid, *(values.get(f) for f in self.fields)),
             )
             if self.autocommit:
@@ -225,11 +224,11 @@ class SQLiteFullTextIndex(DocumentStore, MutableDocumentStore, TextSearchable):
         """Delete a document by ID."""
         with self._lock:
             row = self.conn.execute(
-                f"SELECT rowid FROM {_ID_TABLE} WHERE doc_id=?", (doc_id,)
+                "SELECT rowid FROM talkpipe_fts_ids WHERE doc_id=?", (doc_id,)
             ).fetchone()
             if row is not None:
-                self.conn.execute(f"DELETE FROM {_FTS_TABLE} WHERE rowid=?", row)
-                self.conn.execute(f"DELETE FROM {_ID_TABLE} WHERE rowid=?", row)
+                self.conn.execute("DELETE FROM talkpipe_fts WHERE rowid=?", row)
+                self.conn.execute("DELETE FROM talkpipe_fts_ids WHERE rowid=?", row)
             if self.autocommit:
                 self.conn.commit()
         return True
@@ -237,8 +236,8 @@ class SQLiteFullTextIndex(DocumentStore, MutableDocumentStore, TextSearchable):
     def clear(self) -> None:
         """Remove every document; the fields stay."""
         with self._lock:
-            self.conn.execute(f"DELETE FROM {_FTS_TABLE}")
-            self.conn.execute(f"DELETE FROM {_ID_TABLE}")
+            self.conn.execute("DELETE FROM talkpipe_fts")
+            self.conn.execute("DELETE FROM talkpipe_fts_ids")
             self.conn.commit()
 
     def commit(self) -> None:
@@ -263,8 +262,8 @@ class SQLiteFullTextIndex(DocumentStore, MutableDocumentStore, TextSearchable):
         columns = ", ".join(f"f.{_quote(f)}" for f in self.fields)
         with self._lock:
             row = self.conn.execute(
-                f"SELECT {columns} FROM {_ID_TABLE} i "
-                f"JOIN {_FTS_TABLE} f ON f.rowid = i.rowid WHERE i.doc_id=?",
+                f"SELECT {columns} FROM talkpipe_fts_ids i "  # nosec B608 - table names are fixed; columns are _quote()d field names
+                "JOIN talkpipe_fts f ON f.rowid = i.rowid WHERE i.doc_id=?",
                 (doc_id,),
             ).fetchone()
         return None if row is None else self._row_document(row)
@@ -273,9 +272,9 @@ class SQLiteFullTextIndex(DocumentStore, MutableDocumentStore, TextSearchable):
         columns = ", ".join(f"f.{_quote(f)}" for f in self.fields)
         with self._lock:
             rows = self.conn.execute(
-                f"SELECT i.doc_id, -f.rank, {columns} FROM {_FTS_TABLE} f "
-                f"JOIN {_ID_TABLE} i ON i.rowid = f.rowid "
-                f"WHERE {_FTS_TABLE} MATCH ? ORDER BY f.rank LIMIT ?",
+                f"SELECT i.doc_id, -f.rank, {columns} FROM talkpipe_fts f "  # nosec B608 - table names are fixed; columns are _quote()d field names
+                "JOIN talkpipe_fts_ids i ON i.rowid = f.rowid "
+                "WHERE talkpipe_fts MATCH ? ORDER BY f.rank LIMIT ?",
                 (match, limit),
             ).fetchall()
         return [
