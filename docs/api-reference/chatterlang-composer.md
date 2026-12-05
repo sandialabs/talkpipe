@@ -3,9 +3,11 @@
 **`chatterlang_composer`** - A desktop application for building TalkPipe
 workflows by drag and drop. You place sources and segments on a canvas, link
 them into pipelines (with forks, loops and variables where you need them),
-set their parameters in a form, and run the result or
-serve it, without writing ChatterLang by hand. The script is always shown,
-so the app also works as a way to learn the language.
+set their parameters in a form, and try the result with Run or Serve,
+without writing ChatterLang by hand. The workflow is meant to end up in your
+application: [Export](#the-plugins-it-comes-with) gives it to you as a ChatterLang script,
+Python code, a shell command or a compose service. The script is always
+shown, so the app also works as a way to learn the language.
 
 To start it: `pip install "talkpipe[composer]"`, then `chatterlang_composer`
 (details under [Install](#install)), and follow [A first pipeline](#a-first-pipeline).
@@ -147,7 +149,11 @@ be wrong, and undeclared components can do anything.
 3. Drag **print** from Segments onto the echo step (or double-click it).
    A link joins the two, and the script at the bottom now reads
    `INPUT FROM echo[data="hello,world"]` and `| print`.
-4. Press **Run** (F5). The Output tab shows `hello` and `world`.
+4. Press **Run** (F5) to test it. The Output tab shows `hello` and `world`.
+5. Open the **Export** tab (beside Selected step) and choose the form your
+   application needs (the ChatterLang script, Python code, or a shell
+   command that runs it with `chatterlang_script`), then **Copy** or
+   **Save…** it.
 
 Only a `print` step shows items, so a pipeline without one runs silently.
 From here, select a step and look at the component list: it shows what can

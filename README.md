@@ -10,7 +10,7 @@
 
 "Read these reports, have a model score every passage, keep the risky ones, and index everything for search." In TalkPipe that is a **pipeline**: a chain of small steps, each taking items from the one before and handing its results to the next. Build it whichever way suits you:
 
-- **Draw it** in the **ChatterLang Composer**, a desktop app: drag steps onto a canvas, link them, fill in a form, press Run.
+- **Draw it** in the **ChatterLang Composer**, a desktop app: drag steps onto a canvas, link them, fill in a form, try it with Run, then export the script (or the Python, or a shell command) for your application.
 - **Write it** as a short **ChatterLang** script, the text form the Composer shows as you draw.
 - **Code it** in **Python**, chaining the same steps with `|`.
 
@@ -20,7 +20,7 @@ All three are the same pipeline. A script runs from the command line, from Pytho
 
 <center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: three short pipelines on a canvas, each step card showing the type of item it emits, the selected step's received and emitted types in the side panel, and the component list marking which search segments fit after it"></center>
 
-*The Composer: reports are read and split into passages, one pipeline scores them with a model and another embeds and stores them. Each card shows what its step emits; the list on the left marks in green what fits after the selected step and in red what does not; the ChatterLang script underneath is always in step with the drawing.*
+*The Composer: reports are read and split into passages, one pipeline scores them with a model and another embeds and stores them. Each card shows what its step emits; the list on the left marks in green what fits after the selected step and in red what does not; the ChatterLang script underneath is always in step with the drawing, ready to export.*
 
 **Who it's for:** engineers, researchers and analysts who want AI pipelines (RAG, batch scoring, document and web ingestion, agents, automation) that they can read, rerun and hand to someone else, without giving up ordinary Python when they need it. TalkPipe stays close to code and scripts; the Composer is a way into them, not a replacement.
 
@@ -51,7 +51,7 @@ chatterlang_script --script 'INPUT FROM echo[data="3,1,2"] | scale[multiplier=10
 
 Before anything runs, TalkPipe warns: `line 1, column 33: scale needs int | float in the incoming item, but receives str. Convert it first, e.g. cast[cast_type="int"].` By default it then runs anyway, and you get `3333333333`: Python "multiplied" the text by repeating it ten times. Add `TALKPIPE_type_check=error` in front of the command and it stops at the warning instead. That is the type check at work.
 
-To build the same thing by drag and drop, install the Composer and pick a starter from its **Recipes** tab:
+To design pipelines by drag and drop instead, install the Composer, pick a starter from its **Recipes** tab, and export the script when it does what you want:
 
 ```bash
 pip install "talkpipe[composer]"   # while the Composer is in pre-release: pip install --pre "talkpipe[composer]"
@@ -66,7 +66,7 @@ Every built-in source and segment declares the kind of item it accepts and the k
 
 - **Catch mistakes before anything runs.** Piping text into `scale`, reading a field the items cannot have, or adding a field to a plain string is reported when the pipeline is put together, at its line and column, instead of minutes into a run. By default it is a warning; set `type_check = "error"` to make it stop the build.
 - **Show what fits next.** The Composer marks every component green (fits), amber (may fit) or red (does not fit) for the step you select, and fills in the parameters that make it fit, such as which field to read.
-- **Tell an agent what it can build.** `talkpipe.catalog` answers the same questions in code: what a component takes and emits (`signature_of`), what an upstream pipeline produces (`emitted_type`), and which segments can follow it, with the parameters to use (`can_follow`). An agent can grow a pipeline one valid step at a time, then compile it with the type check set to error to confirm it before running anything.
+- **Take the guesswork out of the next step, for agents and people alike.** Nobody has to learn every component to know what could come next: `talkpipe.catalog` answers that in code, the same way the Composer does on screen. It says what a component takes and emits (`signature_of`), what a pipeline so far produces (`emitted_type`), and which segments can follow it, with the parameters to use (`can_follow`). An agent can grow a pipeline one valid step at a time, then compile it with the type check set to error to confirm it before running anything.
 
 ```python
 from talkpipe import catalog
@@ -99,14 +99,15 @@ Declaring types is optional: a component that declares nothing is simply not che
 
 ## How TalkPipe Is Organized
 
-<center><img src="docs/talkpipe_architecture.svg" width=760 alt="TalkPipe's layers, top to bottom: applications (the Composer, chatterlang_serve, chatterlang_script, your own Python), ready-made pipelines, AI and data building blocks, and the foundation (Pipe API, ChatterLang, declared item types, forks, loops and variables)"></center>
+<center><img src="docs/talkpipe_architecture.svg" width=820 alt="TalkPipe's three layers (ready-made pipelines, AI and data building blocks, and the foundation of the Pipe API, ChatterLang, declared item types, and forks, loops and variables) with applications beside them, drawing on any of the three: the Composer, chatterlang_script, chatterlang_serve, makevectordatabase, serverag, and your own Python or Jupyter code"></center>
 
-Start at the top and go down a layer whenever you need more control; one project can use all of them:
+TalkPipe has three layers, from complete workflows down to the core. An application, whether you build it in the Composer, run it with `chatterlang_script`, or write it in your own Python, can draw on any of them, and one pipeline often uses all three:
 
-- **Applications** — the Composer for building by drag and drop, `chatterlang_script` and `chatterlang_serve` for running a script from the command line or behind a web API, and your own Python or Jupyter code.
-- **Ready-made pipelines** — complete workflows in one step: RAG answers (`ragToText`, `ragToBinaryAnswer`, `ragToScore`), and `makevectordatabase` and `serverag` for a vector database and a question-answering server in two commands.
+- **Ready-made pipelines** — complete workflows in one step: RAG answers (`ragToText`, `ragToBinaryAnswer`, `ragToScore`) and building a vector database (`makeVectorDatabase`).
 - **AI and data building blocks** — the sources and segments: LLM prompts, embeddings, vector and full-text search, and file, web and data handling, all in one style of component.
 - **Foundation** — one model of a pipeline in two languages: the Pipe API (Python, chaining with `|`) and ChatterLang (text), with the declared item types and the forks, loops and variables both share. **Sources** produce items, **segments** transform them, and sinks are segments such as `print` that write items somewhere. One word does double duty: a pipeline *source* starts a pipeline, while the `source="ollama"` *parameter* on LLM segments names the model provider.
+
+**Applications** sit beside the layers rather than on top of them: the Composer for building by drag and drop, `chatterlang_script` and `chatterlang_serve` for running a script from the command line or behind a web API, `makevectordatabase` and `serverag` for a searchable index and a question-answering server in two commands, and your own Python or Jupyter code.
 
 For the full story, see **[Architecture](docs/architecture/)**.
 
@@ -115,7 +116,7 @@ For the full story, see **[Architecture](docs/architecture/)**.
 Entry points for different usage scenarios, from interactive development to production deployment:
 
 - **[chatterlang_composer](docs/api-reference/chatterlang-composer.md)**
-  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, recipes give a starting point, and the workflow runs or is served from the same window. The ChatterLang script is always shown, so it doubles as a way to learn the language. Install it with `pip install "talkpipe[composer]"`; its desktop toolkit is not part of `talkpipe[all]`.
+  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, and recipes give a starting point. Run and Serve try the workflow out; Export then hands it to your application as a ChatterLang script, Python code, a shell command or a compose service. The ChatterLang script is always shown, so it doubles as a way to learn the language. Install it with `pip install "talkpipe[composer]"`; its desktop toolkit is not part of `talkpipe[all]`.
 
 - **[chatterlang_script](docs/api-reference/chatterlang-script.md)**
   Runs ChatterLang scripts from files or directly from the command line, for batch processing and automation.
@@ -157,6 +158,37 @@ Entry points for different usage scenarios, from interactive development to prod
 pip install talkpipe
 ```
 
+### Hello world: one line each, nothing to configure
+
+These need only the base install: no LLM, API key, server, or configuration file.
+
+A ChatterLang pipeline from the shell, which prints `hello` and `world`:
+
+```bash
+chatterlang_script --script 'INPUT FROM echo[data="hello,world"] | print'
+```
+
+The same pipeline in Python, with the Pipe API:
+
+```bash
+python -c "from talkpipe.pipe import io; list((io.echo(data='hello,world') | io.Print())())"
+```
+
+A two-turn chat, fed from standard input one line per message:
+
+```bash
+printf 'Hello, my name is Alice.\nWhat is my name?\n' | chatterlang_script --stdin --script '| llmPrompt[model="Dr. Eliza", source="eliza", multi_turn=True] | print'
+```
+
+```
+I am Dr. Eliza. Hi there. What question keeps returning for you?
+Earlier you said your name is Alice. Is that still how you introduce yourself?
+```
+
+`source="eliza"` is **not** an LLM: it is a small scripted stand-in, built in, for trying out chat pipelines (and multi-turn memory) before you have a model. A script that starts with `|` has no source of its own, so `--stdin` feeds it standard input; a script that starts with `INPUT FROM <source>` supplies its own items.
+
+### Add an LLM
+
 TalkPipe is provider-neutral: it works with Ollama (local or remote), OpenAI, and Anthropic for chat, and with Ollama, OpenAI, and model2vec (in-process, no server) for embeddings. None of them is required; install the provider(s) you need:
 
 ```bash
@@ -169,65 +201,40 @@ pip install "talkpipe[model2vec]" # In-process static embeddings (also in [all])
 
 (The quotes matter in zsh, where an unquoted `[...]` is a glob.)
 
-See **[LLM providers](docs/guides/model-and-source-configuration.md#llm-providers)** for what each provider needs and how to select it.
-
-> **Any provider works in any example.** The examples in this README mostly show `source="ollama"`, but that is just a per-segment parameter: swap in `source="openai"` or `source="anthropic"` (with a matching `model`) on any LLM segment — the RAG helpers take the same choice as `embedding_source`/`completion_source`. Different segments in one pipeline can even use different providers. Installing `talkpipe[all]` includes all provider integrations, so switching or mixing needs no further installs.
-
 What each provider needs before its examples run:
 
 - **OpenAI / Anthropic:** an API key in the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`). The providers' own SDKs read it; it does not go in `~/.talkpipe.toml`.
-- **Ollama on this machine:** Ollama running, with the model pulled (`ollama pull llama3.2`).
+- **Ollama on this machine:** Ollama running (a separate application: https://ollama.com/download), with the model pulled (`ollama pull llama3.2`).
 - **Ollama on another machine:** also set `TALKPIPE_OLLAMA_SERVER_URL`, e.g. `export TALKPIPE_OLLAMA_SERVER_URL="http://<ollama host ip>:11434"` (a bare host/IP with no scheme or port, like `"myollamahost"`, also works). The model must be pulled **on that server** — run `ollama pull llama3.2` there, or `OLLAMA_HOST=http://<ollama host ip>:11434 ollama pull llama3.2` from your machine.
 
-None of this is needed for the hello world below. See **[Configuration](docs/architecture/configuration.md)** for the details and for `$key` substitution in ChatterLang scripts.
+Then it is still one line:
 
-Hello world (no LLM server required):
-
-> **Note:** `source="eliza"` is **not** an LLM provider. It is a local, deterministic adapter for experimenting with TalkPipe/ChatterLang syntax and multi-turn flow when you do not yet have Ollama/OpenAI/Anthropic access.
-
-```python
-from talkpipe.chatterlang import compiler
-
-script = '| print | llmPrompt[model="Dr. Eliza", source="eliza", multi_turn=True] | print'
-chat = compiler.compile(script).as_function(single_in=True, single_out=True)
-
-chat("Hello, my name is Alice.")
-chat("What's my name?")
+```bash
+chatterlang_script --script 'INPUT FROM echo[data="Write a haiku about pipes"] | llmPrompt[model="llama3.2", source="ollama"] | print'
 ```
 
-It prints each message followed by the scripted reply:
+With OpenAI, use `model="gpt-4o-mini", source="openai"`; with Anthropic, `model="claude-haiku-4-5", source="anthropic"`.
 
-```
-Hello, my name is Alice.
-I am Dr. Eliza. Hi there. What question keeps returning for you?
-What's my name?
-Earlier you said your name is Alice. Is that still how you introduce yourself?
-```
+> **Any provider works in any example.** The examples in this README mostly show `source="ollama"`, but that is just a per-segment parameter: swap in `source="openai"` or `source="anthropic"` (with a matching `model`) on any LLM segment — the RAG helpers take the same choice as `embedding_source`/`completion_source`. Different segments in one pipeline can even use different providers. To stop repeating `model` and `source`, set defaults in `~/.talkpipe.toml`; see **[LLM providers](docs/guides/model-and-source-configuration.md#llm-providers)** and **[Configuration](docs/architecture/configuration.md)** (which also covers `$key` substitution in scripts).
 
-**Reading the example** — the same three ideas recur in every example below:
+### From Python
 
-- **A script that starts with `|` has no source**: its input is whatever you pass to the function. A script that starts with `INPUT FROM <source>` supplies its own input and is called with no argument. From the shell, `chatterlang_script --stdin --script '| ...'` feeds a source-less script standard input, one line per item.
-- **`.as_function()`** turns a compiled pipeline into an ordinary Python function. Pipelines work on *streams*, so by default that function takes an iterable of items and returns a list of results.
-- **`single_in=True`** means "the argument is one item" (without it, a string argument would be treated as a stream of characters); **`single_out=True`** means "return the one result itself rather than a one-element list" (it raises if the pipeline produced any other number of results). Leave both off when you pass a list and want a list back.
-
-> **Tip:** `from talkpipe.chatterlang import compile` is equivalent to the `compiler.compile(...)` style above — both styles work throughout the docs.
-
-Multi-turn chat (requires an LLM provider):
-
-> **Prerequisite:** as written, this example uses Ollama, a separate application (not just the `talkpipe[ollama]` Python package). Install and start it from https://ollama.com/download, then pull the model with `ollama pull llama3.2`. Ollama is not required: to use OpenAI or Anthropic instead, substitute `source="openai"` or `source="anthropic"` (see the commented variants below).
+A compiled script becomes an ordinary Python function:
 
 <!-- doc-example: requires-ollama -->
 ```python
 from talkpipe.chatterlang import compiler
 
 script = '| print | llmPrompt[model="llama3.2", source="ollama", multi_turn=True] | print'
-# Using OpenAI:    model="gpt-4o-mini", source="openai"      (set OPENAI_API_KEY)
-# Using Anthropic: model="claude-haiku-4-5", source="anthropic" (set ANTHROPIC_API_KEY)
 chat = compiler.compile(script).as_function(single_in=True, single_out=True)
 
 response = chat("Hello! My name is Alice.")
 response = chat("What's my name?")  # Will remember context
 ```
+
+- **`.as_function()`** turns a compiled pipeline into a function. Pipelines work on *streams*, so by default that function takes an iterable of items and returns a list of results.
+- **`single_in=True`** means "the argument is one item" (without it, a string argument would be treated as a stream of characters); **`single_out=True`** means "return the one result itself rather than a one-element list" (it raises if the pipeline produced any other number of results). Leave both off when you pass a list and want a list back.
+- `from talkpipe.chatterlang import compile` is equivalent to the `compiler.compile(...)` style above; both work throughout the docs. To try this without a model, use `model="Dr. Eliza", source="eliza"`.
 
 ### RAG at a glance
 
@@ -269,7 +276,7 @@ pip install "talkpipe[composer]"
 chatterlang_composer
 ```
 
-Drag sources and segments onto the canvas and link them; the component list marks what fits after the selected step, and the panel on the right edits its parameters and shows what it receives and emits. Forks, loops and variables are drawn too. **Run** executes the workflow and shows its output; **Serve** puts it behind a web form and API. The ChatterLang script is always visible below the canvas, and **Paste Script** or **File ▸ Import Script** turns an existing script into a drawing. To start from something that works, open the **Recipes** tab: a chat, a file summarizer, scoring, a news digest, indexing and asking your own documents, forks and loops.
+The Composer is where you design a pipeline; your application is where it runs. Drag sources and segments onto the canvas and link them; the component list marks what fits after the selected step, and the panel on the right edits its parameters and shows what it receives and emits. Forks, loops and variables are drawn too. To test as you go, **Run** executes the workflow and shows its output, and **Serve** tries it behind a web form and API. When it does what you want, the **Export** tab gives it to you in the form your application needs: the ChatterLang script (to compile in Python or run with `chatterlang_script`), Python that builds it with the Pipe API, a Python function, a shell command, or a compose service. The ChatterLang script is always visible below the canvas, and **Paste Script** or **File ▸ Import Script** turns an existing script into a drawing. To start from something that works, open the **Recipes** tab: a chat, a file summarizer, scoring, a news digest, indexing and asking your own documents, forks and loops.
 
 See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, keyboard use, plugins and settings.
 

@@ -391,7 +391,7 @@ python -m talkpipe.app.chatterlang_script --script "INPUT FROM echo[data='Hello'
 
 **Package**: `src/talkpipe/app/composer/` (install `talkpipe[composer]`)
 
-A desktop application that edits a ChatterLang script as a drawing: sources and segments on a canvas, forks, loops and variables as shapes, parameters in a form, and the script always shown beside it. Its component list marks which segments fit after the selected step, from their declared types. See [ChatterLang Composer](../api-reference/chatterlang-composer.md).
+A desktop application that edits a ChatterLang script as a drawing: sources and segments on a canvas, forks, loops and variables as shapes, parameters in a form, and the script always shown beside it. Its component list marks which segments fit after the selected step, from their declared types; Run and Serve test the workflow, and Export hands the script (or equivalent Python or a shell command) to your application. See [ChatterLang Composer](../api-reference/chatterlang-composer.md).
 
 ### 3. Web-Based Workbench (deprecated)
 

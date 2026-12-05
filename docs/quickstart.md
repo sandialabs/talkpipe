@@ -64,6 +64,14 @@ Every component also **declares what it takes and what it emits**: `cast[cast_ty
 
 ## Your First Pipeline (No LLM Required)
 
+One line from the shell, nothing to configure:
+
+```bash
+chatterlang_script --script 'INPUT FROM echo[data="hello,world,test"] | print'
+```
+
+It prints `hello`, `world` and `test`, each on its own line. The same pipeline from Python:
+
 ### ChatterLang
 
 ```python
@@ -144,7 +152,7 @@ pip install "talkpipe[composer]"
 chatterlang_composer
 ```
 
-The Composer opens with an empty canvas. Open the **Recipes** tab (beside **Selected step**) and pick one, or drag `echo` from **Components** onto the canvas, select it, and look at the list again: every segment is now marked green (fits after `echo`), amber (may fit) or red (does not). Drag `print` next to it, link the two, and press **Run** (F5). The script panel at the bottom shows the ChatterLang you built; paste a script there with **Paste Script** to see it drawn. [ChatterLang Composer](api-reference/chatterlang-composer.md) walks through a first pipeline step by step.
+The Composer opens with an empty canvas. Open the **Recipes** tab (beside **Selected step**) and pick one, or drag `echo` from **Components** onto the canvas, select it, and look at the list again: every segment is now marked green (fits after `echo`), amber (may fit) or red (does not). Drag `print` next to it, link the two, and press **Run** (F5) to test it. The script panel at the bottom shows the ChatterLang you built, and the **Export** tab gives it to you as a script, Python code or a shell command to use in your application; **Paste Script** goes the other way, drawing a script you already have. [ChatterLang Composer](api-reference/chatterlang-composer.md) walks through a first pipeline step by step.
 
 ## Local Syntax Sandbox (No LLM Backend Needed)
 
