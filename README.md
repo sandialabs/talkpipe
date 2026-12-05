@@ -79,11 +79,11 @@ print(catalog.describe_candidates(chosen))
 
 ```
 llmPrompt[field="content"] -> str
-llmScore[field="content"] -> Score {explanation: str, score: int}
-splitText[field="content"] -> str
+llmScore[field="content"] -> Score {explanation: str, score: int}  [also needs system_prompt]
+splitText[field="content"] -> str  [also needs criteria]
 ```
 
-Each candidate comes with the parameters that make it fit (`field="content"`, the record's main text) and what the pipeline would emit with it added; segments that cannot take a `readFile` record, such as `scale`, are not offered.
+Each candidate comes with the parameters that make it fit (`field="content"`, the record's main text), any it still needs from you, and what the pipeline would emit with it added; segments that cannot take a `readFile` record, such as `scale`, are not offered.
 
 Declaring types is optional: a component that declares nothing is simply not checked, and nothing about how pipelines run changes. See **[Declared input and output types](docs/architecture/types.md)**.
 

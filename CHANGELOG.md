@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Catalog candidates say what else they need and what they do.** Each
+  candidate from `catalog.can_follow` and `catalog.can_precede` now carries
+  `required` (parameters it cannot be built without that its suggested
+  parameters do not set, such as `system_prompt` for `llmScore`) and
+  `description` (the first line of its docstring), both also in
+  `to_dict()`. `describe_candidates` adds `[also needs …]` to such a line,
+  and with `descriptions=True` ends each line with the description, so an
+  agent choosing the next step can write a script that compiles.
 - **Documentation leads with the Composer and the declared types.** The
   README opens with what TalkPipe is for, a new Composer screenshot, a
   section on pipelines that know their types (the check before running,

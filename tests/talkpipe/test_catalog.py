@@ -167,3 +167,27 @@ def test_an_unknown_fit_that_waits_on_a_required_parameter_says_so():
     assert found["cast"].fit == "unknown"
     assert found["cast"].note == "what it emits depends on cast_type, not set yet"
     assert found["lambda"].note == "declares no input or output types"
+
+
+def test_a_candidate_names_the_required_parameters_still_to_set():
+    found = by_name(catalog.can_follow(READ_FILE, include_unknown=False))
+    assert found["llmExtractTerms"].required == ("system_prompt",)
+    assert found["llmPrompt"].required == ()
+    assert "field" not in found["splitText"].required  # suggested, so set
+    assert found["llmExtractTerms"].to_dict()["required"] == ["system_prompt"]
+    text = catalog.describe_candidates([found["llmExtractTerms"]])
+    assert text.endswith("[also needs system_prompt]")
+
+
+def test_a_candidate_carries_its_description_on_request():
+    found = by_name(catalog.can_follow(READ_FILE, include_unknown=False))
+    assert found["llmPrompt"].description
+    plain = catalog.describe_candidates([found["llmPrompt"]])
+    described = catalog.describe_candidates([found["llmPrompt"]], descriptions=True)
+    assert "#" not in plain
+    assert described == f"{plain}  # {found['llmPrompt'].description}"
+
+
+def test_can_precede_names_the_required_parameters_of_an_upstream():
+    found = by_name(catalog.can_precede("llmPrompt", include_unknown=False))
+    assert found["echo"].required == ("data",)

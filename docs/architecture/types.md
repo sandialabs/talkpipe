@@ -631,6 +631,10 @@ plugin entry point). Each candidate has
   only field that fits is metadata), or empty;
 - `aliases` and `kind` — the segment's other registered names, and
   `"segment"` (or `"source"` from `can_precede`).
+- `required` — the parameters it cannot be built without that `params`
+  does not set (`system_prompt` for `llmScore`), so the script must give
+  them;
+- `description` — what it does: the first line of its docstring.
 
 Segments that definitely cannot take the upstream's items are left out.
 Candidates that fit come first, the `specific` ones before the rest, then
@@ -691,15 +695,19 @@ finally:
 ```
 
 In a real agent the choice between candidates is the model's: give it
-`catalog.describe_candidates(candidates)`, one line per candidate with its
-parameters and what it would emit, and parse the name it picks.
+`catalog.describe_candidates(candidates, descriptions=True)`, one line per
+candidate with its parameters, what it would emit and what it does (the first
+line of its docstring, also `candidate.description`), and parse the name it
+picks.
 
 `chatterlang()` holds only the parameters that make a candidate *fit*. A
 segment that also needs a parameter of its own (`llmExtractTerms` needs a
-`system_prompt`, `cast` a `cast_type`) does not compile until it is given
-one: the `CompileError` names the missing parameter and lists the valid
-ones, and `chatterlang_reference_browser` (`show <name>`) describes every
-parameter. Have the model fill such parameters in, or retry with the error.
+`system_prompt`, `splitText` its `criteria`) lists it in
+`candidate.required`, and `describe_candidates` adds `[also needs
+system_prompt]` to its line: the script does not compile until it is given.
+Have the model fill such parameters in (`chatterlang_reference_browser`,
+`show <name>`, describes every parameter), or retry with the `CompileError`,
+which names the missing one.
 
 The deprecated workbench serves the same information over HTTP: each entry of
 `/api/reference` carries `input`, `output` (with field roles), `shape_params`

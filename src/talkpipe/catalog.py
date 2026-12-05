@@ -13,6 +13,7 @@ classes and the parameters given.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import warnings
 from collections.abc import Iterable
@@ -126,7 +127,9 @@ class Candidate:
     ``"unknown"`` (the segment, or the upstream, declares nothing).
     ``specific`` tells a segment that asks for the kind of item the upstream
     emits (text, a path, a vector) from one that fits because it takes
-    anything (``print``, ``firstN``).
+    anything (``print``, ``firstN``). ``required`` names the parameters the
+    segment cannot be built without that ``params`` does not set: a script
+    must give them too. ``description`` is the first line of its docstring.
     """
 
     name: str
@@ -137,6 +140,8 @@ class Candidate:
     note: str = ""
     specific: bool = False
     kind: Kind = "segment"
+    required: tuple[str, ...] = ()
+    description: str = ""
 
     def chatterlang(self) -> str:
         """The segment as it would be written in a script."""
@@ -156,7 +161,38 @@ class Candidate:
             "note": self.note,
             "specific": self.specific,
             "kind": self.kind,
+            "required": list(self.required),
+            "description": self.description,
         }
+
+
+def _required(cls: Any, given: dict[str, Any]) -> tuple[str, ...]:
+    """The parameters ``cls`` cannot be built without that ``given`` lacks."""
+    func = getattr(cls, "_original_func", None)
+    try:
+        if func is not None:
+            params = list(inspect.signature(func).parameters.values())
+            if getattr(cls, "_data_param", None) is not None:
+                params = params[1:]
+        else:
+            params = list(inspect.signature(cls.__init__).parameters.values())[1:]
+    except (TypeError, ValueError):
+        return ()
+    defaults = effective_params(cls)
+    return tuple(
+        p.name
+        for p in params
+        if p.default is inspect.Parameter.empty
+        and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
+        and p.name not in defaults
+        and p.name not in given
+    )
+
+
+def _description(cls: Any) -> str:
+    """The first line of a component's docstring."""
+    doc = inspect.getdoc(getattr(cls, "_original_func", None) or cls) or ""
+    return doc.strip().split("\n", 1)[0].strip()
 
 
 def _literal(value: Any) -> str:
@@ -461,6 +497,8 @@ def can_follow(
                             if waiting
                             else "declares no input or output types"
                         ),
+                        required=_required(cls, {}),
+                        description=_description(cls),
                     )
                 )
             continue
@@ -488,6 +526,8 @@ def can_follow(
                 aliases,
                 note,
                 specific,
+                required=_required(cls, params),
+                description=_description(cls),
             )
         )
     order = {"yes": 0, "possible": 1, "unknown": 2}
@@ -547,6 +587,8 @@ def can_precede(
                             tuple(aliases),
                             note,
                             kind=kind,
+                            required=_required(cls, {}),
+                            description=_description(cls),
                         )
                     )
                 continue
@@ -572,15 +614,26 @@ def can_precede(
                     note,
                     specific,
                     kind,
+                    _required(cls, {}),
+                    _description(cls),
                 )
             )
     return sorted(found, key=lambda c: (order[c.fit], not c.specific, c.name.lower()))
 
 
-def describe_candidates(candidates: Iterable[Candidate]) -> str:
-    """One line per candidate: how to write it and what it then emits."""
+def describe_candidates(
+    candidates: Iterable[Candidate], *, descriptions: bool = False
+) -> str:
+    """One line per candidate: how to write it and what it then emits.
+
+    A candidate with required parameters still to set says which. With
+    ``descriptions``, each line ends with what the segment does (the first
+    line of its docstring), for a model choosing between them.
+    """
     return "\n".join(
         f"{c.chatterlang()} -> {describe(c.emits)}"
         + (f"  ({c.fit})" if c.fit != "yes" else "")
+        + (f"  [also needs {', '.join(c.required)}]" if c.required else "")
+        + (f"  # {c.description}" if descriptions and c.description else "")
         for c in candidates
     )
