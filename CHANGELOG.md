@@ -6,7 +6,8 @@
   README opens with what TalkPipe is for, a new Composer screenshot, a
   section on pipelines that know their types (the check before running,
   what fits next, and `talkpipe.catalog` for agents), one-line hello-world
-  examples that need no configuration, and the layer diagram, now an SVG
+  examples that need no configuration, what the base install includes,
+  `talkpipe[all]`, a `uv tool install` route for trying it out, and the layer diagram, now an SVG
   with the applications beside the three layers they draw on. The Composer
   is described as where a pipeline is designed and exported, with Run and
   Serve for testing. Getting started adds the type check, `can_follow` and

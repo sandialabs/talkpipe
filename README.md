@@ -154,9 +154,33 @@ Entry points for different usage scenarios, from interactive development to prod
 
 **Requirements:** Python 3.11 or newer (3.11, 3.12, and 3.13 are the versions tested in CI). Check yours with `python3 --version` before installing.
 
+### Install
+
 ```bash
 pip install talkpipe
 ```
+
+That one package is the whole core: the ChatterLang language and the Pipe API, the built-in sources and segments, and the command-line applications — `chatterlang_script` to run a script, `chatterlang_serve` to put one behind a web form and API, `makevectordatabase` and `serverag` for document search and question answering (these two need an LLM provider), the `chatterlang_reference_browser` and `chatterlang_reference_generator` component references, and `talkpipe_plugins`. Everything in the hello world below works with it.
+
+LLM providers, in-process embeddings, and PDF and image support are optional extras. To get all of them at once:
+
+```bash
+pip install "talkpipe[all]"
+```
+
+The Composer is the one piece `all` leaves out, because its desktop toolkit (Qt) is large: add it with `pip install "talkpipe[composer]"`, or `"talkpipe[all,composer]"` for everything. Quote the brackets: in zsh an unquoted `[...]` is a glob.
+
+### Just trying it out? Install the commands with uv
+
+If you want to play with TalkPipe from the command line without creating or activating a virtual environment, install it as a [uv](https://docs.astral.sh/uv/getting-started/installation/) tool. uv puts TalkPipe in an environment of its own and its commands on your `PATH`, so nothing touches your system Python or your projects, and one command removes it all again:
+
+```bash
+uv tool install "talkpipe[all,composer]"
+```
+
+Then every command in this README works from any directory: `chatterlang_script`, `chatterlang_serve`, `chatterlang_composer` and the rest. `uv tool upgrade talkpipe` updates it and `uv tool uninstall talkpipe` removes it; if the commands are not found, `uv tool update-shell` adds uv's tool directory to your `PATH`. For a pre-release (the Composer is in pre-release until its first final release), add `--prerelease allow` to the install.
+
+A tool install is for the commands. To `import talkpipe` in your own Python code or notebook, `pip install` it into that project's environment instead.
 
 ### Hello world: one line each, nothing to configure
 
@@ -189,17 +213,14 @@ Earlier you said your name is Alice. Is that still how you introduce yourself?
 
 ### Add an LLM
 
-TalkPipe is provider-neutral: it works with Ollama (local or remote), OpenAI, and Anthropic for chat, and with Ollama, OpenAI, and model2vec (in-process, no server) for embeddings. None of them is required; install the provider(s) you need:
+TalkPipe is provider-neutral: it works with Ollama (local or remote), OpenAI, and Anthropic for chat, and with Ollama, OpenAI, and model2vec (in-process, no server) for embeddings. `talkpipe[all]` (and the uv tool install above) includes all of them; otherwise install just the provider(s) you need:
 
 ```bash
 pip install "talkpipe[openai]"    # OpenAI
 pip install "talkpipe[ollama]"    # Ollama
 pip install "talkpipe[anthropic]" # Anthropic Claude
-pip install "talkpipe[model2vec]" # In-process static embeddings (also in [all])
-# Or: pip install "talkpipe[all]"
+pip install "talkpipe[model2vec]" # In-process static embeddings
 ```
-
-(The quotes matter in zsh, where an unquoted `[...]` is a glob.)
 
 What each provider needs before its examples run:
 

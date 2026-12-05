@@ -8,7 +8,7 @@ This guide takes you from installation to a working pipeline. You can start with
 pip install talkpipe
 ```
 
-The base install includes data processing, file I/O, search (SQLite full-text, LanceDB, and the deprecated Whoosh), and web serving. For LLM and PDF support, add optional extras. TalkPipe does not depend on any one LLM provider — install whichever you use:
+The base install is the whole core: the ChatterLang language and the Pipe API, the built-in sources and segments for data processing, file I/O, search (SQLite full-text, LanceDB, and the deprecated Whoosh) and web serving, and the command-line applications (`chatterlang_script`, `chatterlang_serve`, `makevectordatabase`, `serverag`, the reference browser and generator, and `talkpipe_plugins`). For LLM and PDF support, add optional extras. TalkPipe does not depend on any one LLM provider — install whichever you use:
 
 ```bash
 # LLM providers (install one or more)
@@ -40,6 +40,16 @@ glob and the command fails with "no matches found" before pip runs.
 | `pypdf` | `pypdf` for PDF text extraction |
 | `all` | All of the above, plus `Pillow` for images |
 | `composer` | `PySide6` for the drag-and-drop ChatterLang Composer (not part of `all`) |
+
+### Just trying it out? Install the commands with uv
+
+To use TalkPipe's commands without creating a virtual environment, install it as a [uv](https://docs.astral.sh/uv/getting-started/installation/) tool: uv gives it an environment of its own and puts its commands on your `PATH`.
+
+```bash
+uv tool install "talkpipe[all,composer]"
+```
+
+`uv tool upgrade talkpipe` updates it, `uv tool uninstall talkpipe` removes it, and `uv tool update-shell` fixes a `PATH` that does not find the commands; add `--prerelease allow` to install a pre-release. The commands work from anywhere, but Python code cannot `import talkpipe` from a tool install: for the Python examples below, `pip install` into your project's environment.
 
 Which provider needs what (servers, API keys) and how to select one is summarized under [LLM providers](guides/model-and-source-configuration.md#llm-providers).
 
