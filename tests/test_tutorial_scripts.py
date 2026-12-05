@@ -41,7 +41,7 @@ def test_tutorial_script_compiles(script: Path) -> None:
 def test_tutorial_1_index_and_search_offline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Steps 2 and 3 of tutorial 1 use only the committed stories.json and Whoosh."""
+    """Steps 2 and 3 of tutorial 1 use only the committed stories.json and SQLite."""
     work = tmp_path / "t1"
     shutil.copytree(TUTORIAL_1, work)
     monkeypatch.chdir(work)
@@ -55,7 +55,7 @@ def test_tutorial_1_index_and_search_offline(
 
     index = compiler.compile((work / "Step_2_IndexStories.script").read_text())
     list(index())
-    assert (work / "full_text_index").is_dir()
+    assert (work / "full_text_index.db").is_file()
 
     search = compiler.compile((work / "Step_3_SearchStories.script").read_text())
     word = next(w for w in stories[0]["title"].split() if len(w) > 4)

@@ -8,7 +8,7 @@ TalkPipe lets you prototype searchable document systems without external databas
 
 ## Why This Tutorial?
 
-- **Start fast**: No database setup—Whoosh is included with TalkPipe.
+- **Start fast**: No database setup—full-text search uses SQLite, which comes with Python.
 - **Real results**: You get a working search UI and API, not just a demo.
 - **Learn the basics**: Foundation for Tutorials 2 (semantic search) and 3 (report generation).
 - **Reuse it**: The same patterns work for docs, wikis, tickets, and other text collections.
@@ -112,16 +112,16 @@ Raw text files don’t support queries like “find stories about quantum comput
 
 ### The Solution
 
-Whoosh creates a full-text index from `stories.json`:
+`indexFTS` creates a full-text index from `stories.json`:
 
 ```chatterlang
 INPUT FROM "stories.json"
 | readJsonl
 | progressTicks[tick_count=1, print_count=True]
-| indexWhoosh[index_path="./full_text_index", field_list="content,title", overwrite=True]
+| indexFTS[index_path="./full_text_index.db", field_list="content,title", overwrite=True]
 ```
 
-**Expected result:** Directory `full_text_index/` is created. Progress output shows 50 items indexed.
+**Expected result:** The index file `full_text_index.db` is created. Progress output shows 50 items indexed.
 
 **Run it:**
 
@@ -129,19 +129,19 @@ INPUT FROM "stories.json"
 chatterlang_script --script Step_2_IndexStories.script
 ```
 
-### What Whoosh Provides
+### What the Full-Text Index Provides
 
-- Full-text search, phrase search, wildcards (`*`, `?`)
+- Full-text search, phrase search, prefix wildcards (`*`)
 - Boolean queries (AND, OR, NOT)
-- Relevance scoring
+- Relevance scoring (BM25)
 
-TalkPipe includes Whoosh, so there’s no extra install. For larger deployments, you can swap in Elasticsearch or Solr and keep the rest of the pipeline.
+The index is an SQLite database using its FTS5 full-text engine, which comes with Python, so there’s no extra install. For larger deployments, you can swap in Elasticsearch or Solr and keep the rest of the pipeline.
 
 ### Data Flow
 
 - **Input**: Filename `"stories.json"`
 - **After `readJsonl`**: One JSON object per story
-- **After `indexWhoosh`**: Same objects, plus searchable index in `full_text_index/`
+- **After `indexFTS`**: Same objects, plus searchable index in `full_text_index.db`
 
 ---
 
@@ -158,7 +158,7 @@ You need both a UI for humans and an API for other systems. TalkPipe provides bo
 `chatterlang_serve` starts a server with a search form and JSON API. Pipeline segment from `Step_3_SearchStories.script` (receives query from form/API):
 
 ```chatterlang
-| searchWhoosh[index_path="full_text_index", field="query"]
+| searchFTS[index_path="full_text_index.db", field="query"]
 | formatItem[field_list="document.title:Title,document.content:Content,score:Score"]
 ```
 

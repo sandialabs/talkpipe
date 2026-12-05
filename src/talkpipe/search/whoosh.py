@@ -3,6 +3,7 @@ import os
 import shutil
 import time
 import uuid
+import warnings
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from typing import Annotated, Any
@@ -27,6 +28,21 @@ from talkpipe.util.data_manipulation import (
 from .abstract import DocumentStore, MutableDocumentStore, SearchResult, TextSearchable
 
 logger = logging.getLogger(__name__)
+
+
+def _warn_whoosh_deprecated(name: str, replacement: str) -> None:
+    """Announce that ``name`` goes away in 2.0 but stays supported in 1.x (a
+    FutureWarning, so that script authors see it, not only developers)."""
+    warnings.warn(
+        f"{name} is deprecated: it remains supported and maintained throughout "
+        "the TalkPipe 1.x series, but TalkPipe 2.0 removes it (the Whoosh "
+        f"library has had no release since 2016). To move ahead of 2.0, use "
+        f"{replacement}, which takes the same parameters and keeps the index "
+        "in one SQLite file; index the documents again, since a Whoosh index "
+        "cannot be converted.",
+        FutureWarning,
+        stacklevel=3,
+    )
 
 
 def _doc_fields(fields: Iterable[str], doc: Document) -> dict[str, str]:
@@ -341,6 +357,11 @@ def indexWhoosh(
 ) -> Iterator[Any]:
     """Index documents using Whoosh full-text search engine.
 
+    Deprecated: supported and maintained throughout the 1.x series, but
+    TalkPipe 2.0 removes this segment. Use indexFTS to move ahead of 2.0; it
+    takes the same parameters and needs no extra package (the index is one
+    SQLite file, so index the documents again).
+
     Creates a searchable full-text index from items. Each item is indexed with specified
     fields, allowing fast text search using searchWhoosh. Indexes are persistent and can
     be updated incrementally by calling indexWhoosh again on new items.
@@ -362,6 +383,7 @@ def indexWhoosh(
     Yields:
         Indexed documents (if yield_doc=True) or original items otherwise.
     """
+    _warn_whoosh_deprecated("indexWhoosh", "indexFTS")
     if field_list is None:
         field_list = "_:content"
     field_list_dict = parse_key_value_str(field_list)
@@ -429,6 +451,11 @@ def searchWhoosh(
 ) -> Iterator[Any]:
     """Search a Whoosh full-text index for matching documents.
 
+    Deprecated: supported and maintained throughout the 1.x series, but
+    TalkPipe 2.0 removes this segment. Use searchFTS to move ahead of 2.0; it
+    takes the same parameters and needs no extra package (the index is one
+    SQLite file, so index the documents again).
+
     Searches a previously indexed Whoosh index using text queries. Supports complex
     query syntax including boolean operators (AND, OR, NOT), field-specific searches,
     wildcards, and phrase queries wrapped in quotes.
@@ -454,6 +481,7 @@ def searchWhoosh(
         SearchResult objects if all_results_at_once=False (one per result).
         List of SearchResult objects if all_results_at_once=True (all per query).
     """
+    _warn_whoosh_deprecated("searchWhoosh", "searchFTS")
     with WhooshSearcher(index_path, reload_seconds=reload_seconds) as idx:
         for item in queries:
             # Check if this is a Flush event

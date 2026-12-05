@@ -3,7 +3,7 @@
 ###################################################################################
 # Step 2: Index Stories
 #
-# This script indexes the stories generated in Step 1 using the Whoosh library.
+# This script indexes the stories generated in Step 1 with SQLite full-text search (FTS5).
 # It reads the JSON file created in Step 1 and indexes the content and titles of the stories.
 # The indexed data can then be used for full-text search.
 #
@@ -14,11 +14,11 @@
 #
 # The pipeline is:
 # 1. Read the JSONL file "stories.json" created in Step 1.
-# 2. Use the `indexWhoosh` segment to index the content and title fields.
+# 2. Use the `indexFTS` segment to index the content and title fields.
 # 3. The index is stored in the specified path "./full_text_index".
 ###################################################################################
 
 INPUT FROM "stories.json"
 | readJsonl
 | progressTicks[tick_count=1, print_count=True]
-| indexWhoosh[index_path="./full_text_index", field_list="content,title", overwrite=True]
+| indexFTS[index_path="./full_text_index.db", field_list="content,title", overwrite=True]

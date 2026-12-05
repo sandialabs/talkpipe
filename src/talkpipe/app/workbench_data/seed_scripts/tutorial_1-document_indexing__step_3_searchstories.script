@@ -2,7 +2,7 @@
 # Kept in sync by hand; used only to mine next-segment suggestion statistics.
 ###################################################################################
 # Step 3: Search Stories
-# This script allows users to search for indexed stories using the Whoosh library.
+# This script allows users to search for indexed stories with SQLite full-text search (FTS5).
 # It opens two interfaces.  The first is a REST API endpoint (POST /process) that
 # accepts search queries and returns matching stories. The second is a web search
 # form (at /stream, configured by story_search_ui.yml) where users enter search
@@ -15,5 +15,5 @@
 # needing to write any code.
 ###################################################################################
 
-| searchWhoosh[index_path="full_text_index", field="query"]
+| searchFTS[index_path="full_text_index.db", field="query"]
 | formatItem[field_list="document.title:Title,document.content:Content,score:Score"]
