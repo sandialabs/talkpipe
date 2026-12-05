@@ -24,7 +24,7 @@ pip install "talkpipe[pypdf]"
 pip install "talkpipe[ollama,pypdf]"
 pip install "talkpipe[openai,anthropic]"
 
-# Everything: all LLM providers + PDF + images
+# Everything: all LLM providers + PDF + images + the Composer
 pip install "talkpipe[all]"
 ```
 
@@ -38,15 +38,15 @@ glob and the command fails with "no matches found" before pip runs.
 | `anthropic` | `anthropic` package for Claude (chat) |
 | `model2vec` | `model2vec` package for in-process static embeddings |
 | `pypdf` | `pypdf` for PDF text extraction |
+| `composer` | `PySide6` for the drag-and-drop ChatterLang Composer |
 | `all` | All of the above, plus `Pillow` for images |
-| `composer` | `PySide6` for the drag-and-drop ChatterLang Composer (not part of `all`) |
 
 ### Just trying it out? Install the commands with uv
 
 To use TalkPipe's commands without creating a virtual environment, install it as a [uv](https://docs.astral.sh/uv/getting-started/installation/) tool: uv gives it an environment of its own and puts its commands on your `PATH`.
 
 ```bash
-uv tool install "talkpipe[all,composer]"
+uv tool install "talkpipe[all]"
 ```
 
 `uv tool upgrade talkpipe` updates it, `uv tool uninstall talkpipe` removes it, and `uv tool update-shell` fixes a `PATH` that does not find the commands; add `--prerelease allow` to install a pre-release. The commands work from anywhere, but Python code cannot `import talkpipe` from a tool install: for the Python examples below, `pip install` into your project's environment.

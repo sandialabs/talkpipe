@@ -225,8 +225,10 @@
   declared input and output types; a form edits parameters; forks, loops
   and variables are drawn; Run and Serve work from the window; an existing
   script can be pasted or imported. It needs PySide6, which only the new
-  **`composer` extra** installs: `pip install "talkpipe[composer]"`. The
-  extra is deliberately not part of `all`, so no existing install gains Qt.
+  **`composer` extra** installs: `pip install "talkpipe[composer]"`. It is
+  also part of `all`, so `pip install "talkpipe[all]"` now brings PySide6
+  (Qt, a few hundred megabytes); the container image lists the other extras
+  and stays without it.
   Without it the command is present and says what to install. See
   `docs/api-reference/chatterlang-composer.md`. It starts behind a splash
   screen with the talkpipe logo (`--no-splash` skips it). The canvas has Tidy, zoom and

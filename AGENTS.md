@@ -57,8 +57,8 @@ TalkPipe is a Python toolkit for creating, testing, and deploying workflows that
 ## The composer (`talkpipe.app.composer`)
 
 The desktop workflow builder behind `chatterlang_composer`. It needs PySide6,
-which only the `composer` extra installs and which is deliberately not part
-of `all`. Nothing outside `talkpipe.app.composer` may import it or PySide6,
+which the `composer` extra installs (it is part of `all`; the Dockerfile
+lists the other extras so the container image stays without Qt). Nothing outside `talkpipe.app.composer` may import it or PySide6,
 and its entry point must keep working (with an install hint) when PySide6 is
 absent. Its tests (`tests/talkpipe/app/composer`) are not collected without
 PySide6, so develop with `uv sync --all-extras` or

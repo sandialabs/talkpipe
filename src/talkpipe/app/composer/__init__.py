@@ -1,7 +1,7 @@
 """Build talkpipe workflows by drag and drop.
 
 The desktop application behind ``chatterlang_composer``. It needs PySide6,
-which only the ``composer`` extra installs: ``pip install "talkpipe[composer]"``.
+which the ``composer`` extra installs (``all`` includes it): ``pip install "talkpipe[composer]"``.
 Nothing else in talkpipe imports this package.
 """
 

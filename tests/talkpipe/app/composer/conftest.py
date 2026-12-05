@@ -1,6 +1,6 @@
 """Shared setup for the composer's tests: Qt runs without a display.
 
-The composer needs PySide6, which only the ``composer`` extra installs;
+The composer needs PySide6, which the ``composer`` extra (also part of ``all``) installs;
 without it these tests are not collected.
 """
 
