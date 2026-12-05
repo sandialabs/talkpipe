@@ -66,6 +66,17 @@ def test_load_module_files_or_exit(tmp_path, capsys: pytest.CaptureFixture[str])
     assert "missing.py" in capsys.readouterr().err
 
 
+def test_load_module_files_or_exit_can_only_check(tmp_path, capsys):
+    module = tmp_path / "not_imported.py"
+    module.write_text("raise RuntimeError('imported')\n")
+    server_common.load_module_files_or_exit([str(module)], import_modules=False)
+    with pytest.raises(SystemExit):
+        server_common.load_module_files_or_exit(
+            [str(tmp_path / "missing.py")], import_modules=False
+        )
+    assert "missing.py" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("host", "expected"),
     [

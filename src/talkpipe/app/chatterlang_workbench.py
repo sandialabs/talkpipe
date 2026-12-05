@@ -44,7 +44,11 @@ from talkpipe.app.server_common import (
 )
 from talkpipe.app.workbench import reference_api, suggest_api, workspace_api
 from talkpipe.chatterlang.compiler import compile
-from talkpipe.util.config import add_config_values, load_module_file
+from talkpipe.util.config import (
+    add_config_values,
+    load_module_file,
+    load_module_files_or_exit,
+)
 from talkpipe.util.constants import WORKBENCH_API_KEY, WORKBENCH_LOAD_MODULES
 
 __all__ = ["app", "is_loopback_host", "main"]
@@ -639,6 +643,8 @@ def main() -> None:
     if args.load_module:
         # Recorded in the environment and imported at app startup (see
         # _load_configured_modules) so custom modules survive --reload.
+        # A missing file stops the command here, before the server starts.
+        load_module_files_or_exit(args.load_module, import_modules=False)
 
         os.environ["TALKPIPE_WORKBENCH_LOAD_MODULES"] = os.pathsep.join(
             args.load_module

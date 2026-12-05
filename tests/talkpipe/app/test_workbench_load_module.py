@@ -8,6 +8,7 @@ fresh process where only the environment is inherited.
 
 import textwrap
 
+import pytest
 from fastapi.testclient import TestClient
 
 from talkpipe.app import chatterlang_workbench
@@ -59,3 +60,19 @@ def test_missing_configured_module_does_not_break_startup(tmp_path, monkeypatch)
             assert response.status_code == 200
     finally:
         reset_config()
+
+
+def test_main_exits_when_a_load_module_file_is_missing(tmp_path, monkeypatch, capsys):
+    missing = tmp_path / "nosuch.py"
+    monkeypatch.setattr(
+        "sys.argv", ["chatterlang_workbench", "--load-module", str(missing)]
+    )
+    started = []
+    monkeypatch.setattr(
+        chatterlang_workbench.uvicorn, "run", lambda *a, **k: started.append(k)
+    )
+    with pytest.raises(SystemExit) as exc:
+        chatterlang_workbench.main()
+    assert exc.value.code == 1
+    assert started == []
+    assert str(missing) in capsys.readouterr().err

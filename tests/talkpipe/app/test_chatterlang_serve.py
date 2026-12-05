@@ -1134,7 +1134,7 @@ class TestMainFunction:
             assert call_args["form_config"] == form_config_data
 
     @patch("talkpipe.app.chatterlang_serve.ChatterlangServer")
-    @patch("talkpipe.app.server_common.load_module_file")
+    @patch("talkpipe.util.config.load_module_file")
     @patch(
         "sys.argv",
         ["script.py", "--load-module", "module1.py", "--load-module", "module2.py"],

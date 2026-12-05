@@ -10,7 +10,7 @@ from talkpipe.pipe.core import AbstractSegment, AbstractSource, Pipeline, Script
 from talkpipe.util import config
 from talkpipe.util.config import (
     add_config_values,
-    load_module_file,
+    load_module_files_or_exit,
     load_script,
     parse_unknown_args,
     script_not_found_hint,
@@ -111,9 +111,7 @@ def main() -> None:
         )
 
     config.configure_logger(args.logger_levels, logger_files=args.logger_files)
-    if args.load_module:
-        for module_file in args.load_module:
-            load_module_file(fname=module_file, fail_on_missing=False)
+    load_module_files_or_exit(args.load_module)
 
     script_input = args.script
 
