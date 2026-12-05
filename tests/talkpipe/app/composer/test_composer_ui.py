@@ -1643,6 +1643,14 @@ def test_the_splash_shows_the_logo_and_the_haiku(app):
     assert image.pixelColor(600, 20).lightness() < 40
 
 
+def test_the_splash_stays_in_front_of_other_windows(app):
+    from talkpipe.app.composer.ui.splash import Splash
+
+    flags = Splash("1.2.3").windowFlags()
+    assert flags & Qt.WindowType.WindowStaysOnTopHint
+    assert flags & Qt.WindowType.SplashScreen
+
+
 def test_the_splash_closes_once_the_window_is_up(app, window):
     from talkpipe.app.composer.ui.splash import Splash
 

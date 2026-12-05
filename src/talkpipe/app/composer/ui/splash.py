@@ -5,7 +5,15 @@ from __future__ import annotations
 from importlib.resources import as_file, files
 
 from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QPixmap,
+    QShowEvent,
+)
 from PySide6.QtWidgets import QSplashScreen, QWidget
 
 HAIKU = (
@@ -103,9 +111,16 @@ class Splash(QSplashScreen):
 
     def __init__(self, version: str = "") -> None:
         super().__init__(splash_pixmap(version))
+        # in front of whatever else is open, the terminal it was started from
+        # included, and of the composer's own window once that shows
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         ratio = self.devicePixelRatioF()
         if ratio != 1.0:
             self.setPixmap(splash_pixmap(version, ratio))
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self.raise_()
 
     def finish_after(self, window: QWidget, minimum_ms: int = MINIMUM_MS) -> None:
         """Close once ``window`` is up, but not before ``minimum_ms`` from
