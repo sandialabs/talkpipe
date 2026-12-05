@@ -45,6 +45,7 @@ from talkpipe.pipe.core import (
     RuntimeComponent,
     Script,
     component_io,
+    effective_params,
     suspend_type_checks,
     type_check_mode,
     type_checks_suspended,
@@ -128,18 +129,33 @@ def _construct(component: Any, params: dict[str, Any]) -> Any:
     """Create a component, rejecting a keyword its wrapped function lacks.
 
     A function-based component binds its parameters only when the pipeline
-    runs; checking the names here reports a mistyped one at compile time, as
-    a class-based component's constructor does.
+    runs; checking the names here reports a mistyped one, or a required one
+    left out, at compile time, as a class-based component's constructor does.
     """
     valid = getattr(component, "_valid_params", None)
     if valid is not None:
+        func = component._original_func
         for param in params:
             # process_signals: every component takes it (see pipe.core)
             if param not in valid and param != "process_signals":
                 raise TypeError(
-                    f"{component._original_func.__name__}() got an unexpected "
-                    f"keyword argument '{param}'"
+                    f"{func.__name__}() got an unexpected keyword argument '{param}'"
                 )
+        known = effective_params(component, kwargs=params)
+        signature = list(inspect.signature(func).parameters.values())
+        if component._data_param is not None:
+            signature = signature[1:]
+        missing = [
+            p.name
+            for p in signature
+            if p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD) and p.name not in known
+        ]
+        if missing:
+            raise TypeError(
+                f"{func.__name__}() missing {len(missing)} required "
+                f"argument{'s' if len(missing) > 1 else ''}: "
+                + " and ".join(f"'{name}'" for name in missing)
+            )
     return component(**params)
 
 

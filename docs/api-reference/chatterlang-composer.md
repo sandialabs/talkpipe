@@ -241,8 +241,9 @@ INPUT FROM @x
 This prints `8`. The types follow all three: a branch is checked against
 what its fork receives, the step after a fork against what all its branches
 emit, and a pipeline that reads a variable against what the pipelines before
-it stored there. After a loop that changes a variable, what it holds is
-shown as unknown.
+it stored there. After a loop, a variable holds what any pass may have
+stored (`int | float` in the example above); one whose type keeps changing
+from pass to pass is shown as unknown.
 
 ## Starting from a script
 
@@ -499,7 +500,7 @@ the workflow changes, with **Copy** and **Save…**:
 
 | Form | What you get |
 |---|---|
-| ChatterLang script | The script, as File ▸ Export writes it |
+| ChatterLang script | The script, as File ▸ Export Script writes it |
 | Python (pipe API) | A Python file that builds the same pipeline with talkpipe's classes and `\|`, and runs it |
 | Python function | The ChatterLang script, compiled, then the optional part: `run`, a function made of it with `as_function`, and an example of calling it |
 | Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |

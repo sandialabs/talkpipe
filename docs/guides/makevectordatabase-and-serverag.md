@@ -294,7 +294,7 @@ These examples use Ollama for both steps; any other provider works the same way,
 
 ## Relationship to Other Documentation
 
-- **[Reading, chunking and searching documents](ingestion-and-search.md)** — The pieces these commands are made of (`listFiles`, `readFile`, `processDocuments`, `makeVectorDatabase`, `searchVectorDatabase`, `ragToText`), keyword search with Whoosh, and choosing chunk sizes and models. The `searchVectorDatabase` and `ragToText` segments do not read the embedding model `makevectordatabase` records, so name it on them.
+- **[Reading, chunking and searching documents](ingestion-and-search.md)** — The pieces these commands are made of (`listFiles`, `readFile`, `processDocuments`, `makeVectorDatabase`, `searchVectorDatabase`, `ragToText`), keyword search with SQLite full-text search, and choosing chunk sizes and models. The `searchVectorDatabase` and `ragToText` segments do not read the embedding model `makevectordatabase` records, so name it on them.
 - **Tutorial 2: Search & RAG** — Uses ChatterLang scripts for more control over indexing and RAG behavior. The `makevectordatabase` and `serverag` commands wrap similar pipelines with sensible defaults.
 - **[chatterlang_serve](../api-reference/chatterlang-server.md)** — serverag uses ChatterlangServer under the hood; see that reference for API endpoints and form configuration.
 - **[Configuration](../architecture/configuration.md)** — How to set embedding and LLM defaults.

@@ -55,8 +55,10 @@ PROMPT_ADAPTER_COMPAT_KWARG_DEFAULTS = {
 
 @register_segment("llmPrompt")
 class LLMPrompt(AbstractSegment[Any, Any]):
-    """Interactive, optionally multi-turn, chat with an llm.
+    """Send each item to a language model as a prompt and emit its reply.
 
+    The chat is optionally multi-turn. system_prompt holds the instructions
+    for the model (what to do with each item: summarize it, translate it, ...).
     Reads prompts from the input stream and emits responses from the llm.
     The model name and source can be specified in three different ways.  If
     explicitly included in the constructor, those values will be used.  If not,
@@ -68,9 +70,9 @@ class LLMPrompt(AbstractSegment[Any, Any]):
     ship with TalkPipe, and additional sources can be registered at runtime
     via talkpipe.llm.config.registerPromptAdapter.  (An "eliza" source also
     exists, intended for testing only.)  If you specify "ollama," you can
-    optionally set the OLLAMA_SERVER_URL environment variable or configuration
-    value to point to a different server.  By default, ollama assumes
-    localhost.
+    optionally set the TALKPIPE_OLLAMA_SERVER_URL environment variable (or
+    OLLAMA_SERVER_URL in ~/.talkpipe.toml) to point to a different server.
+    By default, ollama assumes localhost.
 
     Memory controls:
     - context_token_trigger controls when compaction triggers.

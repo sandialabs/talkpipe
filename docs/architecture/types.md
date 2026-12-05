@@ -643,13 +643,18 @@ the possible ones, then the unknown ones.
 `catalog.can_precede(name, **params)` asks the other way round: which
 sources and segments could feed a step that is already chosen
 (`can_precede("readFile")` offers `listFiles`), as the composer's *What can
-come before* does.
+come before* does. For these candidates `emits` is what the chosen step
+emits when the candidate feeds it, so every line of `describe_candidates`
+for `can_precede("listFiles")` ends in `-> path`.
 
 `catalog.signature_of(name, **params)`, `catalog.sources()` and
 `catalog.segments()` describe single components; every result has a
-`to_dict()` for JSON. `catalog.emitted_type(upstream)` is the type an
-upstream emits, and `catalog.describe_candidates(candidates)` renders a list
-of candidates as text, one per line, for a prompt or a terminal:
+`to_dict()` for JSON. `catalog.parameters_of(name)` lists the parameters a
+component takes, one dictionary each with its `name`, `annotation` (type),
+`default`, `description` and `required`: what `chatterlang_reference_browser`
+shows. `catalog.emitted_type(upstream)` is the type an upstream emits, and
+`catalog.describe_candidates(candidates)` renders a list of candidates as
+text, one per line, for a prompt or a terminal:
 
 ```python
 from talkpipe import catalog
@@ -675,7 +680,7 @@ script before anything is constructed:
 
 ```python
 from talkpipe import catalog
-from talkpipe.chatterlang import compile
+from talkpipe.chatterlang import CompileError, compile
 from talkpipe.util.config import get_config
 
 script = 'INPUT FROM echo[data="3,1,2"] | cast[cast_type="int"]'
@@ -689,10 +694,16 @@ config = get_config()
 previous = config.get("type_check")
 config["type_check"] = "error"
 try:
-    pipeline = compile(script)  # raises CompileError on a definite mismatch
+    pipeline = compile(script)
+except CompileError as error:  # a definite mismatch, or a missing parameter
+    print(error)  # hand it back to the model and let it try again
 finally:
     config["type_check"] = previous
 ```
+
+`can_follow` and `emitted_type` raise the same `CompileError` for a script
+that names a component which is not registered, with the closest names, so
+a misspelt step is not mistaken for one that anything may follow.
 
 In a real agent the choice between candidates is the model's: give it
 `catalog.describe_candidates(candidates, descriptions=True)`, one line per
@@ -705,9 +716,30 @@ segment that also needs a parameter of its own (`llmExtractTerms` needs a
 `system_prompt`, `splitText` its `criteria`) lists it in
 `candidate.required`, and `describe_candidates` adds `[also needs
 system_prompt]` to its line: the script does not compile until it is given.
-Have the model fill such parameters in (`chatterlang_reference_browser`,
-`show <name>`, describes every parameter), or retry with the `CompileError`,
-which names the missing one.
+Have the model fill such parameters in, giving it
+`catalog.parameters_of(candidate.name)` (every parameter with its type,
+default and description; a model that is to say what an `llmPrompt` does
+with each item needs to know about `system_prompt`), or retry with the
+`CompileError`, which names the missing one.
+
+Some things the type check does not do for an agent:
+
+- **It confirms that a pipeline can run, not that it does what was asked.**
+  Several candidates are valid at most steps (any text segment after a file
+  path, a reader after a record that has a path in it), so a model can build
+  a script that compiles and is useless. Check the output, or have the model
+  plan the steps before picking them. Small local models (a 3B model such as
+  `llama3.2`) pick poorly from a long list; filter the list (`specific`, a
+  list of names you allow) and constrain the reply to the names offered, for
+  instance with `llmPrompt`'s `output_format` (guided generation) and a
+  pydantic model whose field is a `Literal` of those names.
+- **It says nothing about side effects.** Candidates include segments that
+  delete files (`deleteFile`), write them (`writeString`, `writePickle`),
+  send mail (`sendEmail`) or write to a database (`mongoInsert`,
+  `addToLanceDB`, `makeVectorDatabase`, `indexFTS`), and sources that run
+  commands (`exec`). Decide which of them a model may choose, by an allow
+  list rather than a deny list where you can; see
+  [Security and trust model](security.md).
 
 The deprecated workbench serves the same information over HTTP: each entry of
 `/api/reference` carries `input`, `output` (with field roles), `shape_params`

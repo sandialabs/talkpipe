@@ -1123,10 +1123,16 @@ class MainWindow(QMainWindow):
         self.path = None
         self.modules_allowed = True
         self.scene.set_workflow(Workflow())
+        self._clear_output()
         self.view.reset_zoom()
         self._forget_history()
         self.dirty = False
         self._update_title()
+
+    def _clear_output(self) -> None:
+        """Drop the output of a workflow that is no longer on the canvas."""
+        if not self.runner.is_running():
+            self.output.clear()
 
     def load(self, path: str | Path) -> None:
         """Open a saved workflow; raises ``WorkflowError`` if it is not one."""
@@ -1143,6 +1149,7 @@ class MainWindow(QMainWindow):
                 "ChatterLang script on the canvas, use File ▸ Import Script."
             ) from e
         self.scene.set_workflow(Workflow.from_dict(data))
+        self._clear_output()
         if self.isVisible():  # before that the view has no size to fit to
             self.view.zoom_to_fit()
         self._adopt_modules()
@@ -1226,6 +1233,7 @@ class MainWindow(QMainWindow):
         self.scene.set_workflow(target)
         if replace:
             self.path = None
+            self._clear_output()
         self.dirty = True
         self._update_title()
         if added:

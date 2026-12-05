@@ -159,6 +159,22 @@ def test_an_unknown_component_is_a_problem_not_a_crash(app):
     window.close()
 
 
+def test_output_of_a_replaced_workflow_is_cleared(window, tmp_path):
+    window.output.setPlainText("output of the old workflow")
+    window.import_script('INPUT FROM echo[data="a"] | print', replace=False)
+    assert window.output.toPlainText() == "output of the old workflow"
+    window.import_script('INPUT FROM echo[data="b"] | print', replace=True)
+    assert window.output.toPlainText() == ""
+    saved = tmp_path / "flow.tpflow"
+    window.save_to(saved)
+    window.output.setPlainText("old")
+    window.load(saved)
+    assert window.output.toPlainText() == ""
+    window.output.setPlainText("old")
+    window.new_workflow()
+    assert window.output.toPlainText() == ""
+
+
 def test_run_streams_the_output(window):
     source, _ = chain(window, "echo", "print")
     source.params["data"] = "alpha,beta"

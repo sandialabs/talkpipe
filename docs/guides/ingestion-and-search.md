@@ -2,13 +2,14 @@
 
 **Turn a folder of files into something you can search: list the files, read
 them, cut them into passages, index the passages, and query the index — with
-keyword search (Whoosh), vector search (LanceDB), or a full RAG answer.**
+keyword search (SQLite full-text search), vector search (LanceDB), or a full
+RAG answer.**
 
 [makevectordatabase and serverag](makevectordatabase-and-serverag.md) do the
 vector half of this in two commands. This page shows the pieces they are made
 of, so you can change any of them, and covers keyword search as well. Every
 piece is an ordinary source or segment: `chatterlang_reference_browser`
-(`show readFile`, `show searchWhoosh`, …) lists each one's parameters.
+(`show readFile`, `show searchFTS`, …) lists each one's parameters.
 
 The examples are ChatterLang scripts. Save one to a file and run it with
 `chatterlang_script --script index.script`, or compile it in Python with
@@ -21,8 +22,8 @@ The examples are ChatterLang scripts. Save one to a file and run it with
 | list | `listFiles` | file paths |
 | read | `readFile` (or `readpdf`, `readcsv`, …) | one record per file, or per row |
 | cut | `splitText`, `shingleText`, or both at once with `processDocuments` | passages |
-| index | `indexWhoosh` (keywords) / `makeVectorDatabase` (vectors) | the same items, now stored |
-| search | `searchWhoosh` / `searchVectorDatabase` | `SearchResult` items |
+| index | `indexFTS` (keywords) / `makeVectorDatabase` (vectors) | the same items, now stored |
+| search | `searchFTS` / `searchVectorDatabase` | `SearchResult` items |
 | answer | `ragToText`, `ragToBinaryAnswer`, `ragToScore` | the model's answer |
 
 ---
@@ -36,7 +37,8 @@ parameters.
 INPUT FROM echo[data="mydocs"] | listFiles | print
 ```
 
-- A folder (no wildcard) lists the files in it, not those in its subfolders.
+- A folder (no wildcard) lists what is in it, its subfolders included (without
+  going into them); `files_only=true`, below, leaves the subfolders out.
 - `*`, `?` and `[abc]` work as in the shell, and `**` reaches into
   subfolders: `"mydocs/**/*"` is every file under `mydocs`, `"mydocs/**/*.md"`
   every Markdown file.
@@ -65,7 +67,7 @@ INPUT FROM echo[data="mydocs"] | listFiles | print
 Every record has the fields `content` (the text), `source` (the file's
 path), `id` and `title` (the file name; for rows, the file name or path
 plus the row number). Point later steps at them by name:
-`llmPrompt[field="content"]`, `indexWhoosh[field_list="content,title,source"]`.
+`llmPrompt[field="content"]`, `indexFTS[field_list="content,title,source"]`.
 
 A file with another extension is skipped (`skip_unsupported=false` raises
 instead), and a file that cannot be read — a missing path, a damaged PDF, a
@@ -142,20 +144,21 @@ the defaults; size the *passage*:
 Rows of a `csv`, `tsv` or `jsonl` file are chunked one after another, each
 starting on a new line, so one passage can hold several rows; it keeps the
 `id` and `title` of the last of them. For one passage per row, skip the
-shingling: `| readFile | indexWhoosh[...]`, or
+shingling: `| readFile | indexFTS[...]`, or
 `| readFile | toDict[field_list="content,source,id,title"] | makeVectorDatabase[embedding_field="content", ...]`
 (`makeVectorDatabase` stores dictionaries, and `readFile` emits records, so
 `toDict` turns one into the other).
 
-## 4. Keyword search with Whoosh
+## 4. Keyword search with SQLite
 
-Whoosh is included; the index is a folder.
+SQLite comes with Python, so nothing extra is installed; the index is one
+file.
 
 ```chatterlang
 INPUT FROM echo[data="mydocs/**/*"]
 | listFiles
 | readFile
-| indexWhoosh[index_path="./keyword_index", field_list="content,title,source", overwrite=true]
+| indexFTS[index_path="./keyword_index.db", field_list="content,title,source", overwrite=true]
 | progressTicks[tick_count=1, print_count=true]
 ```
 
@@ -163,19 +166,28 @@ INPUT FROM echo[data="mydocs/**/*"]
 as `b`). Map a unique field to `doc_id` (`"id:doc_id,content,title"`) to
 replace a document when it is indexed again instead of adding a copy.
 
-Search it with any Whoosh query: words (`lens`), `AND` / `OR` / `NOT`,
-`"a phrase"`, `title:orchard*` for one field, `hel*` for a prefix:
+Search it with SQLite's full-text query syntax: words (`lens`; several words
+must all appear), `AND` / `OR` / `NOT` in capitals, `"a phrase"`,
+`title:orchard*` for one field, `hel*` for a prefix. A query that is not
+valid syntax, such as a question with punctuation, is searched for word by
+word:
 
 ```chatterlang
 INPUT FROM echo[data="Fresnel AND Paris"]
-| searchWhoosh[index_path="./keyword_index", limit=3]
+| searchFTS[index_path="./keyword_index.db", limit=3]
 | formatItem[field_list="document.title:Title,score:Score"]
 | print
 ```
 
-Each result is a `SearchResult` with `score`, `doc_id` and `document` (the
-stored fields), one item per hit (`all_results_at_once=true` gives one list
-per query instead).
+Each result is a `SearchResult` with `score` (higher is better), `doc_id` and
+`document` (the stored fields), one item per hit (`all_results_at_once=true`
+gives one list per query instead).
+
+Scripts written for Whoosh (`indexWhoosh` and `searchWhoosh`, with a folder as
+the index) still run throughout TalkPipe 1.x, with a deprecation warning;
+TalkPipe 2.0 removes them. `indexFTS` and `searchFTS` take the same
+parameters, so moving means renaming the two segments, pointing `index_path`
+at a file, and indexing the documents again.
 
 ## 5. Vector search with LanceDB
 
@@ -246,4 +258,4 @@ field holds the question: there, replace the first line with
 
 ---
 
-*Last reviewed: 20261204*
+*Last reviewed: 20261205*

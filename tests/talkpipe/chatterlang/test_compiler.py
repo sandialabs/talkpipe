@@ -732,6 +732,29 @@ def test_compile_error_invalid_parameter_on_function_based_components():
     assert list(compiled()) == ["a"]
 
 
+def test_compile_error_missing_required_parameter_on_function_based_components():
+    """A required parameter left out is reported at compile time, not at run time."""
+    for script, expected in [
+        (
+            'INPUT FROM echo[data="a b"] | splitText',
+            "splitText() missing 1 required argument: 'criteria'",
+        ),
+        (
+            'INPUT FROM echo[data="a"] | regexReplace',
+            "missing 2 required arguments: 'pattern' and 'replacement'",
+        ),
+        ("INPUT FROM echo | print", "echo() missing 1 required argument: 'data'"),
+    ]:
+        with pytest.raises(compiler.CompileError) as excinfo:
+            compiler.compile(script)
+        assert expected in str(excinfo.value)
+        assert excinfo.value.kind == "bad_param"
+    # Given, or supplied by the decorator or a field segment, they are not missing.
+    compiled = compiler.compile('INPUT FROM echo[data="ab"] | splitText[criteria=1]')
+    assert list(compiled()) == ["a", "b"]
+    assert list(compiler.compile('INPUT FROM echo[data="ab"] | htmlToText')()) == ["ab"]
+
+
 def test_compile_error_when_component_rejects_its_options():
     """A constructor that raises (not a bad keyword) still yields a CompileError.
 

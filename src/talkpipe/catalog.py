@@ -17,7 +17,7 @@ import inspect
 import logging
 import warnings
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 from talkpipe.chatterlang import registry
@@ -55,6 +55,7 @@ __all__ = [
     "can_precede",
     "describe_candidates",
     "emitted_type",
+    "parameters_of",
     "segments",
     "signature_of",
     "sources",
@@ -275,6 +276,35 @@ def signature_of(
     raise KeyError(f"No registered {kind or 'component'} named '{name}'")
 
 
+def parameters_of(name: str, kind: Kind | None = None) -> list[dict[str, Any]]:
+    """The parameters the registered component ``name`` takes.
+
+    One dictionary per parameter, ready for JSON or a prompt: ``name``,
+    ``annotation`` (its type, as text), ``default`` (as text, empty when
+    there is none), ``description``, ``required``, and ``configured_by`` /
+    ``configured_default`` for one read from the configuration when left
+    unset. It is what ``chatterlang_reference_browser``'s ``show`` lists, for
+    a program (or a model) that fills in a candidate's parameters. ``kind``
+    is as for :func:`signature_of`; raises ``KeyError`` for an unknown name.
+    """
+    # imported here: only a caller that asks for parameters needs it
+    from talkpipe.util.doc_extraction import (
+        detect_component_type,
+        extract_component_info,
+    )
+
+    kinds: tuple[Kind, ...] = (kind,) if kind else ("segment", "source")
+    for candidate_kind in kinds:
+        cls = _lookup(candidate_kind, name)
+        if cls is None:
+            continue
+        info = extract_component_info(
+            name, cls, detect_component_type(cls, candidate_kind.capitalize())
+        )
+        return [asdict(p) for p in info.parameters] if info else []
+    raise KeyError(f"No registered {kind or 'component'} named '{name}'")
+
+
 def _all(kind: Kind) -> list[ComponentSignature]:
     out = []
     for name, cls in sorted(_registry(kind).all.items()):
@@ -304,7 +334,10 @@ def emitted_type(upstream: Any) -> Type:
 
     ``upstream`` may be a type from :mod:`talkpipe.pipe.signature`, a Python
     annotation (``str``, a pydantic model, a TypedDict), a signature, a
-    constructed source, segment or pipeline, or a ChatterLang script.
+    constructed source, segment or pipeline, or a ChatterLang script. A script
+    that names a source or segment that is not registered raises
+    :class:`~talkpipe.chatterlang.compiler.CompileError` naming the closest
+    matches, as compiling it would.
     """
     if isinstance(upstream, Type):
         return upstream
@@ -322,14 +355,35 @@ def emitted_type(upstream: Any) -> Type:
 
 def _script_output(script: str) -> Type:
     # imported here: the compiler imports half of talkpipe
-    from talkpipe.chatterlang.compiler import remove_comments
+    from talkpipe.chatterlang.compiler import (
+        CompileError,
+        _not_found_message,
+        remove_comments,
+    )
     from talkpipe.chatterlang.inference import infer_script
     from talkpipe.chatterlang.parsers import parse_for_analysis
 
     try:
-        return infer_script(parse_for_analysis(remove_comments(script))).output
+        inferred = infer_script(parse_for_analysis(remove_comments(script)))
     except Exception:
         return UNKNOWN
+    # A misspelt step would otherwise read as "nothing is known", and every
+    # segment would be offered after it: report it as the compiler does.
+    for stage in inferred.stages:
+        if (
+            stage.kind in ("source", "segment")
+            and _lookup(stage.kind, stage.name) is None
+        ):
+            raise CompileError(
+                _not_found_message(
+                    stage.kind.capitalize(), stage.name, _registry(stage.kind)
+                ),
+                line=stage.line,
+                column=stage.column,
+                kind="unknown_name",
+                bad_name=stage.name,
+            )
+    return inferred.output
 
 
 _ROLE_ORDER = {FieldRole.CONTENT: 1, None: 2, FieldRole.METADATA: 3}

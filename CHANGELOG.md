@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **Compiling catches a required parameter left out of a function
+  component.** A source or segment written as a decorated function
+  (`splitText`, `regexReplace`, `echo`, and components of your own) that is
+  not given a
+  parameter it cannot run without now fails to compile with a
+  `CompileError` naming it, as class-based components already did, instead
+  of compiling and then failing with a `TypeError` when the pipeline runs.
+  A script that compiled and ran before is unaffected.
+- **`catalog.parameters_of(name)` lists a component's parameters** (name,
+  type, default, description, whether it is required, and the configuration
+  key that fills it in), what `chatterlang_reference_browser` shows, so a
+  program or a model can fill in a candidate's parameters. `can_follow` and
+  `emitted_type` now raise `CompileError`, with the closest names, for a
+  script that names an unregistered component, instead of treating it as
+  unknown and offering every segment after it. `CompileError` can be
+  imported from `talkpipe.chatterlang`.
+- **The types guide says more about building pipelines with an agent:**
+  what the type check confirms and what it does not, constraining a small
+  model's choice, keeping components with side effects (`deleteFile`,
+  `writeString`, `sendEmail`, …) away from it, and catching the
+  `CompileError`. The first lines of `llmPrompt`'s and `htmlToText`'s
+  descriptions now say what they do, and `llmPrompt`'s names the
+  `TALKPIPE_OLLAMA_SERVER_URL` variable.
+- **The search guide uses SQLite full-text search.** *Reading, chunking and
+  searching documents* now indexes and searches with `indexFTS` and
+  `searchFTS` (one SQLite file, nothing to install) instead of the
+  deprecated Whoosh segments, and says how to move a Whoosh script across.
+- **The Composer clears the output of a workflow it replaces.** New, Open,
+  Paste Script and Import Script with replace, and a recipe's *Replace
+  workflow* no longer leave the previous workflow's run output under the
+  new drawing. The Composer page also describes a variable's type after a
+  loop as the composer shows it.
+
 - **Catalog candidates say what else they need and what they do.** Each
   candidate from `catalog.can_follow` and `catalog.can_precede` now carries
   `required` (parameters it cannot be built without that its suggested

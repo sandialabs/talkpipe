@@ -188,6 +188,33 @@ def test_a_candidate_carries_its_description_on_request():
     assert described == f"{plain}  # {found['llmPrompt'].description}"
 
 
+def test_parameters_of_lists_every_parameter_with_its_description():
+    params = {p["name"]: p for p in catalog.parameters_of("splitText")}
+    assert params["criteria"]["required"] is True
+    assert params["criteria"]["description"]
+    assert params["field"]["required"] is False
+    llm = {p["name"]: p for p in catalog.parameters_of("llmPrompt")}
+    assert llm["system_prompt"]["default"] == "You are a helpful assistant."
+    assert llm["model"]["configured_by"] == "default_model_name"
+    assert json.dumps(catalog.parameters_of("echo", kind="source"))
+    with pytest.raises(KeyError):
+        catalog.parameters_of("noSuchSegment")
+
+
+def test_a_script_naming_an_unknown_component_is_reported():
+    from talkpipe.chatterlang import CompileError
+
+    with pytest.raises(CompileError) as excinfo:
+        catalog.can_follow('INPUT FROM echo[data="x"] | readFiel')
+    assert "readFile" in str(excinfo.value)
+    assert (excinfo.value.kind, excinfo.value.bad_name) == ("unknown_name", "readFiel")
+    assert (excinfo.value.line, excinfo.value.column) == (1, 29)
+    with pytest.raises(CompileError, match="Source 'eccho' not found"):
+        catalog.emitted_type('INPUT FROM eccho[data="x"] | print')
+    # a variable, a quoted source and a fork are not components to look up
+    assert catalog.emitted_type('INPUT FROM "a" | fork(print, firstN)') == STR
+
+
 def test_can_precede_names_the_required_parameters_of_an_upstream():
     found = by_name(catalog.can_precede("llmPrompt", include_unknown=False))
     assert found["echo"].required == ("data",)

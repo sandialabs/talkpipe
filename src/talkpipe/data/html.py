@@ -123,7 +123,7 @@ def htmlToTextSegment(
     cleanText: Annotated[bool, "Whether to clean and normalize the output text"] = True,
 ) -> str:
     """
-    Converts HTML content to text segment.
+    Convert HTML markup to its readable plain text.
 
     This function takes HTML content and converts it to plain text format.
     If cleanText is enabled, the resulting text will also be cleaned so it
