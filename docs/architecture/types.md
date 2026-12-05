@@ -620,9 +620,26 @@ plugin entry point). Each candidate has
 - `emits` — what the pipeline would emit with the segment added;
 - `fit` — `"yes"`, `"possible"` (it depends on which kind of item turns up,
   or the only field that fits is metadata) or `"unknown"` (the segment
-  declares nothing).
+  declares nothing);
+- `specific` — true for a segment that asks for the kind of item the
+  upstream emits (text after text, a path after `listFiles`), false for one
+  that fits because it takes anything (`print`, `firstN`). It is what the
+  composer shows as bold green, and filtering on it is the quickest way to
+  shorten the list handed to a model;
+- `note` — a short explanation when the fit needs one (what it emits
+  depends on a parameter not set yet, the segment declares no types, the
+  only field that fits is metadata), or empty;
+- `aliases` and `kind` — the segment's other registered names, and
+  `"segment"` (or `"source"` from `can_precede`).
 
 Segments that definitely cannot take the upstream's items are left out.
+Candidates that fit come first, the `specific` ones before the rest, then
+the possible ones, then the unknown ones.
+
+`catalog.can_precede(name, **params)` asks the other way round: which
+sources and segments could feed a step that is already chosen
+(`can_precede("readFile")` offers `listFiles`), as the composer's *What can
+come before* does.
 
 `catalog.signature_of(name, **params)`, `catalog.sources()` and
 `catalog.segments()` describe single components; every result has a
@@ -676,6 +693,13 @@ finally:
 In a real agent the choice between candidates is the model's: give it
 `catalog.describe_candidates(candidates)`, one line per candidate with its
 parameters and what it would emit, and parse the name it picks.
+
+`chatterlang()` holds only the parameters that make a candidate *fit*. A
+segment that also needs a parameter of its own (`llmExtractTerms` needs a
+`system_prompt`, `cast` a `cast_type`) does not compile until it is given
+one: the `CompileError` names the missing parameter and lists the valid
+ones, and `chatterlang_reference_browser` (`show <name>`) describes every
+parameter. Have the model fill such parameters in, or retry with the error.
 
 The deprecated workbench serves the same information over HTTP: each entry of
 `/api/reference` carries `input`, `output` (with field roles), `shape_params`

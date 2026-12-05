@@ -32,8 +32,10 @@ class Recipe:
 RECIPES: tuple[Recipe, ...] = (
     Recipe(
         "Ask a model",
-        "Send one question to the default language model and print the answer. "
-        "Change the question in the echo step.",
+        "Send one question to a language model and print the answer. Change "
+        "the question in the echo step. The model is the one set in Edit ▸ "
+        "Settings (default_model_name and default_model_source), or set "
+        "model and source on the llmPrompt step.",
         'INPUT FROM echo[data="Why is the sky blue?"]\n'
         '| llmPrompt[system_prompt="Answer in two sentences.", multi_turn=False]\n'
         "| print",
@@ -83,7 +85,10 @@ RECIPES: tuple[Recipe, ...] = (
     Recipe(
         "Index documents for search",
         "Read files, embed their text and store them in a LanceDB index on "
-        "disk. Run it once, then use Ask your documents.",
+        "disk. Run it once, then use Ask your documents. The embedding model "
+        "is the one set in Edit ▸ Settings (default_embedding_model_name and "
+        "default_embedding_model_source), or set model and source on the "
+        "llmEmbed step.",
         'INPUT FROM echo[data="docs/*.md"]\n'
         "| listFiles[files_only=True]\n"
         "| readFile\n"
@@ -95,7 +100,8 @@ RECIPES: tuple[Recipe, ...] = (
     Recipe(
         "Ask your documents",
         "Answer questions from the index the previous recipe builds: type a "
-        "question under Output. The answer names the documents it drew on.",
+        "question under Output. The answer names the documents it drew on. "
+        "It uses the embedding and language models set in Edit ▸ Settings.",
         # the RAG segments work on a dictionary item, so the question is wrapped
         "INPUT FROM prompt\n"
         '| toDict[field_list="_:text"]\n'

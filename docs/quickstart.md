@@ -31,6 +31,12 @@ pip install "talkpipe[all]"
 Quote the extras: in zsh (the default shell on macOS) an unquoted `[...]` is a
 glob and the command fails with "no matches found" before pip runs.
 
+> **Pre-release:** the Composer, the type check and `talkpipe.catalog` used
+> in this guide are in pre-release. Until their first final release, a plain
+> `pip install` gets the previous release, which has none of them (and no
+> `composer` extra): add `--pre` to the commands here
+> (`pip install --pre "talkpipe[all]"`).
+
 | Extra | Adds |
 |-------|------|
 | `ollama` | `ollama` package for local models (chat and embeddings) |
@@ -153,7 +159,7 @@ names = {c.name for c in candidates}
 print("scale" in names, "readFile" in names)  # True False: numbers can be scaled, not opened as files
 ```
 
-Each candidate carries the parameters that make it fit (`candidate.chatterlang()`) and what the pipeline would emit with it added (`candidate.emits`). The Composer shows the same answer as green, amber and red marks on its component list.
+Each candidate carries the parameters that make it fit (`candidate.chatterlang()`) and what the pipeline would emit with it added (`candidate.emits`, a type object: `describe(candidate.emits)` from `talkpipe.pipe.signature` writes it as text, and `catalog.describe_candidates(candidates)` lists them all, one per line). The Composer shows the same answer as green, amber and red marks on its component list.
 
 ## Build it by drag and drop
 

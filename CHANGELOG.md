@@ -13,6 +13,26 @@
   Serve for testing. Getting started adds the type check, `can_follow` and
   a drag-and-drop start; the types guide shows an agent growing a pipeline
   one valid step at a time.
+- **The install instructions say the new features need the pre-release.**
+  The README, Getting started and the Composer page now say at each install
+  step that the Composer, the type check and `talkpipe.catalog` come only
+  with the pre-release until it is final (`pip install --pre`, `uv tool
+  install --prerelease allow`): a plain install gets the previous release,
+  which has none of them and no `composer` extra.
+- **The catalog's candidates are documented in full.** The types guide now
+  describes a candidate's `specific` (made for the upstream's items, the
+  composer's bold green; the quickest filter for a list handed to a model),
+  `note`, `aliases` and `kind`, the order candidates come in, and
+  `catalog.can_precede` for what can come before a step. It also says that
+  `chatterlang()` holds only the parameters that make a candidate fit, so a
+  segment with a required parameter of its own (`llmExtractTerms`'s
+  `system_prompt`) must be given it before the script compiles. Getting
+  started shows how to print a candidate's `emits` as text.
+- **Composer recipes say where their models come from.** *Ask a model*,
+  *Index documents for search* and *Ask your documents* now name the
+  Edit ▸ Settings keys (or the step parameters) that choose the language
+  and embedding models, instead of a default model that a new install does
+  not have.
 - **Declared types match what the components do.** An audit of every
   source and segment found a few declarations that said less than the code:
   `fillNull`, `regexReplace` on a field, `makeVectorDatabase`, and

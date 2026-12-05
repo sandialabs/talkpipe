@@ -403,6 +403,11 @@ pip install "talkpipe[composer]"   # or "talkpipe[all]" for everything
 chatterlang_composer            # or: chatterlang_composer my.tpflow
 ```
 
+While the composer is in pre-release, add `--pre`
+(`pip install --pre "talkpipe[composer]"`, or `--prerelease allow` with
+`uv tool install`): the last final release has no `composer` extra and no
+`chatterlang_composer` command.
+
 It opens behind a splash screen that stays a couple of seconds (a click
 dismisses it); `chatterlang_composer --no-splash` starts without it.
 

@@ -28,7 +28,7 @@ This README is an overview. The **[documentation map](#documentation)** below an
 
 ## Try It in a Minute
 
-No LLM, API key, or server needed (Python 3.11+):
+No LLM, API key, or server needed (Python 3.11+; while the type check shown below is in pre-release, use `pip install --pre talkpipe`):
 
 ```bash
 pip install talkpipe
@@ -169,6 +169,8 @@ pip install "talkpipe[all]"
 ```
 
 Quote the brackets: in zsh an unquoted `[...]` is a glob. Each extra can also be installed on its own (`talkpipe[ollama]`, `talkpipe[composer]`, …). For a server or container, where the Composer's desktop toolkit (Qt, a few hundred megabytes) is of no use, list the extras you need instead of `all`.
+
+> **The Composer, the type check and `talkpipe.catalog` are in pre-release.** Until their first final release, a plain `pip install` gets the previous release, which has none of them (and no `composer` extra). Add `--pre` to every `pip install` in this README (`pip install --pre "talkpipe[all]"`) and `--prerelease allow` to `uv tool install`.
 
 ### Just trying it out? Install the commands with uv
 
