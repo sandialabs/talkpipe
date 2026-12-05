@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.5.0a1 (2026-12-05)
+
+An alpha of the ChatterLang Composer and declared input and output types.
+Install it with `pip install --pre "talkpipe[all]"`.
+
 - **The release process tries the Composer with a model.** RELEASING.md
   and the release checklist add a step: build a pipeline that calls an LLM
   in `chatterlang_composer`, run it, export the script and run that with
