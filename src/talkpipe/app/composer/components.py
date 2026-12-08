@@ -8,10 +8,11 @@ reports that nothing is known, so the app degrades to an untyped editor.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import logging
 import warnings
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -216,6 +217,27 @@ def load_components() -> tuple[Component, ...]:
                     accepts_extra,
                 )
     return tuple(sorted(found.values(), key=lambda c: (c.kind, c.name.lower())))
+
+
+def read_components(progress: Callable[[int, int], None]) -> tuple[Component, ...]:
+    """``load_components``, calling ``progress(done, total)`` as the sources
+    and segments are imported one by one, which is what takes the time."""
+    from talkpipe.chatterlang import registry
+
+    names = [
+        (found, name)
+        for found in (registry.input_registry, registry.segment_registry)
+        for name in found.list_entry_points()
+    ]
+    progress(0, len(names))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        for done, (found, name) in enumerate(names, 1):
+            # one that cannot be imported is left out by load_components
+            with contextlib.suppress(KeyError):
+                found.get(name)
+            progress(done, len(names))
+    return load_components()
 
 
 #: The name each of ChatterLang's own constructs has in the component list.

@@ -3,9 +3,48 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
+import threading
+import time
+from typing import Any
 
 from talkpipe.app.composer import __version__
+
+logger = logging.getLogger(__name__)
+
+
+def _read_components(app: Any, splash: Any) -> None:
+    """Read talkpipe's sources and segments while ``splash`` says how far
+    that is.
+
+    Reading them imports all of them, which takes seconds. It happens on
+    another thread so this one keeps painting the splash; the window, built
+    afterwards, finds them read.
+    """
+    from talkpipe.app.composer import components, settings
+
+    progress = (0, 0)
+
+    def note(done: int, total: int) -> None:
+        nonlocal progress
+        progress = (done, total)
+
+    def read() -> None:
+        try:
+            components.load_modules(settings.global_modules())
+            components.read_components(note)
+        except Exception as e:  # raised again, and shown, by the window
+            logger.warning(f"Could not read the components: {e}")
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    while reader.is_alive():
+        splash.set_progress(*progress)
+        app.processEvents()
+        reader.join(0.02)
+    # whatever was reached, the splash can be dismissed from here on
+    splash.set_progress(progress[1], progress[1])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -44,22 +83,24 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    from talkpipe.app.composer.model import WorkflowError
-    from talkpipe.app.composer.ui.main_window import MainWindow
-
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("talkpipe composer")
     from talkpipe.app.composer.ui import theme
 
     theme.use_light_colours()
     splash = None
+    shown = time.monotonic()
     if not args.no_splash:
-        from talkpipe.app.composer.ui.splash import Splash
+        from talkpipe.app.composer.ui.splash import MINIMUM_MS, Splash
 
-        # up before the window is built: loading the components takes a moment
+        # up before the window's code is even imported
         splash = Splash(__version__)
         splash.show()
         app.processEvents()
+        _read_components(app, splash)
+    from talkpipe.app.composer.model import WorkflowError
+    from talkpipe.app.composer.ui.main_window import MainWindow
+
     window = MainWindow(load_plugins=not args.no_plugins)
     if args.workflow:
         try:
@@ -68,7 +109,9 @@ def main(argv: list[str] | None = None) -> int:
             QMessageBox.warning(window, "Could not open", str(e))
     window.show()
     if splash is not None:
-        splash.finish_after(window)
+        # the time spent reading the components counts towards its minimum
+        waited = round((time.monotonic() - shown) * 1000)
+        splash.finish_after(window, max(0, MINIMUM_MS - waited))
     # the file was opened before the window had its size: fit it now
     QTimer.singleShot(0, window.view.zoom_to_fit)
     return int(app.exec())

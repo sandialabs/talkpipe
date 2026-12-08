@@ -9,6 +9,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QLinearGradient,
+    QMouseEvent,
     QPainter,
     QPen,
     QPixmap,
@@ -29,6 +30,8 @@ _BACKGROUND = ("#06222f", "#031018")
 _ACCENT = "#22c3ee"
 _TEXT = "#e6f6fb"
 _MUTED = "#7fb2c4"
+#: Where the text beside the logo starts.
+_LEFT = 28 + 232 + 26
 
 
 def logo() -> QPixmap:
@@ -107,10 +110,13 @@ def splash_pixmap(version: str = "", ratio: float = 1.0) -> QPixmap:
 
 
 class Splash(QSplashScreen):
-    """The splash screen. A click dismisses it."""
+    """The splash screen. A click dismisses it, once the components are
+    read."""
 
     def __init__(self, version: str = "") -> None:
         super().__init__(splash_pixmap(version))
+        #: How many of the sources and segments are read (``set_progress``).
+        self.progress = (0, 0)
         # in front of whatever else is open, the terminal it was started from
         # included, and of the composer's own window once that shows
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
@@ -121,6 +127,50 @@ class Splash(QSplashScreen):
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self.raise_()
+
+    def set_progress(self, done: int, total: int) -> None:
+        """Show that ``done`` of the ``total`` sources and segments are read:
+        a bar along the bottom and a line of text."""
+        if (done, total) != self.progress:
+            self.progress = (done, total)
+            self.repaint()
+
+    @property
+    def reading(self) -> bool:
+        done, total = self.progress
+        return done < total
+
+    def progress_text(self) -> str:
+        done, total = self.progress
+        if not total:
+            return ""
+        return f"Loading sources and segments: {done} of {total}"
+
+    def drawContents(self, painter: QPainter) -> None:
+        super().drawContents(painter)
+        done, total = self.progress
+        if not total:
+            return
+        small = QFont()
+        small.setPixelSize(12)
+        painter.setFont(small)
+        painter.setPen(QColor(_MUTED))
+        painter.drawText(
+            QRectF(_LEFT, HEIGHT - 34, WIDTH - _LEFT - 28, 18),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            self.progress_text(),
+        )
+        bar = QRectF(28, HEIGHT - 13, WIDTH - 56, 4)
+        track = QColor(_MUTED)
+        track.setAlpha(70)
+        painter.fillRect(bar, track)
+        bar.setWidth(bar.width() * done / total)
+        painter.fillRect(bar, QColor(_ACCENT))
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        # dismissed while the components are read, nothing would be on screen
+        if not self.reading:
+            super().mousePressEvent(event)
 
     def finish_after(self, window: QWidget, minimum_ms: int = MINIMUM_MS) -> None:
         """Close once ``window`` is up, but not before ``minimum_ms`` from
