@@ -40,8 +40,8 @@ composer answers on screen; see
 
   | Marker | Meaning |
   |--------|---------|
-  | green, bold | made for this: it asks for the kind of item the selected step emits (text after a step that emits text, a path after `listFiles`) |
-  | pale green | takes anything: it fits because it works on any item (`print`, `firstN`, the filters) |
+  | green, bold | made for this: it asks for the kind of item the selected step emits (text after a step that emits text, a path after `listFiles`). `print`, `diagPrint` and `firstN` are always marked this way, since they are useful after any step |
+  | pale green | takes anything: it fits because it works on any item (`log`, the filters) |
   | amber | may fit: it depends on which kind of item turns up, on a field that may not be there, or on whether a plain string is the path or web address the segment wants (put `cast[cast_type="path"]` before it to say so) |
   | grey | cannot tell: the segment does not declare its types, its types depend on a required parameter not set yet (`cast` before its `cast_type`), or what the selected step emits is not known, so nothing rules it out |
   | red, struck through | does not fit what the selected step emits |
