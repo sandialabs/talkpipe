@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.5.0a2 (2026-12-07)
+
+The second alpha of the ChatterLang Composer and declared input and output
+types: a faster-feeling start, `prompt` under Run on Windows, and the
+common output steps listed first. Install it with
+`pip install --pre "talkpipe[all]"`.
+
 - **The Composer's Run works with `prompt` on Windows.** A workflow that
   starts with the `prompt` source printed nothing there: prompt_toolkit on
   Windows reads the console's keyboard whatever standard input is, so the
