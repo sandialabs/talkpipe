@@ -1735,8 +1735,10 @@ def test_the_splash_shows_progress_until_the_components_are_read(app, monkeypatc
         Splash, "set_progress", lambda self, done, total: seen.append((done, total))
     )
     _read_components(app, Splash("1.2.3"))
-    assert [step for n, step in enumerate(seen) if step not in seen[:n]] == [
-        (0, 0),
+    # (0, 0), nothing read of nothing yet, is shown only when the splash
+    # paints before the reader has reported anything: a race either way
+    shown = [step for n, step in enumerate(seen) if step not in seen[:n]]
+    assert [step for step in shown if step != (0, 0)] == [
         (0, 3),
         (1, 3),
         (2, 3),
