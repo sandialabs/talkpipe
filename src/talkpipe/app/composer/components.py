@@ -13,7 +13,7 @@ import importlib
 import logging
 import warnings
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -27,6 +27,11 @@ FitStatus = Literal["yes", "possible", "unknown", "no"]
 
 #: Parameters every component accepts that are not worth a form row.
 HIDDEN_PARAMS = frozenset({"self", "process_metadata", "process_signals"})
+
+#: Shown as made for whatever a step emits: looking at the items, or at the
+#: first few, is useful after any step, so these are listed with the best
+#: fits and not among the segments that merely take anything.
+ALWAYS_FITS = frozenset({"print", "diagPrint", "firstN"})
 
 
 @dataclass(frozen=True)
@@ -349,6 +354,8 @@ def fits_after(script: str) -> dict[str, Fit] | None:
             candidate.note,
             getattr(candidate, "specific", False),
         )
+        if candidate.name in ALWAYS_FITS and fit.status != "no":
+            fit = replace(fit, status="yes", specific=True)
         for name in (candidate.name, *candidate.aliases):
             fits[name] = fit
     for component in load_components():

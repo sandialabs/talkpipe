@@ -17,6 +17,11 @@
   opens when they are all read. The time spent reading counts towards the
   splash's minimum, and a click dismisses it only once reading is done.
   With `--no-splash` the window appears when everything is read, as before.
+- **The Composer lists `print`, `diagPrint` and `firstN` with the best
+  fits.** They are useful after any step, but as segments that take
+  anything they were pale green and far down the component list. They are
+  now bold green after every step, including one whose output type is not
+  known.
 
 ## 1.5.0a1 (2026-12-05)
 

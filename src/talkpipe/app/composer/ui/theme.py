@@ -22,8 +22,11 @@ FIT_LABELS: dict[str, str] = {
     "no": "Does not fit",
 }
 FIT_HELP: dict[str, str] = {
-    "yes": "It asks for the kind of item the selected step emits.",
-    "any": "It fits because it works on any item (printing, counting, filtering).",
+    "yes": (
+        "It asks for the kind of item the selected step emits. print, "
+        "diagPrint and firstN are always here: they are useful after any step."
+    ),
+    "any": "It fits because it works on any item (counting, filtering).",
     "possible": "It depends on which kind of item turns up, or it would read a metadata field.",
     "unknown": (
         "Nothing rules it out: this component does not declare its types, "

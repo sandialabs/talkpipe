@@ -131,7 +131,7 @@ def test_the_list_tells_made_for_this_from_takes_anything(window, app):
 
     fits = components.fits_after('INPUT FROM echo[data="x"]')
     assert fits["splitText"].shade == "yes"  # asks for a string
-    assert fits["print"].shade == "any"  # prints whatever arrives
+    assert fits["log"].shade == "any"  # logs whatever arrives
     assert fits["readFile"].shade == "possible"  # the string may be a path
     assert fits["addToLanceDB"].shade == "no"
     as_path = components.fits_after(
@@ -144,7 +144,7 @@ def test_the_list_tells_made_for_this_from_takes_anything(window, app):
     app.processEvents()
     palette = window.picker
     made, anything = (
-        palette._items[("segment", name)] for name in ("splitText", "print")
+        palette._items[("segment", name)] for name in ("splitText", "log")
     )
     assert made.font(0).bold()
     assert not anything.font(0).bold()
@@ -155,5 +155,32 @@ def test_the_list_tells_made_for_this_from_takes_anything(window, app):
     # those made for the item are listed before those that take anything
     group = made.parent()
     order = [group.child(i).text(0) for i in range(group.childCount())]
-    assert order.index("splitText") < order.index("print")
+    assert order.index("splitText") < order.index("log")
+
+
+def test_print_diagprint_and_firstn_are_made_for_whatever_a_step_emits(window, app):
+    # looking at the items is useful anywhere: these are listed with the
+    # best fits after every step, also one whose output type is not known
+    for script in (
+        'INPUT FROM echo[data="x"]',
+        "INPUT FROM range[lower=0, upper=3]",
+        'INPUT FROM echo[data="x"] | lambda[expression="item"]',
+    ):
+        fits = components.fits_after(script)
+        for name in ("print", "diagPrint", "firstN"):
+            assert fits[name].shade == "yes", (name, script)
+    # the other segments that take anything are not promoted with it
+    assert components.fits_after('INPUT FROM echo[data="x"]')["log"].shade == "any"
+
+    window.composer.import_script('INPUT FROM echo[data="x"]', True)
+    window.scene.select(next(iter(window.workflow.nodes)))
+    app.processEvents()
+    palette = window.picker
+    for name in ("print", "diagPrint", "firstN"):
+        item = palette._items[("segment", name)]
+        assert item.font(0).bold()
+        assert "Made for this" in item.toolTip(0)
+        group = item.parent()
+        order = [group.child(i).text(0) for i in range(group.childCount())]
+        assert order.index(name) < order.index("log")
     assert set(theme.FIT_COLOURS) == set(theme.FIT_LABELS) == set(theme.FIT_HELP)
