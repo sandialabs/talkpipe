@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The Composer's Run works with `prompt` on Windows.** A workflow that
+  starts with the `prompt` source printed nothing there: prompt_toolkit on
+  Windows reads the console's keyboard whatever standard input is, so the
+  lines typed into the Composer never arrived. The process behind Run now
+  has `prompt` read plain lines from its standard input on every platform,
+  and reads and writes UTF-8.
+
 ## 1.5.0a1 (2026-12-05)
 
 An alpha of the ChatterLang Composer and declared input and output types.

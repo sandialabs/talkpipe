@@ -111,6 +111,8 @@ class Runner(QObject):
     def _start(self, mode: str, arguments: list[str]) -> None:
         environment = QProcessEnvironment.systemEnvironment()
         environment.insert("PYTHONUNBUFFERED", "1")
+        # The pipes carry UTF-8 both ways; Windows would use its code page.
+        environment.insert("PYTHONIOENCODING", "utf-8")
         self.process.setProcessEnvironment(environment)
         self.mode = mode
         self.stopped = False
