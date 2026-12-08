@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **The Composer holds several workflows at once, in tabs.** Each tab has
+  its own canvas, file, name, undo history, input and output. File ▸ New
+  starts a workflow in a new tab and File ▸ Open opens each chosen file in
+  one (several can be chosen; `chatterlang_composer a.tpflow b.tpflow` does
+  the same); they used to replace what was on the canvas. Double-clicking
+  a tab names its workflow, and the name is saved in the `.tpflow` file.
+  Each tab runs on its own, so one workflow can be served while another
+  runs: a running tab is marked ▶ (⇄ when served) with its name in green,
+  and the status bar lists what is running from any tab. File ▸ Save Tab
+  Group writes a `.tpgroup` file listing the open workflows, and opening it
+  opens them all. For plugins, `Composer` reads and edits the tab in front;
+  `MainWindow.new_workflow()` and `load()` still replace the workflow of
+  that tab, and `new_tab()` and `open_file()` are the new ones.
+
 ## 1.5.0a2 (2026-12-07)
 
 The second alpha of the ChatterLang Composer and declared input and output

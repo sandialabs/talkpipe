@@ -91,6 +91,9 @@ composer answers on screen; see
 
   Every step shows what it emits. A step that cannot work with what it
   receives is outlined in red, as is the link into it.
+- **Tabs** (above the canvas): each tab is a workflow of its own, with its
+  own canvas, file, undo history, input and output. See
+  [Several workflows at once](#several-workflows-at-once).
 - **Selected step** (right): what the step receives, needs and emits, any
   problem with it, and a form for its parameters (for a variable its name,
   for a loop frame how many times it runs). Leave a field empty to
@@ -271,6 +274,45 @@ read, with one exception: after a fork with a single branch, the steps that
 follow are drawn (and written) as part of that branch, `fork(a) | b` as
 `fork(a | b)`, which does the same.
 
+## Several workflows at once
+
+The window holds any number of workflows, one per tab above the canvas.
+Everything else in the window (the component list's marks, the Selected
+step form, the script, the problems, the output) is about the tab in
+front.
+
+- **File ▸ New** (Ctrl+N) starts a workflow in a new tab; **File ▸ Open**
+  (Ctrl+O) opens each file you choose, and you can choose several, in a tab
+  of its own. A file that is already open is brought to the front, and an
+  empty untitled tab is used rather than left behind. The × on a tab, or
+  **File ▸ Close Tab** (Ctrl+W), closes it, asking first about unsaved
+  changes; tabs can be dragged into another order.
+- A tab is named after its file, with a `*` while it has unsaved changes.
+  **File ▸ Rename Tab**, or a double click on the tab, gives the workflow a
+  name of its own, which is saved in its `.tpflow` file; an empty name goes
+  back to the file's.
+- **Each tab runs on its own.** Run, Serve and Stop act on the tab in
+  front, so one workflow can be served while another runs. A tab whose
+  workflow is running is marked `▶` (`⇄` when it is served) and its name is
+  green, and the right-hand end of the status bar lists everything that is
+  running, with the address of each served workflow, whichever tab is in
+  front. The Output tab shows the output of the tab in front; a message
+  about another tab's run starts with that tab's name. Each tab keeps its
+  own port, and Serve refuses a port another tab is serving on.
+- **A tab group opens several workflows together.** **File ▸ Save Tab
+  Group** writes a `.tpgroup` file listing the files of the open tabs in
+  order (so every tab must have been saved to a file first). Opening it,
+  from File ▸ Open or the command line, opens each of those workflows in a
+  tab. The group is a short JSON file, `{"format": 1, "workflows":
+  ["fetch.tpflow", "digest.tpflow"]}`, with paths relative to its own
+  folder, so a folder of workflows and its group can be moved or shared as
+  one. The workflows stay ordinary `.tpflow` files.
+
+```bash
+chatterlang_composer fetch.tpflow digest.tpflow   # one tab each
+chatterlang_composer morning.tpgroup              # every workflow of the group
+```
+
 ## Running and serving
 
 - **Run** (F5) executes the workflow with talkpipe's `chatterlang_script` in
@@ -342,15 +384,17 @@ File ▸ Export Script saves the ChatterLang for use outside the app
 saved as `.tpflow` files (JSON: the steps, their parameters, positions and
 links, and the loop frames). A workflow that uses a fork, a variable step or
 a loop is saved in a newer format that earlier versions of the composer
-decline to open; one of straight pipelines is saved as before. File ▸ Open and the command line take `.tpflow` files only; a
-ChatterLang script comes in through Import Script or Paste Script.
+decline to open; one of straight pipelines is saved as before. File ▸ Open and the command line take `.tpflow` files and
+[tab groups](#several-workflows-at-once) (`.tpgroup`) only; a
+ChatterLang script comes in through Import Script (in a tab of its own) or
+Paste Script.
 
 ## Help
 
 **Help ▸ Composer Help** (F1) opens a window of short pages that stays open
-beside the composer: eight on the composer itself (a first pipeline, the
-window, building, forks and loops, running and serving, models and settings,
-recipes and export, keyboard shortcuts) and seven on talkpipe (the ideas,
+beside the composer: nine on the composer itself (a first pipeline, the
+window, building, forks and loops, running and serving, several workflows at
+once, models and settings, recipes and export, keyboard shortcuts) and seven on talkpipe (the ideas,
 ChatterLang on one page, items and fields, the components most workflows
 are made of, calling a workflow from Python, components of your own, and
 where the full documentation is). Each is a minute's reading. The search
@@ -405,7 +449,7 @@ with the `composer` extra:
 
 ```bash
 pip install "talkpipe[composer]"   # or "talkpipe[all]" for everything
-chatterlang_composer            # or: chatterlang_composer my.tpflow
+chatterlang_composer            # or: chatterlang_composer my.tpflow other.tpflow
 ```
 
 While the composer is in pre-release, add `--pre`
@@ -603,6 +647,11 @@ raises `WorkflowError` with the reason and changes nothing.
   beside the step's form; further `"column"` panes share that column as
   tabs. The user can move, float and close a pane like any panel, and show
   it again from the View menu or the Plugins menu.
+- The window holds a workflow per tab, and all of this is about **the tab
+  in front**: when the user changes tab, `changed` and `selection_changed`
+  are emitted and every call reads and edits the workflow now shown. The
+  three run signals are the exception: they report the runs of every tab,
+  since a run goes on when its tab is left.
 - Call all of it from the Qt (main) thread. A plugin that works in another
   thread, as one that waits on a language model should, hands its results
   back with a signal.

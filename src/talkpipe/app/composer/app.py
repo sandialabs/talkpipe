@@ -1,4 +1,4 @@
-"""Entry point: ``chatterlang_composer [workflow.tpflow]``."""
+"""Entry point: ``chatterlang_composer [workflow.tpflow ...]``."""
 
 from __future__ import annotations
 
@@ -53,7 +53,10 @@ def main(argv: list[str] | None = None) -> int:
         description="Build talkpipe workflows by drag and drop.",
     )
     parser.add_argument(
-        "workflow", nargs="?", help="a saved workflow (.tpflow) to open"
+        "workflow",
+        nargs="*",
+        help="saved workflows (.tpflow) or tab groups (.tpgroup) to open, "
+        "each workflow in a tab",
     )
     parser.add_argument(
         "--no-plugins",
@@ -102,9 +105,9 @@ def main(argv: list[str] | None = None) -> int:
     from talkpipe.app.composer.ui.main_window import MainWindow
 
     window = MainWindow(load_plugins=not args.no_plugins)
-    if args.workflow:
+    for name in args.workflow:
         try:
-            window.load(args.workflow)
+            window.open_file(name)
         except WorkflowError as e:
             QMessageBox.warning(window, "Could not open", str(e))
     window.show()
@@ -112,8 +115,9 @@ def main(argv: list[str] | None = None) -> int:
         # the time spent reading the components counts towards its minimum
         waited = round((time.monotonic() - shown) * 1000)
         splash.finish_after(window, max(0, MINIMUM_MS - waited))
-    # the file was opened before the window had its size: fit it now
-    QTimer.singleShot(0, window.view.zoom_to_fit)
+    # the files were opened before the window had its size: fit the one in
+    # front now, the others when their tabs are first shown
+    QTimer.singleShot(0, window.fit_opened)
     return int(app.exec())
 
 

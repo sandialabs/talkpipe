@@ -5,12 +5,20 @@ from __future__ import annotations
 import difflib
 import html
 import json
+import os
 import re
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Generic, TypeVar, cast
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QFont, QKeySequence
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QColor,
+    QDesktopServices,
+    QFont,
+    QKeySequence,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -18,6 +26,7 @@ from PySide6.QtWidgets import (
     QDockWidget,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -29,6 +38,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QSpinBox,
+    QStackedWidget,
     QTabWidget,
     QToolBar,
     QToolButton,
@@ -70,7 +80,11 @@ from talkpipe.app.composer.ui.inspector import Inspector
 from talkpipe.app.composer.ui.palette import Palette, suggestion_text
 
 FILE_FILTER = "talkpipe workflows (*.tpflow);;All files (*)"
+OPEN_FILTER = "talkpipe workflows and tab groups (*.tpflow *.tpgroup);;All files (*)"
+GROUP_FILTER = "talkpipe tab groups (*.tpgroup);;All files (*)"
 SCRIPT_FILTER = "ChatterLang scripts (*.script);;All files (*)"
+#: What a tab's label starts with while its workflow runs or is served.
+RUN_MARKS = {"run": "▶ ", "serve": "⇄ "}
 _NODE_ROLE = Qt.ItemDataRole.UserRole
 _VARIABLE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
@@ -86,13 +100,99 @@ def missing_params(node: Node, component: Component | None) -> list[str]:
     ]
 
 
+class Tab:
+    """One workflow of the window: its canvas, its file, its history, and
+    the process, input and output of its run."""
+
+    def __init__(self, window: MainWindow, workflow: Workflow | None = None) -> None:
+        self.path: Path | None = None
+        self.dirty = False
+        #: Which untitled workflow this is, for its name until it has one.
+        self.number = 1
+        #: False after declining to load the modules an opened file names.
+        self.modules_allowed = True
+        #: "run" or "serve" while this tab's workflow is running, else "".
+        self.mode = ""
+        self.port = 2025
+        #: The running process has printed something.
+        self.printed = False
+        #: The view has yet to be fitted to a workflow opened out of sight.
+        self.fit_pending = False
+        # Undo and redo: the workflow as saved text, one entry per change
+        self._undo: list[str] = []
+        self._redo: list[str] = []
+        self._snapshot = ""
+        #: The field whose typing is being undone as one change.
+        self._burst: tuple[str, str] | None = None
+        self.scene = CanvasScene(workflow)
+        self.view = CanvasView(self.scene)
+        self.runner = Runner(window)
+
+        mono = QFont("monospace")
+        mono.setStyleHint(QFont.StyleHint.Monospace)
+        self.output = QPlainTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setFont(mono)
+        self.output.setPlaceholderText("Output of Run and Serve appears here.")
+        self.input_box = QPlainTextEdit()
+        self.input_box.setFont(mono)
+        self.input_box.setMaximumHeight(70)
+        self.input_box.setPlaceholderText(
+            "Input for a workflow that starts with a segment: one item per line."
+        )
+        self.run_page = QWidget()
+        layout = QVBoxLayout(self.run_page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.output, 1)
+        layout.addWidget(self.input_box)
+
+    @property
+    def name(self) -> str:
+        """The name given to the workflow, else its file's, else Untitled."""
+        given = self.scene.workflow.settings.get("name")
+        if given:
+            return str(given)
+        if self.path is not None:
+            return self.path.name
+        return "Untitled" if self.number == 1 else f"Untitled {self.number}"
+
+
+_T = TypeVar("_T")
+
+
+class _OfTab(Generic[_T]):
+    """An attribute of the window that belongs to the tab in front."""
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self.name = name
+
+    def __get__(self, window: MainWindow, owner: type | None = None) -> _T:
+        return cast("_T", getattr(window.tab, self.name))
+
+    def __set__(self, window: MainWindow, value: _T) -> None:
+        setattr(window.tab, self.name, value)
+
+
 class MainWindow(QMainWindow):
+    # The workflow being edited is the one of the tab in front, so these
+    # read and write that tab.
+    path = _OfTab[Path | None]()
+    dirty = _OfTab[bool]()
+    modules_allowed = _OfTab[bool]()
+    scene = _OfTab[CanvasScene]()
+    view = _OfTab[CanvasView]()
+    runner = _OfTab[Runner]()
+    output = _OfTab[QPlainTextEdit]()
+    input_box = _OfTab[QPlainTextEdit]()
+    _undo = _OfTab["list[str]"]()
+    _redo = _OfTab["list[str]"]()
+    _snapshot = _OfTab[str]()
+    _burst = _OfTab["tuple[str, str] | None"]()
+
     def __init__(
         self, workflow: Workflow | None = None, load_plugins: bool = True
     ) -> None:
         super().__init__()
-        self.path: Path | None = None
-        self.dirty = False
         #: Ask before throwing away unsaved work. Tests turn this off.
         self.confirm_discard = True
         self.script = Script()
@@ -103,17 +203,7 @@ class MainWindow(QMainWindow):
         #: What each step emits, by id; None when talkpipe's stages and the
         #: script's steps do not line up one to one.
         self._emits: dict[str, str] | None = None
-        #: The running process has printed something.
-        self._printed = False
-        # Undo and redo: the workflow as saved text, one entry per change
-        self._undo: list[str] = []
-        self._redo: list[str] = []
-        self._snapshot = ""
         self._restoring = False
-        #: The field whose typing is being undone as one change.
-        self._burst: tuple[str, str] | None = None
-        #: False after declining to load the modules an opened file names.
-        self.modules_allowed = True
         self.module_problems = components.load_modules(
             [*settings.global_modules(), *(workflow.modules if workflow else [])]
         )
@@ -121,36 +211,24 @@ class MainWindow(QMainWindow):
         self.library: dict[tuple[str, str], Component] = self._load_library()
         self.typed = components.has_type_information()
 
-        self.scene = CanvasScene(workflow)
-        self.scene.fit_lookup = self.fit_status
-        self.view = CanvasView(self.scene)
         self.picker = Palette(list(self.library.values()))
         self.inspector = Inspector()
-        self.runner = Runner(self)
+        #: What plugins work with; see talkpipe.app.composer.api.
+        self.composer = Composer(self)
 
         self._build_centre()
         self._build_docks()
         self._build_actions()
+        #: The open tabs, by the canvas each shows.
+        self._tabs: dict[QWidget, Tab] = {}
+        #: The tab in front: the workflow everything else in the window shows.
+        self.tab = self._add_tab(workflow)
+        self.canvases.currentChanged.connect(self._on_tab_changed)
 
-        self.scene.workflow_changed.connect(self._on_workflow_changed)
-        self.scene.selectionChanged.connect(self._on_selection_changed)
-        self.scene.node_added.connect(self._on_node_added)
-        self.scene.node_clicked.connect(self._on_node_clicked)
-        self.scene.node_linked.connect(self._fill_parameters)
-        self.scene.message.connect(self._say)
         self.picker.activated.connect(self._on_palette_activated)
         self.picker.direction_changed.connect(self._on_list_direction)
         self.inspector.params_changed.connect(self._on_inspector_changed)
         self.inspector.editing_finished.connect(self._end_burst)
-        self.runner.output.connect(self._on_output)
-        self.runner.started.connect(self._on_started)
-        self.runner.finished.connect(self._on_finished)
-
-        #: What plugins work with; see talkpipe.app.composer.api.
-        self.composer = Composer(self)
-        self.runner.started.connect(self.composer.run_started)
-        self.runner.output.connect(self.composer.run_output)
-        self.runner.finished.connect(self.composer.run_finished)
         self.plugins: list[PluginInfo] = []
         self._load_plugins = load_plugins
         self._help: HelpWindow | None = None
@@ -201,8 +279,150 @@ class MainWindow(QMainWindow):
         self.banner.setWordWrap(True)
         self.banner.setVisible(not self.typed)
         layout.addWidget(self.banner)
-        layout.addWidget(self.view, 1)
+        #: A tab per open workflow, each with a canvas of its own.
+        self.canvases = QTabWidget()
+        self.canvases.setObjectName("canvases")
+        self.canvases.setDocumentMode(True)
+        self.canvases.setTabsClosable(True)
+        self.canvases.setMovable(True)
+        self.canvases.tabCloseRequested.connect(
+            lambda index: self.close_tab(self.tabs_open()[index])
+        )
+        self.canvases.tabBarDoubleClicked.connect(lambda _index: self.rename_dialog())
+        layout.addWidget(self.canvases, 1)
         self.setCentralWidget(centre)
+
+    # -- tabs --------------------------------------------------------------
+
+    def tabs_open(self) -> list[Tab]:
+        """The open tabs, left to right."""
+        return [
+            self._tabs[cast("QWidget", self.canvases.widget(index))]
+            for index in range(self.canvases.count())
+        ]
+
+    def _add_tab(self, workflow: Workflow | None = None) -> Tab:
+        tab = Tab(self, workflow)
+        taken = {t.number for t in self._tabs.values() if t.path is None}
+        tab.number = next(n for n in range(1, len(taken) + 2) if n not in taken)
+        tab._snapshot = json.dumps(tab.scene.workflow.to_dict(), sort_keys=True)
+        tab.scene.fit_lookup = self.fit_status
+        tab.scene.workflow_changed.connect(self._on_workflow_changed)
+        tab.scene.selectionChanged.connect(self._on_selection_changed)
+        tab.scene.node_added.connect(self._on_node_added)
+        tab.scene.node_clicked.connect(self._on_node_clicked)
+        tab.scene.node_linked.connect(self._fill_parameters)
+        tab.scene.message.connect(self._say)
+        tab.view.zoom_changed.connect(
+            lambda zoom: self._say(f"Zoom {round(zoom * 100)}%")
+        )
+        # what arranges and zooms the drawing sits on the drawing; Delete is
+        # the Delete key and Edit ▸ Delete
+        tab.view.set_tools(
+            [
+                self.tidy_action,
+                self.zoom_out_action,
+                self.zoom_in_action,
+                self.fit_action,
+            ]
+        )
+        tab.runner.output.connect(lambda text: self._on_output(text, tab))
+        tab.runner.started.connect(lambda mode: self._on_started(mode, tab))
+        tab.runner.finished.connect(
+            lambda mode, code: self._on_finished(mode, code, tab)
+        )
+        tab.runner.started.connect(self.composer.run_started)
+        tab.runner.output.connect(self.composer.run_output)
+        tab.runner.finished.connect(self.composer.run_finished)
+        self._tabs[tab.view] = tab
+        self.run_pages.addWidget(tab.run_page)
+        self.canvases.addTab(tab.view, tab.name)
+        return tab
+
+    def new_tab(self, workflow: Workflow | None = None) -> None:
+        """Open another tab, with an empty workflow unless one is given, and
+        bring it to the front."""
+        self.canvases.setCurrentWidget(self._add_tab(workflow).view)
+
+    def show_tab(self, tab: Tab) -> None:
+        """Bring a tab to the front."""
+        self.canvases.setCurrentWidget(tab.view)
+
+    def _on_tab_changed(self, index: int) -> None:
+        tab = self._tabs.get(cast("QWidget", self.canvases.widget(index)))
+        if tab is None or tab is self.tab:
+            return
+        self.inspector.commit()  # what was being typed belongs to the tab left
+        self.tab = tab
+        self.run_pages.setCurrentWidget(tab.run_page)
+        self.port.setValue(tab.port)
+        self._shown_node = None
+        self._record()
+        self._show_running()
+        self._set_prompt_active(tab.runner.interactive)
+        self.refresh()
+        self._update_title()
+        self.fit_opened()
+        node = self.scene.selected_node()
+        self.composer.selection_changed.emit(node.id if node is not None else "")
+
+    def _pristine(self) -> bool:
+        """The tab in front holds nothing: a file can be opened into it."""
+        return not (
+            self.path
+            or self.dirty
+            or self.tab.mode
+            or self.workflow.nodes
+            or self.workflow.loops
+        )
+
+    def close_tab(self, tab: Tab | None = None) -> bool:
+        """Close a tab (the one in front unless another is named), asking
+        first about unsaved changes. The last one leaves an empty tab."""
+        tab = tab or self.tab
+        if not self._may_discard(tab):
+            return False
+        tab.runner.stop()
+        if len(self._tabs) == 1:
+            self._add_tab()
+        if tab is self.tab:
+            self.inspector.show_node(None, None)  # nothing left to type into
+        tab.scene.selectionChanged.disconnect(self._on_selection_changed)
+        self.canvases.removeTab(self.canvases.indexOf(tab.view))
+        del self._tabs[tab.view]
+        self.run_pages.removeWidget(tab.run_page)
+        for gone in (tab.view, tab.run_page, tab.runner):
+            gone.deleteLater()
+        return True
+
+    def rename_tab(self, name: str) -> None:
+        """Name the workflow in front; the name is saved with it. An empty
+        name goes back to the file's."""
+        name = name.strip()
+        if name == self.workflow.settings.get("name", ""):
+            return
+        if name:
+            self.workflow.settings["name"] = name
+        else:
+            self.workflow.settings.pop("name", None)
+        self._on_workflow_changed()
+
+    def rename_dialog(self) -> None:
+        name, accepted = QInputDialog.getText(
+            self,
+            "Rename tab",
+            "A name for this workflow (empty for its file's name):",
+            text=str(self.workflow.settings.get("name", "")),
+        )
+        if accepted:
+            self.rename_tab(name)
+
+    def fit_opened(self) -> None:
+        """Fit the view to a workflow opened before its canvas had a size."""
+        if self.tab.fit_pending and self.isVisible():
+            self.tab.fit_pending = False
+            # once the tab has been laid out
+            QTimer.singleShot(0, self.view, self.view.zoom_to_fit)
 
     def _dock(
         self, title: str, widget: QWidget, area: Qt.DockWidgetArea
@@ -236,16 +456,8 @@ class MainWindow(QMainWindow):
         )
         self.problems = QListWidget()
         self.problems.itemClicked.connect(self._on_problem_clicked)
-        self.output = QPlainTextEdit()
-        self.output.setReadOnly(True)
-        self.output.setFont(mono)
-        self.output.setPlaceholderText("Output of Run and Serve appears here.")
-        self.input_box = QPlainTextEdit()
-        self.input_box.setFont(mono)
-        self.input_box.setMaximumHeight(70)
-        self.input_box.setPlaceholderText(
-            "Input for a workflow that starts with a segment: one item per line."
-        )
+        #: The output and the input box of each tab; the one in front shows.
+        self.run_pages = QStackedWidget()
         run_panel = QWidget()
         run_layout = QVBoxLayout(run_panel)
         run_layout.setContentsMargins(4, 4, 4, 4)
@@ -267,8 +479,7 @@ class MainWindow(QMainWindow):
         row.addWidget(self.prompt_line, 1)
         row.addWidget(self.prompt_send)
         row.addWidget(self.prompt_end)
-        run_layout.addWidget(self.output, 1)
-        run_layout.addWidget(self.input_box)
+        run_layout.addWidget(self.run_pages, 1)
         run_layout.addWidget(self.prompt_row)
         self._set_prompt_active(False)
 
@@ -299,7 +510,21 @@ class MainWindow(QMainWindow):
 
     def _build_actions(self) -> None:
         self.new_action = self._action(
-            "New", self.new_workflow, QKeySequence.StandardKey.New
+            "New",
+            self.new_tab,
+            QKeySequence.StandardKey.New,
+            "Start a workflow in a new tab",
+        )
+        self.close_tab_action = self._action("Close Tab", self.close_tab, "Ctrl+W")
+        self.rename_action = self._action(
+            "Rename Tab…",
+            self.rename_dialog,
+            tip="Give this workflow a name (or double-click its tab)",
+        )
+        self.save_group_action = self._action(
+            "Save Tab Group…",
+            self.save_group_dialog,
+            tip="Save the list of open workflows, to open them together again",
         )
         self.open_action = self._action(
             "Open…", self.open_dialog, QKeySequence.StandardKey.Open
@@ -328,7 +553,7 @@ class MainWindow(QMainWindow):
         )
         self.delete_action = self._action(
             "Delete",
-            self.scene.delete_selection,
+            lambda: self.scene.delete_selection(),
             QKeySequence.StandardKey.Delete,
             "Remove the selected steps and links",
         )
@@ -342,7 +567,10 @@ class MainWindow(QMainWindow):
             "Redo", self.redo, QKeySequence.StandardKey.Redo, "Redo what was undone"
         )
         self.tidy_action = self._action(
-            "Tidy", self.scene.tidy, "Ctrl+L", "Line every pipeline up left to right"
+            "Tidy",
+            lambda: self.scene.tidy(),
+            "Ctrl+L",
+            "Line every pipeline up left to right",
         )
         self.run_action = self._action(
             "▶ Run", self.run, "F5", "Run the workflow and show its output"
@@ -386,12 +614,15 @@ class MainWindow(QMainWindow):
         self.port.setValue(2025)
         self.port.setPrefix("port ")
         self.port.setToolTip("Port the workflow is served on")
+        self.port.valueChanged.connect(lambda port: setattr(self.tab, "port", port))
 
         self.fit_action = self._action(
-            "Fit", self.view.zoom_to_fit, "Ctrl+9", "Show every step at once"
+            "Fit", lambda: self.view.zoom_to_fit(), "Ctrl+9", "Show every step at once"
         )
         self.zoom_in_action = self._action(
-            "Zoom In", self.view.zoom_in, tip="Draw the canvas larger (Ctrl++)"
+            "Zoom In",
+            lambda: self.view.zoom_in(),
+            tip="Draw the canvas larger (Ctrl++)",
         )
         # Ctrl+= as well: on most keyboards + needs Shift
         self.zoom_in_action.setShortcuts(
@@ -399,19 +630,19 @@ class MainWindow(QMainWindow):
         )
         self.zoom_out_action = self._action(
             "Zoom Out",
-            self.view.zoom_out,
+            lambda: self.view.zoom_out(),
             QKeySequence.StandardKey.ZoomOut,
             "Draw the canvas smaller (Ctrl+-)",
         )
         self.reset_zoom_action = self._action(
-            "Actual Size", self.view.reset_zoom, "Ctrl+0", "Draw the canvas at 100%"
+            "Actual Size",
+            lambda: self.view.reset_zoom(),
+            "Ctrl+0",
+            "Draw the canvas at 100%",
         )
         # short on the canvas, in full in the View menu
         self.zoom_in_action.setIconText("+")
         self.zoom_out_action.setIconText("\u2212")  # a minus sign
-        self.view.zoom_changed.connect(
-            lambda zoom: self._say(f"Zoom {round(zoom * 100)}%")
-        )
         bar = QToolBar("Main")
         bar.setObjectName("Main")
         bar.setMovable(False)
@@ -420,16 +651,6 @@ class MainWindow(QMainWindow):
             bar.addAction(action)
         bar.addAction(self.paste_action)
         bar.addSeparator()
-        # what arranges and zooms the drawing sits on the drawing; Delete is
-        # the Delete key and Edit ▸ Delete
-        self.view.set_tools(
-            [
-                self.tidy_action,
-                self.zoom_out_action,
-                self.zoom_in_action,
-                self.fit_action,
-            ]
-        )
         self.run_button = self._menu_button(self.run_action, self.run_config_action)
         self.serve_button = self._menu_button(
             self.serve_action, self.serve_settings_action
@@ -447,8 +668,11 @@ class MainWindow(QMainWindow):
             self.open_action,
             self.save_action,
             self.save_as_action,
+            self.save_group_action,
             self.import_action,
             self.export_action,
+            self.rename_action,
+            self.close_tab_action,
         ):
             file_menu.addAction(action)
         file_menu.addSeparator()
@@ -506,6 +730,9 @@ class MainWindow(QMainWindow):
             )
         help_menu.addSeparator()
         help_menu.addAction(self._action("About", self.about))
+        #: Which workflows are running, whatever tab is in front.
+        self.running = QLabel()
+        self.statusBar().addPermanentWidget(self.running)
         self.statusBar().showMessage("Ready")
 
     def _menu_button(self, action: QAction, extra: QAction) -> QToolButton:
@@ -1103,18 +1330,27 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(text, 8000)
 
     def _update_title(self) -> None:
-        name = self.path.name if self.path else "Untitled"
-        self.setWindowTitle(f"{name}{' *' if self.dirty else ''} — talkpipe composer")
+        """Name the tab in front on its tab and on the window."""
+        tab = self.tab
+        name = f"{tab.name}{' *' if tab.dirty else ''}"
+        index = self.canvases.indexOf(tab.view)
+        self.canvases.setTabText(index, RUN_MARKS.get(tab.mode, "") + name)
+        self.canvases.setTabToolTip(index, str(tab.path) if tab.path else "")
+        self.setWindowTitle(f"{name} — talkpipe composer")
+        if tab.mode:
+            self._show_running()  # it is named in the status bar too
 
     # -- files -------------------------------------------------------------
 
-    def _may_discard(self) -> bool:
-        if not self.dirty or not self.confirm_discard:
+    def _may_discard(self, tab: Tab | None = None) -> bool:
+        tab = tab or self.tab
+        if not tab.dirty or not self.confirm_discard:
             return True
+        self.show_tab(tab)  # the one the question is about
         answer = QMessageBox.question(
             self,
             "Unsaved changes",
-            "This workflow has unsaved changes. Save them first?",
+            f"{tab.name} has unsaved changes. Save them first?",
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
             | QMessageBox.StandardButton.Cancel,
@@ -1142,40 +1378,131 @@ class MainWindow(QMainWindow):
         if not self.runner.is_running():
             self.output.clear()
 
-    def load(self, path: str | Path) -> None:
-        """Open a saved workflow; raises ``WorkflowError`` if it is not one."""
-        target = Path(path)
+    def _read_json(self, target: Path, what: str) -> Any:
         try:
-            data = json.loads(target.read_text(encoding="utf-8"))
+            return json.loads(target.read_text(encoding="utf-8"))
         except OSError as e:
             raise WorkflowError(
                 f"Could not read {target.name}: {e.strerror or e}"
             ) from e
         except ValueError as e:  # not JSON, or not text
             raise WorkflowError(
-                f"{target.name} is not a saved workflow (.tpflow). To put a "
+                f"{target.name} is not a {what}. To put a "
                 "ChatterLang script on the canvas, use File ▸ Import Script."
             ) from e
-        self.scene.set_workflow(Workflow.from_dict(data))
+
+    def load(self, path: str | Path) -> None:
+        """Open a saved workflow in the tab in front, in place of what is
+        there; raises ``WorkflowError`` if it is not one. :meth:`open_file`
+        opens it in a tab of its own."""
+        target = Path(path)
+        data = self._read_json(target, "saved workflow (.tpflow)")
+        self._show_loaded(Workflow.from_dict(data), target)
+
+    def _show_loaded(self, workflow: Workflow, target: Path) -> None:
+        self.scene.set_workflow(workflow)
         self._clear_output()
-        if self.isVisible():  # before that the view has no size to fit to
-            self.view.zoom_to_fit()
+        # fitted once the window and the tab are shown: before that the view
+        # has no size to fit to
+        self.tab.fit_pending = True
+        self.fit_opened()
         self._adopt_modules()
         self._forget_history()
         self.path = target
         self.dirty = False
         self._update_title()
 
+    def open_file(self, path: str | Path) -> None:
+        """Open a saved workflow in a tab of its own, or every workflow of a
+        tab group (``.tpgroup``), each in its own.
+
+        A workflow that is already open is brought to the front instead, and
+        an empty untitled tab in front is used rather than left behind.
+        Raises ``WorkflowError`` for what could not be opened, after opening
+        the rest of a group.
+        """
+        target = Path(path)
+        if target.suffix == ".tpgroup":
+            problems = []
+            for name in self._group_files(target):
+                try:
+                    self.open_file(name)
+                except WorkflowError as e:
+                    problems.append(str(e))
+            if problems:
+                raise WorkflowError("\n".join(problems))
+            return
+        for tab in self.tabs_open():
+            if tab.path is not None and tab.path.resolve() == target.resolve():
+                self.show_tab(tab)
+                return
+        data = self._read_json(target, "saved workflow (.tpflow)")
+        workflow = Workflow.from_dict(data)
+        if not self._pristine():
+            self.new_tab()
+        self._show_loaded(workflow, target)
+
+    def _group_files(self, target: Path) -> list[Path]:
+        """The workflow files a tab group names."""
+        data = self._read_json(target, "tab group (.tpgroup)")
+        names = data.get("workflows") if isinstance(data, dict) else None
+        if not isinstance(names, list):
+            raise WorkflowError(f"{target.name} is not a tab group (.tpgroup).")
+        # as written: relative to the group's own folder
+        return [target.parent / str(name) for name in names]
+
+    def save_group(self, path: str | Path) -> None:
+        """Write a tab group: the files of the open tabs, left to right, for
+        :meth:`open_file` to open together. Tabs never saved are left out."""
+        target = Path(path)
+        names = []
+        for tab in self.tabs_open():
+            if tab.path is None:
+                continue
+            try:
+                names.append(
+                    os.path.relpath(tab.path.resolve(), target.parent.resolve())
+                )
+            except ValueError:  # on another drive
+                names.append(str(tab.path.resolve()))
+        target.write_text(
+            json.dumps({"format": 1, "workflows": names}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        self._say(f"Saved the tab group {target.name}: {len(names)} workflows")
+
+    def save_group_dialog(self) -> None:
+        unsaved = [tab.name for tab in self.tabs_open() if tab.path is None]
+        if unsaved:
+            QMessageBox.information(
+                self,
+                "Save the workflows first",
+                "A tab group lists the files of the open workflows, and "
+                + ", ".join(unsaved)
+                + (" has" if len(unsaved) == 1 else " have")
+                + " not been saved to one yet. Save or close "
+                + ("it" if len(unsaved) == 1 else "them")
+                + ", then save the group.",
+            )
+            return
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, "Save tab group", "workflows.tpgroup", GROUP_FILTER
+        )
+        if chosen:
+            self._write(
+                self.save_group,
+                chosen if "." in Path(chosen).name else chosen + ".tpgroup",
+            )
+
     def open_dialog(self) -> None:
-        if not self._may_discard():
-            return
-        chosen, _ = QFileDialog.getOpenFileName(self, "Open workflow", "", FILE_FILTER)
-        if not chosen:
-            return
-        try:
-            self.load(chosen)
-        except WorkflowError as e:
-            QMessageBox.warning(self, "Could not open", str(e))
+        chosen, _ = QFileDialog.getOpenFileNames(
+            self, "Open workflows", "", OPEN_FILTER
+        )
+        for name in chosen:
+            try:
+                self.open_file(name)
+            except WorkflowError as e:
+                QMessageBox.warning(self, "Could not open", str(e))
 
     def save_to(self, path: str | Path) -> None:
         self.inspector.commit()
@@ -1310,15 +1637,17 @@ class MainWindow(QMainWindow):
         dialog.open()
 
     def import_dialog(self) -> None:
-        if not self._may_discard():
-            return
         chosen, _ = QFileDialog.getOpenFileName(
             self, "Import ChatterLang script", "", SCRIPT_FILTER
         )
         if not chosen:
             return
         try:
-            self.import_script(Path(chosen).read_text(encoding="utf-8"))
+            text = Path(chosen).read_text(encoding="utf-8")
+            add_script(Workflow(), text)  # raises before a tab is opened for it
+            if not self._pristine():
+                self.new_tab()
+            self.import_script(text)
         except (OSError, UnicodeDecodeError, WorkflowError) as e:
             QMessageBox.warning(self, "Could not import", str(e))
 
@@ -1393,7 +1722,7 @@ class MainWindow(QMainWindow):
         self.inspector.commit()
         self.tabs.setCurrentIndex(2)
         self.output.clear()
-        self._printed = False
+        self.tab.printed = False
         stdin = None
         if self.needs_input():
             typed = self.input_box.toPlainText()
@@ -1406,7 +1735,7 @@ class MainWindow(QMainWindow):
             modules=self.all_modules(),
         )
         if stdin == "":
-            self._printed = True  # the silence is explained here
+            self.tab.printed = True  # the silence is explained here
             self._append_output(
                 "The input box is empty, so this workflow received no items. "
                 "Type its input under this output, one item per line, and "
@@ -1423,6 +1752,16 @@ class MainWindow(QMainWindow):
         if self.runner.is_running():
             return
         problem = self.serve_problem()
+        for tab in self._tabs.values():
+            if (
+                tab is not self.tab
+                and tab.mode == "serve"
+                and tab.port == self.tab.port
+            ):
+                problem = problem or (
+                    f"{tab.name} is being served on port {tab.port}. Choose "
+                    "another port for this workflow."
+                )
         if problem:
             QMessageBox.information(self, "Cannot serve this workflow", problem)
             return
@@ -1469,8 +1808,8 @@ class MainWindow(QMainWindow):
             f'field parameter, e.g. field="{field}", to give it one value.\n'
         )
 
-    def served_url(self) -> str:
-        return f"http://localhost:{self.port.value()}"
+    def served_url(self, tab: Tab | None = None) -> str:
+        return f"http://localhost:{(tab or self.tab).port}"
 
     def stop(self) -> None:
         self.runner.stop()
@@ -1478,51 +1817,82 @@ class MainWindow(QMainWindow):
     def open_in_browser(self) -> None:
         QDesktopServices.openUrl(QUrl(self.served_url()))
 
-    def _on_output(self, text: str) -> None:
-        self._printed = True
-        self._append_output(text)
+    def _on_output(self, text: str, tab: Tab | None = None) -> None:
+        (tab or self.tab).printed = True
+        self._append_output(text, tab)
 
-    def _append_output(self, text: str) -> None:
-        self.output.moveCursor(self.output.textCursor().MoveOperation.End)
-        self.output.insertPlainText(text)
-        self.output.ensureCursorVisible()
+    def _append_output(self, text: str, tab: Tab | None = None) -> None:
+        output = (tab or self.tab).output
+        output.moveCursor(output.textCursor().MoveOperation.End)
+        output.insertPlainText(text)
+        output.ensureCursorVisible()
 
-    def _on_started(self, mode: str) -> None:
-        serving = mode == "serve"
-        self.run_action.setEnabled(False)
-        self.serve_action.setEnabled(False)
-        self.stop_action.setEnabled(True)
-        self.browser_action.setEnabled(serving)
-        # the port in the box is the one "Open in Browser" goes to
-        self.port.setEnabled(False)
-        if serving:
-            self._append_output(
-                f"Serving this workflow at {self.served_url()} "
-                "(Run ▸ Open in Browser). Press Stop to end it. Changes made "
-                "on the canvas take effect the next time you press Serve.\n\n"
+    def _show_running(self) -> None:
+        """Say which workflows are running: a mark on their tabs and their
+        names in the status bar, whatever tab is in front. Run, Serve and
+        Stop are for the tab in front."""
+        running = []
+        for index, tab in enumerate(self.tabs_open()):
+            name = f"{tab.name}{' *' if tab.dirty else ''}"
+            self.canvases.setTabText(index, RUN_MARKS.get(tab.mode, "") + name)
+            self.canvases.tabBar().setTabTextColor(
+                index, QColor(theme.FIT_COLOURS["yes"]) if tab.mode else QColor()
             )
-            self._say(f"Serving at {self.served_url()}")
-        else:
-            self._say("Running…")
+            if tab.mode == "serve":
+                running.append(f"⇄ {tab.name} at {self.served_url(tab)}")
+            elif tab.mode:
+                running.append(f"▶ {tab.name}")
+        self.running.setText("    ".join(running))
+        self.running.setToolTip(
+            "Running now. A tab's Run, Stop and Output are its own." if running else ""
+        )
+        mode = self.tab.mode
+        self.run_action.setEnabled(not mode)
+        self.serve_action.setEnabled(not mode)
+        self.stop_action.setEnabled(bool(mode))
+        self.browser_action.setEnabled(mode == "serve")
+        # the port in the box is the one "Open in Browser" goes to
+        self.port.setEnabled(not mode)
 
-    def _on_finished(self, mode: str, code: int) -> None:
-        self.run_action.setEnabled(True)
-        self.serve_action.setEnabled(True)
-        self.stop_action.setEnabled(False)
-        self.browser_action.setEnabled(False)
-        self.port.setEnabled(True)
-        self._set_prompt_active(False)
-        if self.runner.stopped:  # asked for: its exit code is not a failure
-            self._say("Server stopped" if mode == "serve" else "Run stopped")
+    def _told(self, text: str, tab: Tab) -> None:
+        """A status line about a tab, naming it when it is not in front."""
+        self._say(text if tab is self.tab else f"{tab.name}: {text}")
+
+    def _on_started(self, mode: str, tab: Tab | None = None) -> None:
+        tab = tab or self.tab
+        tab.mode = mode
+        self._show_running()
+        if mode == "serve":
+            self._append_output(
+                f"Serving this workflow at {self.served_url(tab)} "
+                "(Run ▸ Open in Browser). Press Stop to end it. Changes made "
+                "on the canvas take effect the next time you press Serve.\n\n",
+                tab,
+            )
+            self._told(f"Serving at {self.served_url(tab)}", tab)
+        else:
+            self._told("Running…", tab)
+
+    def _on_finished(self, mode: str, code: int, tab: Tab | None = None) -> None:
+        tab = tab or self.tab
+        tab.mode = ""
+        if tab.view not in self._tabs:
+            return  # its tab was closed, which stopped it
+        self._show_running()
+        if tab is self.tab:
+            self._set_prompt_active(False)
+        if tab.runner.stopped:  # asked for: its exit code is not a failure
+            self._told("Server stopped" if mode == "serve" else "Run stopped", tab)
             if mode == "run":
-                self._append_output("\n[stopped]\n")
+                self._append_output("\n[stopped]\n", tab)
             return
         what = "Server stopped" if mode == "serve" else "Run finished"
-        self._say(what if code == 0 else f"{what} with exit code {code}")
+        self._told(what if code == 0 else f"{what} with exit code {code}", tab)
         if code != 0 and mode == "run":
-            self._append_output(f"\n[exit code {code}]\n")
-        elif mode == "run" and not self._printed:
-            count = self.problems.count()
+            self._append_output(f"\n[exit code {code}]\n", tab)
+        elif mode == "run" and not tab.printed:
+            # the Problems tab is the one of the workflow in front
+            count = self.problems.count() if tab is self.tab else 0
             self._append_output(
                 "The run finished without printing anything. Items are "
                 "shown only where a pipeline reaches a print step."
@@ -1532,7 +1902,8 @@ class MainWindow(QMainWindow):
                     if count
                     else ""
                 )
-                + "\n"
+                + "\n",
+                tab,
             )
 
     # -- misc --------------------------------------------------------------
@@ -1569,11 +1940,13 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        if not self._may_discard():
-            event.ignore()
-            return
-        self.runner.stop()
+        for tab in self.tabs_open():
+            if not self._may_discard(tab):
+                event.ignore()
+                return
+        for tab in self._tabs.values():
+            tab.runner.stop()
+            # the scene outlives nothing: stop listening before Qt tears it down
+            tab.scene.selectionChanged.disconnect(self._on_selection_changed)
         plugins.close(self.plugins)
-        # the scene outlives nothing: stop listening before Qt tears it down
-        self.scene.selectionChanged.disconnect(self._on_selection_changed)
         event.accept()

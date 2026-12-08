@@ -1,12 +1,13 @@
 """The window, driven without a display."""
 
 import json
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from talkpipe.app.composer import components
 from talkpipe.app.composer.app import main
@@ -1897,3 +1898,224 @@ def test_what_can_come_before_is_the_first_of_the_two_switches(window):
     QApplication.processEvents()
     assert picker.precedes.x() < picker.follows.x()
     assert picker.follows.isChecked()  # what can follow is still the default
+
+
+def test_each_tab_is_a_workflow_of_its_own(window, tmp_path):
+    first = window.tab
+    chain(window, "echo", "print")[0].params["data"] = "a"
+    window.refresh()
+    window.input_box.setPlainText("typed in the first")
+    window.new_action.trigger()
+    assert window.canvases.count() == 2
+    assert window.tab is not first
+    assert window.canvases.currentWidget() is window.view
+    assert [window.canvases.tabText(i) for i in range(2)] == [
+        "Untitled *",
+        "Untitled 2",
+    ]
+    # nothing of the first: its steps, its history, its changes, its input
+    assert window.script.text == ""
+    assert not window.dirty
+    assert not window.undo_action.isEnabled()
+    assert window.input_box.toPlainText() == ""
+    window.scene.add_component("segment", "firstN")
+    assert "firstN" in window.script_view.toPlainText()
+    window.save_to(tmp_path / "second.tpflow")
+    assert window.canvases.tabText(1) == "second.tpflow"
+    window.show_tab(first)
+    assert window.script_view.toPlainText() == 'INPUT FROM echo[data="a"]\n| print'
+    assert window.dirty
+    assert window.undo_action.isEnabled()
+    assert window.input_box.toPlainText() == "typed in the first"
+    assert "Untitled *" in window.windowTitle()
+    while window.undo_action.isEnabled():
+        window.undo()
+    assert window.workflow.nodes == {}
+    (kept,) = window.tabs_open()[1].scene.workflow.nodes.values()
+    assert kept.name == "firstN"
+
+
+def test_what_is_being_typed_stays_with_the_tab_that_is_left(window):
+    chain(window, "echo", "firstN")
+    step = window.workflow.chains()[0][1]
+    window.scene.select(step.id)
+    window.inspector.editors["n"].setText("7")  # typed, not yet confirmed
+    window.new_tab()
+    assert step.params["n"] == 7
+    assert window.workflow.nodes == {}
+
+
+def test_a_tab_can_be_named_and_closed(window, tmp_path, monkeypatch):
+    chain(window, "echo", "print")
+    window.save_to(tmp_path / "flow.tpflow")
+    window.rename_tab("Daily digest")
+    assert window.canvases.tabText(0) == "Daily digest *"
+    assert "Daily digest" in window.windowTitle()
+    window.save()
+    assert json.loads((tmp_path / "flow.tpflow").read_text())["settings"] == {
+        "name": "Daily digest"
+    }
+    window.rename_tab("")
+    assert window.canvases.tabText(0) == "flow.tpflow *"
+    window.undo()
+    assert window.canvases.tabText(0) == "Daily digest *"
+
+    window.new_tab()
+    window.scene.add_component("segment", "print")
+    window.confirm_discard = True
+    asked = []
+
+    def cancel(*args, **kwargs):
+        asked.append(args[2])
+        return QMessageBox.StandardButton.Cancel
+
+    monkeypatch.setattr(QMessageBox, "question", cancel)
+    assert not window.close_tab(window.tabs_open()[1])
+    assert "Untitled has unsaved changes" in asked[0]
+    assert window.canvases.count() == 2
+    window.confirm_discard = False
+    window.close_tab_action.trigger()
+    assert [t.name for t in window.tabs_open()] == ["Daily digest"]
+    assert "echo" in window.script_view.toPlainText()
+    # the last tab leaves an empty one behind
+    window.canvases.tabCloseRequested.emit(0)
+    assert [t.name for t in window.tabs_open()] == ["Untitled"]
+    assert window.script_view.toPlainText() == ""
+    window.scene.add_component("segment", "print")  # and it is wired up
+    assert window.dirty
+
+
+def test_tabs_run_at_once_and_say_which_is_running(window):
+    slow = window.tab
+    window.scene.add_component("source", "prompt")  # runs until told to stop
+    window.rename_tab("slow")
+    window.run()
+    assert window.canvases.tabText(0) == "▶ slow *"
+    assert window.running.text() == "▶ slow"
+    window.new_tab()
+    # the new tab's Run is its own
+    assert window.run_action.isEnabled()
+    assert not window.stop_action.isEnabled()
+    assert not window.prompt_line.isEnabled()
+    assert window.running.text() == "▶ slow"
+    source, _ = chain(window, "echo", "print")
+    source.params["data"] = "quick"
+    window.refresh()
+    window.run()
+    wait_for_runner(window)
+    assert "quick" in window.output.toPlainText()
+    assert "quick" not in slow.output.toPlainText()
+    assert window.canvases.tabText(1) == "Untitled 2 *"
+    assert slow.runner.is_running()
+    window.show_tab(slow)
+    assert not window.run_action.isEnabled()
+    assert window.stop_action.isEnabled()
+    assert window.prompt_line.isEnabled()
+    assert "Waiting for input" in window.output.toPlainText()
+    # stopped from another tab, it is named in the status bar
+    window.show_tab(window.tabs_open()[1])
+    slow.runner.stop()
+    if slow.mode:
+        wait = QEventLoop()
+        slow.runner.finished.connect(lambda *_: wait.quit())
+        QTimer.singleShot(10000, wait.quit)
+        wait.exec()
+    assert window.statusBar().currentMessage() == "slow: Run stopped"
+    assert window.canvases.tabText(0) == "slow *"
+    assert window.running.text() == ""
+
+
+def test_two_tabs_cannot_serve_on_one_port(window, monkeypatch):
+    window.scene.add_component("segment", "print")
+    window.rename_tab("first")
+    window._on_started("serve")
+    assert window.canvases.tabText(0) == "⇄ first *"
+    assert window.running.text() == "⇄ first at http://localhost:2025"
+    window.new_tab()
+    window.scene.add_component("segment", "print")
+    assert window.port.isEnabled()
+    said = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: said.append(a[2]))
+    window.serve()
+    assert "first is being served on port 2025" in said[0]
+    assert not window.runner.is_running()
+    # each tab keeps its own port
+    window.port.setValue(2031)
+    window.show_tab(window.tabs_open()[0])
+    assert window.port.value() == 2025
+    assert not window.port.isEnabled()
+    window._on_finished("serve", 0)
+    assert window.running.text() == ""
+
+
+def test_files_open_in_tabs_and_a_tab_group_opens_them_together(
+    window, tmp_path, monkeypatch
+):
+    (tmp_path / "flows").mkdir()
+    for name, data in (("one", "1"), ("two", "2")):
+        window.import_script(f'INPUT FROM echo[data="{data}"] | print')
+        window.save_to(tmp_path / "flows" / f"{name}.tpflow")
+    # the file open in the tab is not opened again
+    window.open_file(tmp_path / "flows" / "two.tpflow")
+    assert window.canvases.count() == 1
+    window.open_file(tmp_path / "flows" / "one.tpflow")
+    assert [t.name for t in window.tabs_open()] == ["two.tpflow", "one.tpflow"]
+    assert 'data="1"' in window.script.text
+    assert not window.dirty
+
+    # a group cannot list a workflow that has no file
+    window.new_tab()
+    said = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: said.append(a[2]))
+    window.save_group_dialog()
+    assert "Untitled has not been saved" in said[0]
+    window.close_tab()
+    group = tmp_path / "both.tpgroup"
+    window.save_group(group)
+    assert json.loads(group.read_text())["workflows"] == [
+        str(Path("flows") / "two.tpflow"),
+        str(Path("flows") / "one.tpflow"),
+    ]
+
+    other = MainWindow()
+    other.confirm_discard = False
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileNames", lambda *a, **k: ([str(group)], "")
+    )
+    other.open_dialog()
+    # the empty tab it started with was used, not left behind
+    assert [t.name for t in other.tabs_open()] == ["two.tpflow", "one.tpflow"]
+    assert 'data="1"' in other.script.text
+    other.close()
+
+    # what cannot be opened is reported, the rest still opens
+    (tmp_path / "flows" / "two.tpflow").unlink()
+    other = MainWindow()
+    other.confirm_discard = False
+    with pytest.raises(WorkflowError, match=r"Could not read two\.tpflow"):
+        other.open_file(group)
+    assert [t.name for t in other.tabs_open()] == ["one.tpflow"]
+    other.close()
+    (tmp_path / "bad.tpgroup").write_text("[]")
+    with pytest.raises(WorkflowError, match="not a tab group"):
+        window.open_file(tmp_path / "bad.tpgroup")
+
+
+def test_the_command_line_opens_each_file_in_a_tab(app, tmp_path, monkeypatch):
+    for name in ("one", "two"):
+        (tmp_path / f"{name}.tpflow").write_text(
+            json.dumps(
+                {
+                    "format": 1,
+                    "nodes": [{"id": "n1", "name": "print", "kind": "segment"}],
+                    "links": [],
+                }
+            )
+        )
+    shown = []
+    monkeypatch.setattr(MainWindow, "show", lambda self: shown.append(self))
+    monkeypatch.setattr(QApplication, "exec", lambda *_: 0)
+    args = [str(tmp_path / "one.tpflow"), str(tmp_path / "two.tpflow")]
+    assert main(["--no-plugins", "--no-splash", *args]) == 0
+    assert [t.name for t in shown[0].tabs_open()] == ["one.tpflow", "two.tpflow"]
+    shown[0].close()

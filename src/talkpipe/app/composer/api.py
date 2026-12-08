@@ -4,6 +4,11 @@ A plugin receives one :class:`Composer`. Everything on it is meant to stay
 stable; ``composer.window`` is the main window itself for whatever this does
 not cover, with no such promise.
 
+The window holds a workflow per tab. What is read and edited here is the
+workflow of the tab in front; when the user changes tab, ``changed`` and
+``selection_changed`` are emitted. The run signals report the runs of every
+tab, since a run goes on when its tab is left.
+
 Every edit goes through the same code as the matching action in the window,
 so it is checked the same way, shows on the canvas at once, regenerates the
 script and can be undone by the user. Steps are named by their ``id``

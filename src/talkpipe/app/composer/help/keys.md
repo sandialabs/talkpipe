@@ -31,6 +31,7 @@ On a Mac, Ctrl is the Command key.
 
 ## Files and help
 
-- **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** New, Open, Save,
-  Save As
+- **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** New (in a new tab),
+  Open, Save, Save As
+- **Ctrl+W** Close the tab
 - **F1** This help

@@ -48,6 +48,9 @@ def main() -> None:
     window.resizeDocks([window.docks["Workflow"]], [255], Qt.Orientation.Vertical)
     app.processEvents()
     window.import_script(SCRIPT)
+    window.rename_tab("supply-chain risks")
+    window.new_tab()  # a second workflow, behind the one shown
+    window.show_tab(window.tabs_open()[0])
     store = window.workflow.chains()[2][3]  # addToLanceDB
     window.scene.select(store.id)
     window.picker.search.setText("search")
