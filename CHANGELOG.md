@@ -8,6 +8,15 @@
   lines typed into the Composer never arrived. The process behind Run now
   has `prompt` read plain lines from its standard input on every platform,
   and reads and writes UTF-8.
+- **The Composer's splash screen shows how far starting has got.**
+  Reading every registered source and segment imports all of them, which
+  takes seconds and used to happen with nothing painted, so the application
+  looked blocked or greyed out. `chatterlang_composer` now reads them on a
+  background thread while the splash screen stays up with a progress bar
+  along its bottom and "Loading sources and segments: n of m"; the window
+  opens when they are all read. The time spent reading counts towards the
+  splash's minimum, and a click dismisses it only once reading is done.
+  With `--no-splash` the window appears when everything is read, as before.
 
 ## 1.5.0a1 (2026-12-05)
 

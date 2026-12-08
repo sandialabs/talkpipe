@@ -1675,6 +1675,75 @@ def test_the_composer_starts_behind_a_splash_unless_told_not_to(app, monkeypatch
     assert len(made) == 1
 
 
+def test_the_components_are_counted_as_they_are_read():
+    from talkpipe.chatterlang import registry
+
+    seen = []
+    found = components.read_components(lambda done, total: seen.append((done, total)))
+    total = len(registry.input_registry.list_entry_points()) + len(
+        registry.segment_registry.list_entry_points()
+    )
+    assert total > 50
+    assert seen == [(n, total) for n in range(total + 1)]
+    assert found == components.load_components()
+
+
+def test_the_splash_says_how_many_components_are_read(app):
+    from talkpipe.app.composer.ui.splash import HEIGHT, WIDTH, Splash
+
+    def bar(shown):
+        app.processEvents()
+        row = shown.grab().toImage().scaled(WIDTH, HEIGHT)
+        return [row.pixelColor(x, HEIGHT - 11).name() for x in (40, WIDTH - 40)]
+
+    shown = Splash("1.2.3")
+    shown.show()
+    assert shown.progress_text() == ""
+    assert "#22c3ee" not in bar(shown)
+    shown.set_progress(3, 10)
+    assert shown.progress_text() == "Loading sources and segments: 3 of 10"
+    part = bar(shown)
+    assert part[0] == "#22c3ee"
+    assert part[1] != "#22c3ee"
+    # a click does not take it away while there is nothing else on screen
+    QTest.mouseClick(shown, Qt.MouseButton.LeftButton)
+    assert shown.isVisible()
+    shown.set_progress(10, 10)
+    assert bar(shown) == ["#22c3ee", "#22c3ee"]
+    QTest.mouseClick(shown, Qt.MouseButton.LeftButton)
+    assert not shown.isVisible()
+
+
+def test_the_splash_shows_progress_until_the_components_are_read(app, monkeypatch):
+    import threading
+
+    from talkpipe.app.composer.app import _read_components
+    from talkpipe.app.composer.ui.splash import Splash
+
+    main_thread = threading.current_thread()
+    seen = []
+
+    def slow(progress):
+        assert threading.current_thread() is not main_thread
+        for done in range(4):
+            progress(done, 3)
+            while (done, 3) not in seen:  # until the splash has shown it
+                QTest.qSleep(1)
+
+    monkeypatch.setattr(components, "read_components", slow)
+    monkeypatch.setattr(
+        Splash, "set_progress", lambda self, done, total: seen.append((done, total))
+    )
+    _read_components(app, Splash("1.2.3"))
+    assert [step for n, step in enumerate(seen) if step not in seen[:n]] == [
+        (0, 0),
+        (0, 3),
+        (1, 3),
+        (2, 3),
+        (3, 3),
+    ]
+
+
 def test_a_step_with_a_required_parameter_unset_is_marked(window, app):
     step = window.composer.add_step("echo", "source")
     app.processEvents()

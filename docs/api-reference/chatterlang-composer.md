@@ -416,6 +416,12 @@ While the composer is in pre-release, add `--pre`
 It opens behind a splash screen that stays a couple of seconds (a click
 dismisses it); `chatterlang_composer --no-splash` starts without it.
 
+The splash screen is up while talkpipe's sources and segments are read:
+importing all of them takes a few seconds, and the bar along its bottom and
+the line "Loading sources and segments: n of m" show how far that is. The
+window opens when they are all read. A click dismisses the splash only once
+reading is done; with `--no-splash` nothing is shown until the window is.
+
 A server or container install has no use for a few hundred megabytes of
 Qt: list the extras it needs instead of `all` (talkpipe's container image
 does). Without the extra the `chatterlang_composer` command is still
