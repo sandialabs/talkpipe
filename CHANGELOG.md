@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.5.0a3 (2026-12-08)
+
+The third alpha of the ChatterLang Composer and declared input and output
+types: several workflows open at once in tabs, File ▸ Open Recent, and a
+way to test a step's outside service (a model) before running. Install it
+with `pip install --pre "talkpipe[all]"`.
+
 - **A step that relies on an outside service can be tested from the
   Composer.** The model steps (`llmPrompt`, `llmScore`, `llmExtractTerms`,
   `llmBinaryAnswer`, `llmVisionPrompt`, `llmEmbed`) carry a mark on their
