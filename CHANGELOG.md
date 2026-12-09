@@ -57,6 +57,11 @@
   what it asked for but not what it was getting; an invalid mode or size is
   a compile error, and an unknown option name is ignored with a warning.
   The options are now documented in the ChatterLang guide.
+- **Security: raised dependency floors** because advisories now cover the
+  old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and
+  `filelock>=4.3.0` (<4.3.0 has known advisories) in the `dev` and
+  `model2vec` extras. An environment that pins an older `lxml_html_clean`
+  has to move up to install this release.
 
 ## 1.4.0 (2026-12-02)
 
