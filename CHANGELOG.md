@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.4.1 (2026-12-09)
+
+This patch release is an exception to the versioning policy: besides fixes
+it adds new segments and public names and deprecates the Whoosh segments,
+which would normally wait for a minor release.
+
 - **New: full-text search on SQLite FTS5.** `indexFTS` and `searchFTS`
   (`talkpipe.search.sqlite_fts`) keep a full-text index in one SQLite file;
   SQLite comes with Python, so nothing extra is installed. They take the
