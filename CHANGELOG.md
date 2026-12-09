@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Security: raised dependency floors** because advisories now cover the
+  old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and
+  `filelock>=4.3.0` (<4.3.0 has known advisories) in the `dev` and
+  `model2vec` extras. An environment that pins an older `lxml_html_clean`
+  has to move up to install this release.
+
 ## 1.5.0a3 (2026-12-08)
 
 The third alpha of the ChatterLang Composer and declared input and output
@@ -714,6 +720,73 @@ Install it with `pip install --pre "talkpipe[all]"`.
   the same for an application of your own.
 - **A fork now has a line and column in type inference**, like a source or
   a segment, so a tool that maps types to script lines can place it.
+
+## 1.4.1 (2026-12-09)
+
+This patch release is an exception to the versioning policy: besides fixes
+it adds new segments and public names and deprecates the Whoosh segments,
+which would normally wait for a minor release.
+
+- **New: full-text search on SQLite FTS5.** `indexFTS` and `searchFTS`
+  (`talkpipe.search.sqlite_fts`) keep a full-text index in one SQLite file;
+  SQLite comes with Python, so nothing extra is installed. They take the
+  same parameters as `indexWhoosh` and `searchWhoosh`. Tutorial 1 now uses
+  them.
+- **Deprecated: `indexWhoosh` and `searchWhoosh`.** They stay supported and
+  maintained throughout the 1.x series; TalkPipe 2.0 removes them and the
+  `whoosh` dependency (Whoosh has had no release since 2016). They now give
+  a `FutureWarning` that says so and names the replacement. To move, rename
+  the segments, point `index_path` at a file (e.g. `./full_text_index.db`)
+  and index the documents again: a Whoosh index cannot be converted.
+- **Fixed: `--port` outside 0–65535 is rejected** by `chatterlang_serve`,
+  `serverag` and `chatterlang_workbench`, which now exit with
+  `invalid port 99999: must be between 0 and 65535`. The value used to wrap,
+  so the server printed one port and listened on another. `--port 0` still
+  lets the operating system pick a free port.
+- **Changed: a missing `--load-module` file stops `chatterlang_script` and
+  `chatterlang_workbench`** with `ERROR: Custom module file not found: …`
+  and exit status 1, as `chatterlang_serve` already did. It used to be a
+  warning, and the run then failed with a "segment not found" error that
+  hid it. `load_module_file()` itself is unchanged (missing files still
+  return `None` unless `fail_on_missing=True`), and so is a module listed
+  in the workbench's `TALKPIPE_workbench_load_modules` setting.
+- **Changed: a missing field names what is there.** `extract_property` (and
+  every segment that reads a `field`) now says
+  `Property 'format' not found in the input data of type 'dict'; available:
+  'name', 'text'` instead of printing a raw `<class 'dict'>`. The type is the
+  one the lookup failed in, so a dotted path reports the nested value, and
+  the message lists a dictionary's keys or a model's fields (up to 20) or a
+  list's index range. Code that matched the old text after `of type` needs
+  updating; the exception is still an `AttributeError` starting
+  `Property '<name>'`.
+- **Run-time errors name the segment that raised them.**
+  `chatterlang_script` now prints `Error: Stop argument for islice() must be
+  None or an integer: … (in segment 'firstN')`, and `chatterlang_serve` and
+  the workbench report the segment the same way. The pipeline runner
+  (pipelines, scripts, loops and fork branches) records the segment on the
+  exception: by its ChatterLang name in a compiled script, by its class name
+  in the pipe API. It is also added as an exception note, so tracebacks show
+  it. The exception's type and message are unchanged. New in
+  `talkpipe.pipe.core`: `raised_in(exc)` and `describe_error(exc)`, and the
+  `chatterlang_name` attribute the compiler sets on each source and segment.
+- **Fixed: every request to `chatterlang_serve`, the workbench and the other
+  FastAPI apps failed in a fresh install** with `TypeError: get_logger()
+  takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI
+  installs, changed a call signature FastAPI still uses. talkpipe now
+  requires `opentelemetry-api<1.46` until a FastAPI release fixes the call.
+- **Fixed: the options of an inline `fork(...)` were parsed and then
+  ignored.** `fork([mode="round_robin"] a, b)` broadcast every item to every
+  branch whatever was written. `mode`, `max_queue_size` and `num_threads`
+  are now passed to the fork. A fork with no options broadcasts as before.
+  A script that wrote `mode="round_robin"` now gets round-robin, which is
+  what it asked for but not what it was getting; an invalid mode or size is
+  a compile error, and an unknown option name is ignored with a warning.
+  The options are now documented in the ChatterLang guide.
+- **Security: raised dependency floors** because advisories now cover the
+  old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and
+  `filelock>=4.3.0` (<4.3.0 has known advisories) in the `dev` and
+  `model2vec` extras. An environment that pins an older `lxml_html_clean`
+  has to move up to install this release.
 
 ## 1.4.0 (2026-12-02)
 
