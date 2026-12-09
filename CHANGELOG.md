@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **A step that relies on an outside service can be tested from the
+  Composer.** The model steps (`llmPrompt`, `llmScore`, `llmExtractTerms`,
+  `llmBinaryAnswer`, `llmVisionPrompt`, `llmEmbed`) carry a mark on their
+  corner: a yellow caution sign until the step is tested, a green tick when
+  the model answered, and the red exclamation mark, already shown for a
+  missing parameter, when the test failed (the reason is listed under
+  Problems). Clicking the mark tests that step, as does Run ▸ Test Selected
+  Step (F7); Run ▸ Test All Steps (Shift+F7) tests every one and is greyed
+  out when the workflow has none. Nothing is tested unless asked, since a
+  test sends the provider a small request, and an untested or failed step
+  can still be run. A result is kept until the model, the provider, the
+  settings or the extra modules change, and is not saved with the workflow.
+  A component of your own gets the mark by declaring a check:
+  `@declare_check(function, depends_on=(...))` from the new
+  `talkpipe.pipe.check`, where the function receives the step's parameters
+  and raises `CheckFailed` with the reason. `talkpipe.catalog` gains
+  `check_params`, `check_component` and `check_step` to list and run
+  checks from Python.
+
 - **The Composer's File menu has Open Recent.** It lists the last ten
   workflows and tab groups opened or saved, the latest first, and opens
   the one chosen in a tab like File ▸ Open. A tab group is listed once,

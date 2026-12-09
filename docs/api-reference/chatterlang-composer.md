@@ -331,6 +331,32 @@ chatterlang_composer morning.tpgroup              # every workflow of the group
   Run, type in the line under the output and press Enter. Each line goes
   through the pipeline and its result appears above. "End input" tells the
   source you are done, so the workflow can finish; Stop also ends it.
+- **Test** asks the outside service a step relies on whether it answers,
+  without running the workflow. A step that parses and has every parameter
+  set may still not work: the model is not pulled, the server is elsewhere,
+  the key is missing. A step that can be tested (the model steps `llmPrompt`,
+  `llmScore`, `llmExtractTerms`, `llmBinaryAnswer`, `llmVisionPrompt` and
+  `llmEmbed`, and any component of yours that
+  [declares a check](../architecture/extending-talkpipe.md#checks-for-outside-services))
+  carries a mark on its corner:
+
+  - a **red exclamation mark**: a required parameter is missing, or the test
+    failed, and the reason is under Problems;
+  - a **yellow caution sign**: everything is set, and nothing has been asked
+    yet;
+  - a **green tick**: the service answered.
+
+  Click the yellow mark to test that step (a click anywhere else on the step
+  selects it, as before), press F7 for the selected step, or choose
+  **Run ▸ Test All Steps** (Shift+F7), which is greyed out when the workflow
+  has nothing to test. Nothing is tested unless you ask: a test of a paid
+  provider sends it a very small request. The test runs in a separate
+  process with the settings Run would use, and is given up after 90 seconds.
+  A result holds until the parameters it depends on (for a model step, the
+  model and the provider), the settings or the extra modules change, and
+  for as long as the window is open; it is not saved with the workflow,
+  since it is about this machine. A step that is untested or failed can
+  still be run.
 - **Serve** (F6) hands the workflow to talkpipe's `chatterlang_serve` on the
   chosen port: a web form and a JSON endpoint that feed each submission to
   the pipeline. A served workflow must be a single pipeline that starts with

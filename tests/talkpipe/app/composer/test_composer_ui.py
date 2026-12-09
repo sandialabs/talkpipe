@@ -2179,3 +2179,221 @@ def test_the_command_line_opens_each_file_in_a_tab(app, tmp_path, monkeypatch):
     assert main(["--no-plugins", "--no-splash", *args]) == 0
     assert [t.name for t in shown[0].tabs_open()] == ["one.tpflow", "two.tpflow"]
     shown[0].close()
+
+
+# -- testing the service a step relies on -----------------------------------
+
+
+def wait_for_checks(window, timeout_ms=60000):
+    loop = QEventLoop()
+    poll = QTimer()
+    poll.timeout.connect(lambda: window._checking or loop.quit())
+    poll.start(50)
+    QTimer.singleShot(timeout_ms, loop.quit)
+    if window._checking:
+        loop.exec()
+    poll.stop()
+
+
+def model_step(window, **params):
+    """echo | llmPrompt with ``params``; eliza answers without a network."""
+    _source, step = chain(window, "echo", "llmPrompt")
+    for name, text in {"model": "Dr. Eliza", "source": "eliza", **params}.items():
+        set_param(window, step, name, text)
+    return step
+
+
+def set_param(window, step, name, text):
+    """Type a parameter of ``step`` into its form, as a user would."""
+    window.scene.select(step.id)
+    window.inspector.set_value(name, text)
+
+
+def click_scene(window, pos):
+    view = window.view
+    QTest.mouseClick(
+        view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(pos)
+    )
+
+
+def test_a_step_with_a_check_is_marked_untested(window):
+    source, step = chain(window, "echo", "llmPrompt")
+    items = window.scene.items_by_id
+    # echo has no check; neither has a model step it cannot name a test for
+    assert items[source.id].check is None
+    assert window.check_state(step) == ("untested", "")
+    assert items[step.id].check == "untested"
+    assert "Not tested" in items[step.id].toolTip()
+    # what has yet to be looked at is not a problem
+    listed = [window.problems.item(i).text() for i in range(window.problems.count())]
+    assert not any("tested" in text.lower() for text in listed)
+
+
+def test_a_step_missing_a_parameter_shows_that_and_no_test_mark(window):
+    _source, step = chain(window, "echo", "everyN")
+    assert window.scene.items_by_id[step.id].missing
+    component = window.component_for(step)
+    window.library[("segment", "everyN")] = components.replace(
+        component, check_params=()
+    )
+    window.refresh()
+    item = window.scene.items_by_id[step.id]
+    assert item.check is None
+    assert not item.on_test_mark(item.mapToScene(item.badge().center()))
+    assert not window.test_all_action.isEnabled()
+
+
+def test_test_all_is_greyed_out_with_nothing_to_test(window):
+    assert not window.test_all_action.isEnabled()
+    chain(window, "echo", "print")
+    assert not window.test_all_action.isEnabled()
+    assert not window.test_step_action.isEnabled()
+    step = window.scene.add_component("segment", "llmPrompt", QPointF(600, 300))
+    assert window.test_all_action.isEnabled()
+    assert window.test_step_action.isEnabled()  # the new step is selected
+    window.scene.select(None)
+    assert not window.test_step_action.isEnabled()
+    window.scene.select(step.id)
+    window.scene.delete_selection()
+    assert not window.test_all_action.isEnabled()
+
+
+def test_clicking_the_mark_tests_the_step(window):
+    step = model_step(window)
+    window.show()
+    QApplication.processEvents()
+    item = window.scene.items_by_id[step.id]
+    window.scene.select(None)
+    click_scene(window, item.mapToScene(item.badge().center()))
+    assert window.check_state(step)[0] == "testing"
+    assert item.check == "testing"
+    wait_for_checks(window)
+    state, found = window.check_state(step)
+    assert (state, item.check) == ("passed", "passed")
+    assert "Dr. Eliza" in found
+    assert "Tested" in item.toolTip()
+
+
+def test_clicking_the_body_still_selects_the_step(window):
+    step = model_step(window)
+    window.show()
+    QApplication.processEvents()
+    item = window.scene.items_by_id[step.id]
+    window.scene.select(None)
+    click_scene(window, item.mapToScene(item.body().center()))
+    assert window.scene.selected_node() is step
+    assert not window._checking
+    assert window.check_state(step)[0] == "untested"
+
+
+def test_a_failed_test_is_red_and_listed_under_problems(window):
+    step = model_step(window, source="nowhere")
+    window.test_steps([step.id])
+    wait_for_checks(window)
+    state, found = window.check_state(step)
+    assert state == "failed"
+    assert "'nowhere' is not supported" in found
+    assert window.scene.items_by_id[step.id].check == "failed"
+    listed = [window.problems.item(i).text() for i in range(window.problems.count())]
+    assert any("llmPrompt: the test of its service failed" in t for t in listed)
+    # it can be tested again from its mark, and still be run
+    item = window.scene.items_by_id[step.id]
+    assert item.on_test_mark(item.mapToScene(item.badge().center()))
+    assert window.run_action.isEnabled()
+
+
+def test_a_result_holds_until_what_it_depends_on_changes(window):
+    step = model_step(window)
+    window.test_all_steps()
+    wait_for_checks(window)
+    assert window.check_state(step)[0] == "passed"
+    # the test does not depend on it
+    set_param(window, step, "system_prompt", "Be brief.")
+    assert window.scene.items_by_id[step.id].check == "passed"
+    set_param(window, step, "model", "another")
+    assert window.scene.items_by_id[step.id].check == "untested"
+    set_param(window, step, "model", "Dr. Eliza")  # as tested before
+    assert window.scene.items_by_id[step.id].check == "passed"
+    window._settings_closed()  # a setting may have changed what it reaches
+    assert window.scene.items_by_id[step.id].check == "untested"
+
+
+def test_steps_set_alike_share_one_test(window):
+    _source, first, second = chain(window, "echo", "llmPrompt", "llmPrompt")
+    for step in (first, second):
+        set_param(window, step, "model", "Dr. Eliza")
+        set_param(window, step, "source", "eliza")
+    window.test_all_steps()
+    assert len(window._checking) == 1
+    wait_for_checks(window)
+    assert window.check_state(first)[0] == "passed"
+    assert window.check_state(second)[0] == "passed"
+
+
+def test_a_result_is_not_saved_with_the_workflow(window, tmp_path):
+    step = model_step(window)
+    window.test_steps([step.id])
+    wait_for_checks(window)
+    window.save_to(tmp_path / "flow.tpflow")
+    assert "passed" not in (tmp_path / "flow.tpflow").read_text()
+
+
+def test_a_check_declared_in_an_extra_module_is_run(window, tmp_path):
+    module = tmp_path / "checked.py"
+    module.write_text(
+        "from talkpipe import register_segment, segment\n"
+        "from talkpipe.pipe.check import CheckFailed, declare_check\n"
+        "def _check(params):\n"
+        "    if params['door'] != 'open':\n"
+        "        raise CheckFailed('the door is ' + params['door'])\n"
+        "    return 'the door is open'\n"
+        "@register_segment('knockForTest')\n"
+        "@declare_check(_check, depends_on=('door',))\n"
+        "@segment()\n"
+        "def knock(items, door: str = 'open', times: int = 1):\n"
+        "    yield from items\n"
+    )
+    try:
+        window.set_workflow_modules([str(module)])
+        _source, step = chain(window, "echo", "knockForTest")
+        assert window.component_for(step).check_params == ("door",)
+        window.test_selected_step()
+        wait_for_checks(window)
+        assert window.check_state(step) == ("passed", "the door is open")
+        set_param(window, step, "door", "shut")
+        window.test_steps([step.id])
+        wait_for_checks(window)
+        assert window.check_state(step) == ("failed", "the door is shut")
+    finally:
+        from talkpipe.chatterlang import registry
+
+        registry.segment_registry.all.pop("knockForTest", None)
+        components.clear_caches()
+
+
+def test_a_test_that_never_answers_is_given_up(window, tmp_path):
+    module = tmp_path / "slow.py"
+    module.write_text(
+        "import time\n"
+        "from talkpipe import register_segment, segment\n"
+        "from talkpipe.pipe.check import declare_check\n"
+        "@register_segment('sleepForTest')\n"
+        "@declare_check(lambda params: time.sleep(60))\n"
+        "@segment()\n"
+        "def sleeper(items):\n"
+        "    yield from items\n"
+    )
+    try:
+        window.set_workflow_modules([str(module)])
+        _source, step = chain(window, "echo", "sleepForTest")
+        window.checker.timeout = 3
+        window.test_steps([step.id])
+        wait_for_checks(window)
+        state, found = window.check_state(step)
+        assert (state, found) == ("failed", "no answer within 3 seconds")
+    finally:
+        from talkpipe.chatterlang import registry
+
+        window.checker.stop()
+        registry.segment_registry.all.pop("sleepForTest", None)
+        components.clear_caches()

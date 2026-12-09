@@ -8,6 +8,7 @@ On a Mac, Ctrl is the Command key.
 - **Ctrl+F5** Run with Config (choose extra module files first)
 - **F6** Serve
 - **Shift+F5** Stop
+- **F7** Test the selected step; **Shift+F7** test all steps
 
 ## Editing
 

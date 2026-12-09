@@ -39,6 +39,10 @@ with a workflow file.
 Outside the composer the same file goes to
 `chatterlang_script --load-module my_segments.py`.
 
+A component that relies on an outside service can say how to test it with
+`@declare_check`: the composer then shows the test mark on its steps. The
+extending guide has an example.
+
 ## Sharing it
 
 To ship components in a package, declare them as `talkpipe.segments` and

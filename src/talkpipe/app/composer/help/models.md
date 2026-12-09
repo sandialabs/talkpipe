@@ -32,6 +32,12 @@ lasts until the composer is closed.
 Each provider is also an install extra, for example
 `pip install "talkpipe[ollama]"`.
 
+## Is it set up right?
+
+A model step has a yellow caution mark until it is tested. Click the mark
+(or **Run ▸ Test All Steps**) to ask the provider whether the model answers:
+a green tick, or a red mark with the reason under Problems.
+
 ## No model yet?
 
 Set a step's `source` to `eliza` and its `model` to `Dr. Eliza`. It is a

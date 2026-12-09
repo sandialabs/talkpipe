@@ -52,6 +52,7 @@ from talkpipe.app.composer.components import (
     FLOW_NAMES,
     HIDDEN_PARAMS,
     Analysis,
+    CheckState,
     Component,
     Fit,
     FitStatus,
@@ -59,10 +60,11 @@ from talkpipe.app.composer.components import (
 from talkpipe.app.composer.importer import add_script
 from talkpipe.app.composer.model import Kind, Loop, Node, Workflow, WorkflowError
 from talkpipe.app.composer.plugins import PluginInfo
-from talkpipe.app.composer.runner import Runner
+from talkpipe.app.composer.runner import Checker, Runner
 from talkpipe.app.composer.script import (
     Reference,
     Script,
+    node_text,
     script_into,
     script_up_to,
     workflow_script,
@@ -98,6 +100,24 @@ def missing_params(node: Node, component: Component | None) -> list[str]:
         for param in component.params
         if param.required and node.params.get(param.name) is None
     ]
+
+
+#: What identifies a test of a step: its kind, its name, and the values of
+#: the parameters the test depends on.
+CheckKey = tuple[str, str, tuple[tuple[str, str], ...]]
+
+
+def check_key(node: Node, component: Component | None) -> CheckKey | None:
+    """What a test of ``node`` would be remembered under; None for a step
+    that has no test, or that lacks a parameter it cannot run without."""
+    if (
+        component is None
+        or component.check_params is None
+        or missing_params(node, component)
+    ):
+        return None
+    values = tuple((p, repr(node.params.get(p))) for p in component.check_params)
+    return (node.kind, node.name, values)
 
 
 class Tab:
@@ -204,6 +224,15 @@ class MainWindow(QMainWindow):
         #: script's steps do not line up one to one.
         self._emits: dict[str, str] | None = None
         self._restoring = False
+        #: What the tests of steps found, for as long as the window is open:
+        #: (the service answered, what was said). A result is about this
+        #: machine and its settings, so it is never saved with a workflow.
+        self.checks: dict[CheckKey, tuple[bool, str]] = {}
+        #: The tests asked for and not yet answered, by the id given to each.
+        self._checking: dict[str, CheckKey] = {}
+        self._checks_asked = 0
+        self.checker = Checker(self)
+        self.checker.result.connect(self._on_check_result)
         self.module_problems = components.load_modules(
             [*settings.global_modules(), *(workflow.modules if workflow else [])]
         )
@@ -312,6 +341,7 @@ class MainWindow(QMainWindow):
         tab.scene.node_added.connect(self._on_node_added)
         tab.scene.node_clicked.connect(self._on_node_clicked)
         tab.scene.node_linked.connect(self._fill_parameters)
+        tab.scene.check_requested.connect(lambda node_id: self.test_steps([node_id]))
         tab.scene.message.connect(self._say)
         tab.view.zoom_changed.connect(
             lambda zoom: self._say(f"Zoom {round(zoom * 100)}%")
@@ -589,6 +619,19 @@ class MainWindow(QMainWindow):
             self.open_in_browser,
             tip="Open the served workflow's page",
         )
+        self.test_step_action = self._action(
+            "Test Selected Step",
+            self.test_selected_step,
+            "F7",
+            "Ask the service the selected step relies on (a model, a server) "
+            "whether it answers",
+        )
+        self.test_all_action = self._action(
+            "Test All Steps",
+            self.test_all_steps,
+            "Shift+F7",
+            "Test every step of this workflow that relies on an outside service",
+        )
         self.run_config_action = self._action(
             "Run with Config…",
             self.run_with_config,
@@ -715,6 +758,9 @@ class MainWindow(QMainWindow):
             self.browser_action,
         ):
             run_menu.addAction(action)
+        run_menu.addSeparator()
+        run_menu.addAction(self.test_step_action)
+        run_menu.addAction(self.test_all_action)
         help_menu = self.help_menu = self.menuBar().addMenu("&Help")
         self.help_action = self._action(
             "Composer Help",
@@ -771,6 +817,7 @@ class MainWindow(QMainWindow):
         """Load the extra modules and list the components again."""
         self.module_problems = components.load_modules(self.all_modules())
         self.library = self._load_library()
+        self._forget_checks()  # a module's test may have changed with its code
         old = self.picker
         self.picker = Palette(list(self.library.values()))
         self.picker.activated.connect(self._on_palette_activated)
@@ -808,6 +855,7 @@ class MainWindow(QMainWindow):
 
     def _settings_closed(self, _result: int = 0) -> None:
         self._shown_node = None  # the form shows what the settings give
+        self._forget_checks()  # a test passed with the settings as they were
         self.refresh()
 
     def set_workflow_modules(self, modules: list[str]) -> None:
@@ -932,6 +980,84 @@ class MainWindow(QMainWindow):
         fit = fits.get(node.name) if fits else None
         return dict(fit.params) if fit and fit.status != "no" else {}
 
+    # -- testing steps -----------------------------------------------------
+
+    def check_state(self, node: Node) -> tuple[CheckState | None, str]:
+        """Where the test of the service ``node`` relies on stands, and what
+        it found. The state is None for a step with no test, and for one
+        that still lacks a required parameter."""
+        key = check_key(node, self.component_for(node))
+        if key is None:
+            return None, ""
+        if key in self._checking.values():
+            return "testing", ""
+        if key not in self.checks:
+            return "untested", ""
+        ok, message = self.checks[key]
+        return ("passed" if ok else "failed"), message
+
+    def testable_steps(self) -> list[str]:
+        """The ids of this workflow's steps that have a test to run."""
+        return [
+            node.id
+            for node in self.workflow.nodes.values()
+            if check_key(node, self.component_for(node)) is not None
+        ]
+
+    def test_steps(self, node_ids: list[str]) -> None:
+        """Test the steps ``node_ids`` that can be tested: ask the service
+        each relies on whether it answers. Nothing else starts a test."""
+        self.inspector.commit()
+        asked = 0
+        for node_id in node_ids:
+            node = self.workflow.nodes.get(node_id)
+            key = check_key(node, self.component_for(node)) if node else None
+            if node is None or key is None or key in self._checking.values():
+                continue  # steps set alike share one test
+            self.checks.pop(key, None)
+            self._checks_asked += 1
+            check_id = str(self._checks_asked)
+            self._checking[check_id] = key
+            self.checker.test(check_id, node_text(node), node.kind, self.all_modules())
+            asked += 1
+        if asked:
+            self._say("Testing…")
+            self.refresh()
+
+    def test_selected_step(self) -> None:
+        node = self.scene.selected_node()
+        if node is not None:
+            self.test_steps([node.id])
+
+    def test_all_steps(self) -> None:
+        self.test_steps(self.testable_steps())
+
+    def _on_check_result(self, check_id: str, ok: bool, message: str) -> None:
+        key = self._checking.pop(check_id, None)
+        if key is None:
+            return
+        self.checks[key] = (ok, message)
+        self._say(
+            f"{key[1]}: {message or 'the test passed'}"
+            if ok
+            else f"{key[1]}: the test failed. See Problems."
+        )
+        self.refresh()
+
+    def _forget_checks(self) -> None:
+        """Every step is untested again; a test still running is not heard."""
+        self.checks.clear()
+        self._checking.clear()
+
+    def _update_test_actions(self) -> None:
+        node = self.scene.selected_node()
+        self.test_step_action.setEnabled(
+            node is not None
+            and not isinstance(node, Loop)
+            and self.check_state(node)[0] not in (None, "testing")
+        )
+        self.test_all_action.setEnabled(bool(self.testable_steps()))
+
     # -- keeping everything in step ----------------------------------------
 
     def refresh(self) -> None:
@@ -981,12 +1107,26 @@ class MainWindow(QMainWindow):
             if noted:
                 messages.extend(noted)
                 severity = severity or "possible"
+            check, found = self.check_state(node)
+            if check == "failed":
+                messages.append(f"the test of its service failed: {found}")
+            elif check == "untested":
+                messages.append(
+                    "Not tested: click the mark on its corner to ask the "
+                    "service it relies on whether it answers."
+                )
+            elif check == "passed":
+                messages.append(f"Tested: {found or 'the service answered'}.")
             item.set_analysis(
                 self.emits_of(node_id),
                 severity,
                 messages,
                 missing_params(node, component),
+                check,
             )
+            # in Problems: what is wrong, not what has yet to be looked at
+            if check in ("untested", "passed"):
+                messages.pop()
             self._list_problems(node, messages)
         for loop in self.workflow.loops.values():
             self._list_problems(loop, self._loop_notes(loop))
@@ -1176,6 +1316,7 @@ class MainWindow(QMainWindow):
 
     def _update_selection(self) -> None:
         self._update_list()
+        self._update_test_actions()
         node = self.scene.selected_node()
         if node is None:
             self._shown_node = None
@@ -1984,6 +2125,7 @@ class MainWindow(QMainWindow):
             if not self._may_discard(tab):
                 event.ignore()
                 return
+        self.checker.stop()
         for tab in self._tabs.values():
             tab.runner.stop()
             # the scene outlives nothing: stop listening before Qt tears it down

@@ -14,6 +14,13 @@ FIT_COLOURS: dict[str, str] = {
     "unknown": "#8b93a1",
     "no": "#d64545",
 }
+#: The mark on a step, by where the test of its outside service stands.
+CHECK_COLOURS: dict[str, str] = {
+    "untested": "#f2b705",
+    "testing": FIT_COLOURS["unknown"],
+    "passed": FIT_COLOURS["yes"],
+    "failed": FIT_COLOURS["no"],
+}
 FIT_LABELS: dict[str, str] = {
     "yes": "Made for this",
     "any": "Takes anything",

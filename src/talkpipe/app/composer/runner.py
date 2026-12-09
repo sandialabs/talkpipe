@@ -15,7 +15,9 @@ import tempfile
 from collections.abc import Sequence
 from typing import Any
 
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
+
+from talkpipe.app.composer.child import RESULT_MARK
 
 _RUN = "from talkpipe.app.composer.child import main; main()"
 _SERVE = "from talkpipe.app.chatterlang_serve import go; go()"
@@ -214,3 +216,114 @@ class Runner(QObject):
             self.output.emit("Could not start Python to run the workflow.\n")
             self._discard_script()
             self.finished.emit(self.mode, -1)
+
+
+_CHECK = "from talkpipe.app.composer.child import check; check()"
+#: Seconds a test may take before it is given up: a model that has to be
+#: loaded first can take most of a minute to answer.
+CHECK_TIMEOUT = 90
+
+
+class Checker(QObject):
+    """Tests steps against the outside services they rely on, in a child
+    process: a test can wait on a network for a long time, and a provider's
+    library is not loaded into the composer for it.
+
+    Tests asked for while others run wait their turn.
+    """
+
+    #: A test ended: its id, whether the service answered, what was found.
+    result = Signal(str, bool, str)
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.timeout = CHECK_TIMEOUT
+        self._queue: list[tuple[dict[str, str], tuple[str, ...]]] = []
+        self._pending: list[str] = []
+        self._buffer = ""
+        self.process = QProcess(self)
+        self.process.readyReadStandardOutput.connect(self._read)
+        self.process.finished.connect(self._done)
+        self.process.errorOccurred.connect(self._failed)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._timed_out)
+
+    def is_running(self) -> bool:
+        return self.process.state() != QProcess.ProcessState.NotRunning
+
+    def test(
+        self, check_id: str, step: str, kind: str, modules: Sequence[str] = ()
+    ) -> None:
+        """Test ``step`` (one step as ChatterLang); ``result`` carries
+        ``check_id`` when it is known."""
+        asked = {"id": check_id, "step": step, "kind": kind}
+        self._queue.append((asked, tuple(modules)))
+        if not self.is_running():
+            self._launch()
+
+    def _launch(self) -> None:
+        # one process for the tests at the head of the queue that load the
+        # same modules
+        modules = self._queue[0][1]
+        batch = []
+        while self._queue and self._queue[0][1] == modules:
+            batch.append(self._queue.pop(0)[0])
+        self._pending = [asked["id"] for asked in batch]
+        self._buffer = ""
+        environment = QProcessEnvironment.systemEnvironment()
+        environment.insert("PYTHONUNBUFFERED", "1")
+        environment.insert("PYTHONIOENCODING", "utf-8")
+        self.process.setProcessEnvironment(environment)
+        self.process.start(sys.executable, ["-c", _CHECK, *modules])
+        lines = "".join(json.dumps(asked) + "\n" for asked in batch)
+        self.process.write(lines.encode("utf-8"))
+        self.process.closeWriteChannel()
+        self._timer.start(int(self.timeout * 1000))
+
+    def stop(self) -> None:
+        """Give up every test, running or waiting, without a result."""
+        self._queue = []
+        self._pending = []
+        self._timer.stop()
+        if self.is_running():
+            self.process.kill()
+            self.process.waitForFinished(2000)
+
+    def _read(self) -> None:
+        data = bytes(self.process.readAllStandardOutput().data())
+        self._buffer += data.decode("utf-8", "replace")
+        *lines, self._buffer = self._buffer.split("\n")
+        for line in lines:
+            if not line.startswith(RESULT_MARK):
+                continue
+            answer = json.loads(line[len(RESULT_MARK) :])
+            if answer["id"] in self._pending:
+                self._pending.remove(answer["id"])
+                self._timer.start(int(self.timeout * 1000))  # for the next one
+                self.result.emit(answer["id"], answer["ok"], answer["message"])
+
+    def _give_up(self, why: str) -> None:
+        pending, self._pending = self._pending, []
+        for check_id in pending:
+            self.result.emit(check_id, False, why)
+
+    def _timed_out(self) -> None:
+        self._give_up(f"no answer within {self.timeout:g} seconds")
+        self.process.kill()
+
+    def _done(self, _code: int, _status: QProcess.ExitStatus) -> None:
+        self._read()
+        self._timer.stop()
+        said = bytes(self.process.readAllStandardError().data()).decode(
+            "utf-8", "replace"
+        )
+        last = said.strip().splitlines()[-1:] or ["no reason given"]
+        self._give_up(f"the test could not be run: {last[0]}")
+        if self._queue:
+            self._launch()
+
+    def _failed(self, error: QProcess.ProcessError) -> None:
+        if error == QProcess.ProcessError.FailedToStart:
+            self._timer.stop()
+            self._give_up("could not start Python to run the test")

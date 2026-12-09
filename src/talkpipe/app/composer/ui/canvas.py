@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from talkpipe.app.composer.components import FLOW_NAMES, FitStatus
+from talkpipe.app.composer.components import FLOW_NAMES, CheckState, FitStatus
 from talkpipe.app.composer.model import (
     COLUMN_WIDTH,
     FRAME_MIN_HEIGHT,
@@ -95,6 +95,9 @@ class NodeItem(QGraphicsObject):
         self.severity: str | None = None
         #: required parameters that have no value yet
         self.missing: tuple[str, ...] = ()
+        #: where the test of the service the step relies on stands; None
+        #: for a step that has no such test, or cannot be tested yet
+        self.check: CheckState | None = None
         self.drop_hint: FitStatus | None = None
         self.setPos(node.x, node.y)
         self.setFlags(
@@ -121,6 +124,18 @@ class NodeItem(QGraphicsObject):
     def out_port(self) -> QPointF:
         return self.mapToScene(QPointF(NODE_WIDTH, NODE_HEIGHT / 2))
 
+    def badge(self) -> QRectF:
+        """The mark on the step's corner."""
+        return QRectF(NODE_WIDTH - BADGE_SIZE + 3, -3, BADGE_SIZE, BADGE_SIZE)
+
+    def on_test_mark(self, scene_pos: QPointF) -> bool:
+        """``scene_pos`` is on a mark that a click tests the step from."""
+        if self.missing or self.check in (None, "testing"):
+            return False
+        return (
+            self.badge().adjusted(-3, -3, 3, 3).contains(self.mapFromScene(scene_pos))
+        )
+
     def on_out_port(self, scene_pos: QPointF, zoom: float = 1.0) -> bool:
         # the same catch area on screen when the view is zoomed out
         reach = (PORT_RADIUS + 5) / min(zoom, 1.0)
@@ -134,10 +149,12 @@ class NodeItem(QGraphicsObject):
         severity: str | None,
         messages: list[str],
         missing: Iterable[str] = (),
+        check: CheckState | None = None,
     ) -> None:
         self.emits = emits
         self.severity = severity
         self.missing = tuple(missing)
+        self.check = check
         tip = ["fork(...)" if self.node.kind == "fork" else node_text(self.node)]
         if emits:
             tip.append(f"Emits: {emits}")
@@ -206,7 +223,7 @@ class NodeItem(QGraphicsObject):
         width = 1.2
         if self.severity in ("mismatch", "error"):
             border, width = QColor(theme.FIT_COLOURS["no"]), 2.4
-        elif self.missing:
+        elif self.missing or self.check == "failed":
             border, width = QColor(theme.MISSING_COLOUR), 2.4
         elif self.severity == "possible":
             border, width = QColor(theme.FIT_COLOURS["possible"]), 2.0
@@ -272,21 +289,59 @@ class NodeItem(QGraphicsObject):
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
             metrics.elidedText(emits, Qt.TextElideMode.ElideRight, wide),
         )
-        if self.missing:
-            # a mark on the corner, seen even when the step is selected
-            badge = QRectF(NODE_WIDTH - BADGE_SIZE + 3, -3, BADGE_SIZE, BADGE_SIZE)
-            painter.setPen(QPen(QColor("#ffffff"), 1.4))
-            painter.setBrush(QBrush(QColor(theme.FIT_COLOURS["no"])))
-            painter.drawEllipse(badge)
-            # an exclamation mark, not a cross: a cross reads as "close"
+        # a mark on the corner, seen even when the step is selected: red for
+        # a step that cannot run (or whose test failed), amber for one whose
+        # outside service is untested, green for one whose test passed
+        mark_state = "failed" if self.missing else self.check
+        if mark_state is not None:
+            badge = self.badge()
             centre = badge.center().x()
             mark = QPen(QColor("#ffffff"), 2.2)
             mark.setCapStyle(Qt.PenCapStyle.RoundCap)
-            painter.setPen(mark)
-            painter.drawLine(
-                QPointF(centre, badge.top() + 4), QPointF(centre, badge.top() + 9)
-            )
-            painter.drawPoint(QPointF(centre, badge.top() + 12.2))
+            mark.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(QPen(QColor("#ffffff"), 1.4))
+            painter.setBrush(QBrush(QColor(theme.CHECK_COLOURS[mark_state])))
+            if mark_state == "untested":
+                # a caution sign: a triangle, so it differs in shape too
+                painter.drawPolygon(
+                    QPolygonF(
+                        [
+                            QPointF(centre, badge.top() - 1),
+                            QPointF(badge.right() + 1.5, badge.bottom()),
+                            QPointF(badge.left() - 1.5, badge.bottom()),
+                        ]
+                    )
+                )
+                mark.setColor(QColor(theme.TEXT_COLOUR))
+                mark.setWidthF(1.9)
+                painter.setPen(mark)
+                painter.drawLine(
+                    QPointF(centre, badge.top() + 6), QPointF(centre, badge.top() + 10)
+                )
+                painter.drawPoint(QPointF(centre, badge.top() + 13))
+            else:
+                painter.drawEllipse(badge)
+                painter.setPen(mark)
+                if mark_state == "failed":
+                    # an exclamation mark, not a cross: a cross reads as "close"
+                    painter.drawLine(
+                        QPointF(centre, badge.top() + 4),
+                        QPointF(centre, badge.top() + 9),
+                    )
+                    painter.drawPoint(QPointF(centre, badge.top() + 12.2))
+                elif mark_state == "passed":
+                    painter.drawPolyline(
+                        QPolygonF(
+                            [
+                                QPointF(badge.left() + 4.2, badge.top() + 8.4),
+                                QPointF(badge.left() + 7.0, badge.top() + 11.2),
+                                QPointF(badge.left() + 11.8, badge.top() + 5.2),
+                            ]
+                        )
+                    )
+                else:  # testing
+                    for dx in (-3.5, 0.0, 3.5):
+                        painter.drawPoint(QPointF(centre + dx, badge.center().y()))
 
         painter.setPen(QPen(accent, 1.5))
         painter.setBrush(QColor("#ffffff"))
@@ -488,6 +543,8 @@ class CanvasScene(QGraphicsScene):
     #: The user clicked a step or a loop frame: its id. Not sent when a
     #: step is selected any other way (the keyboard, a script, a plugin).
     node_clicked = Signal(str)
+    #: The user clicked a step's test mark: its id.
+    check_requested = Signal(str)
     #: Something the user should be told (a refused link, for instance).
     message = Signal(str)
     #: A node was added by a drop or a double click: its id.
@@ -889,6 +946,12 @@ class CanvasScene(QGraphicsScene):
         self._geometry_before = self._geometry()
         if event.button() == Qt.MouseButton.LeftButton:
             zoom = self.views()[0].transform().m11() if self.views() else 1.0
+            for item in self.items_by_id.values():
+                # the mark tests the step; anywhere else on it selects it
+                if item.on_test_mark(event.scenePos()):
+                    self.check_requested.emit(item.node.id)
+                    event.accept()
+                    return
             for item in self.items_by_id.values():
                 if item.on_out_port(event.scenePos(), zoom):
                     self._pending_from = item

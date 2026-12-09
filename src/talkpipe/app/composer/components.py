@@ -24,6 +24,8 @@ from talkpipe.app.composer.script import protect_config_keys
 logger = logging.getLogger(__name__)
 
 FitStatus = Literal["yes", "possible", "unknown", "no"]
+#: Where the test of the outside service a step relies on stands.
+CheckState = Literal["untested", "testing", "passed", "failed"]
 
 #: Parameters every component accepts that are not worth a form row.
 HIDDEN_PARAMS = frozenset({"self", "process_metadata", "process_signals"})
@@ -65,6 +67,9 @@ class Component:
     declared: bool = False
     #: The component takes ``**kwargs``: any parameter name is accepted.
     accepts_extra: bool = False
+    #: The parameters its test of the outside service it relies on depends
+    #: on; None when it has no such test (``talkpipe.pipe.check``).
+    check_params: tuple[str, ...] | None = None
 
     def param(self, name: str) -> Param | None:
         return next((p for p in self.params if p.name == name), None)
@@ -170,6 +175,19 @@ def _signature_text(
     return requires, signature.emits_text(), True
 
 
+def _check_params(name: str, kind: Kind) -> tuple[str, ...] | None:
+    # by name: checks arrived in talkpipe after the type information did
+    declared = getattr(_catalog(), "check_params", None)
+    if declared is None:
+        return None
+    try:
+        found = declared(name, kind)
+    except Exception as e:
+        logger.debug(f"No check for {kind} {name}: {e}")
+        return None
+    return None if found is None else tuple(found)
+
+
 @lru_cache(maxsize=1)
 def load_components() -> tuple[Component, ...]:
     """Every source and segment registered with talkpipe, plugins included.
@@ -220,6 +238,7 @@ def load_components() -> tuple[Component, ...]:
                     emits,
                     declared,
                     accepts_extra,
+                    _check_params(name, kind),
                 )
     return tuple(sorted(found.values(), key=lambda c: (c.kind, c.name.lower())))
 
