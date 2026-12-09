@@ -251,3 +251,65 @@ def test_a_description_is_the_whole_first_sentence():
     description = catalog.signature_of("llmScore").description
     assert description.endswith("for each prompt using an LLM.")
     assert "\n" not in description
+
+
+class TestChecks:
+    def test_the_model_segments_declare_one(self):
+        for name in (
+            "llmPrompt",
+            "llmScore",
+            "llmExtractTerms",
+            "llmBinaryAnswer",
+            "llmVisionPrompt",
+            "llmEmbed",
+        ):
+            assert catalog.check_params(name) == ("model", "source"), name
+
+    def test_a_component_without_one_is_not_testable(self):
+        assert catalog.check_params("echo", "source") is None
+        with pytest.raises(LookupError):
+            catalog.check_component("print")
+        with pytest.raises(KeyError, match="llmPrompt"):
+            catalog.check_params("llmPromt")
+
+    def test_a_step_is_checked_as_written(self):
+        result = catalog.check_step('llmPrompt[model="Dr. Eliza", source="eliza"]')
+        assert result.ok
+        assert "Dr. Eliza" in result.message
+        assert catalog.check_component("llmPrompt", model="m", source="eliza").ok
+
+    def test_a_configuration_key_stands_for_its_value(self, monkeypatch):
+        from talkpipe.util.config import reset_config
+
+        step = 'llmPrompt[model="m", source=$my_check_source]'
+        missing = catalog.check_step(step)
+        assert not missing.ok
+        assert "my_check_source" in missing.message
+        monkeypatch.setenv("TALKPIPE_my_check_source", "eliza")
+        reset_config()
+        try:
+            assert catalog.check_step(step).ok
+        finally:
+            monkeypatch.undo()
+            reset_config()
+
+    def test_a_step_that_does_not_parse_is_a_failed_result(self):
+        result = catalog.check_step("llmPrompt[model=")
+        assert not result.ok
+        assert "cannot be tested on its own" in result.message
+
+    def test_every_parameter_matters_when_none_is_named(self):
+        from talkpipe import register_segment, segment
+        from talkpipe.chatterlang import registry
+        from talkpipe.pipe.check import declare_check
+
+        @register_segment("checkedForCatalogTest")
+        @declare_check(lambda params: None)
+        @segment()
+        def checked(items, url: str = "", retries: int = 1):
+            yield from items
+
+        try:
+            assert catalog.check_params("checkedForCatalogTest") == ("url", "retries")
+        finally:
+            registry.segment_registry.all.pop("checkedForCatalogTest", None)

@@ -498,6 +498,46 @@ Let exceptions propagate when they represent programmer or data errors; catch an
 
 Annotate the item types of a decorated function (`Iterable[str]` in, `Iterator[int]` out): TalkPipe reads them as the component's declared input and output, which is what the type check, the reference and "what can come next" work from. For a class, or when the output depends on parameters such as `set_as`, add `@declare_io`; mark the content and metadata fields of any model you emit. See [Declared input and output types](types.md). A component that declares nothing still works and is simply unknown. Use generics (`AbstractSegment[Input, Output]`) when it helps readers and type checkers. Preserve backwards compatibility for public call signatures when possible; use `warnings.warn` for deprecations.
 
+### Checks for outside services
+
+A component that talks to an outside service (a model server, a database, an API) can be set up without a mistake in its parameters and still not work: the server is somewhere else, the key is missing. Declare a **check** and a tool can find out before a pipeline runs. The [ChatterLang Composer](../api-reference/chatterlang-composer.md#running-and-serving) puts a yellow caution mark on such a step, runs the check when the mark is clicked, and shows a green tick or the reason it failed.
+
+```python
+import socket
+
+from talkpipe import catalog, register_segment, segment
+from talkpipe.pipe.check import CheckFailed, declare_check
+
+
+def _check_server(params):
+    try:
+        socket.create_connection((params["host"], params["port"]), timeout=5).close()
+    except OSError as e:
+        raise CheckFailed(f"nothing answers at {params['host']}:{params['port']} ({e})")
+    return f"{params['host']}:{params['port']} answered"
+
+
+@register_segment("askServer")
+@declare_check(_check_server, depends_on=("host", "port"))
+@segment()
+def askServer(items, host: str = "localhost", port: int = 9, greeting: str = "hi"):
+    """Send each item to the server."""
+    yield from items
+
+
+print(catalog.check_params("askServer"))  # ('host', 'port')
+result = catalog.check_step('askServer[host="localhost", port=9]')
+print(result.ok, result.message)
+```
+
+- The check function receives the parameters the component would run with (the given ones over its defaults) and nothing is constructed. It returns when the service works, optionally with a sentence saying what answered, and raises when it does not: `CheckFailed` with a reason a user can act on, or whatever the failed call raised. For a parameter left unset that the component reads from the configuration, the check reads the configuration too.
+- `depends_on` names the parameters the result depends on. A tool keeps a passed check while those keep their values, so changing `greeting` above does not make the step untested again. Leave it out when every parameter matters.
+- `@declare_check` goes above `@segment` / `@source` or on a class, like `@declare_io`, and a subclass inherits it.
+- Keep the check small and cheap: it may be run against a paid service. TalkPipe never runs one by itself. `catalog.check_component(name, **params)` runs it from Python, `catalog.check_step(text)` for a step written in ChatterLang (a `$key` is read from the configuration), and `catalog.check_params(name)` is `None` for a component that declares none.
+- A component whose target arrives in the items (a URL in each item) has nothing to check ahead of time: declare nothing.
+
+Unit-test a check offline, with the client it calls replaced by a fake.
+
 ### Testing
 
 Unit-test `transform`/`generate` with small iterables. For integration tests, build a short pipeline with `compile(...)` or the pipe API and assert on `list(pipeline())`.

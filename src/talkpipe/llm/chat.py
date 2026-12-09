@@ -15,6 +15,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel
 
 from talkpipe.chatterlang.registry import register_segment
+from talkpipe.pipe.check import declare_check
 from talkpipe.pipe.core import AbstractSegment
 from talkpipe.pipe.signature import (
     INPUT,
@@ -35,7 +36,12 @@ from talkpipe.util.constants import (
 )
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
-from .config import getPromptAdapter, getPromptSources, resolve_source_and_model
+from .config import (
+    check_prompt_model,
+    getPromptAdapter,
+    getPromptSources,
+    resolve_source_and_model,
+)
 from .prompt_adapter_base import AbstractLLMPromptAdapter
 
 logger = logging.getLogger(__name__)
@@ -54,6 +60,7 @@ PROMPT_ADAPTER_COMPAT_KWARG_DEFAULTS = {
 
 
 @register_segment("llmPrompt")
+@declare_check(check_prompt_model, depends_on=("model", "source"))
 class LLMPrompt(AbstractSegment[Any, Any]):
     """Send each item to a language model as a prompt and emit its reply.
 

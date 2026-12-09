@@ -182,3 +182,31 @@ def test_missing_embedding_model_is_reported_when_the_segment_is_built(
     # a chatterlang script reports it as the segment that could not be built
     with pytest.raises(Exception, match="No embedding model given"):
         compile(f'INPUT FROM echo[data="hi"] | llmEmbed[source="{source}"]')
+
+
+def test_llm_embed_check_embeds_one_word(monkeypatch):
+    """llmEmbed's declared check (talkpipe.pipe.check), with a fake adapter."""
+    from talkpipe import catalog
+    from talkpipe.llm import config
+
+    asked = []
+
+    class Fake:
+        def __init__(self, model):
+            self.model = model
+
+        def execute_one(self, text):
+            asked.append((self.model, text))
+            if self.model == "broken":
+                raise ConnectionError("no server")
+            return [0.1, 0.2, 0.3]
+
+    monkeypatch.setitem(config._embeddingAdapter, "fake", Fake)
+    passed = catalog.check_component("llmEmbed", model="m", source="fake")
+    assert (passed.ok, asked) == (True, [("m", "test")])
+    assert "3 numbers" in passed.message
+    failed = catalog.check_component("llmEmbed", model="broken", source="fake")
+    assert (failed.ok, failed.message) == (False, "ConnectionError: no server")
+    unknown = catalog.check_component("llmEmbed", model="m", source="nowhere")
+    assert not unknown.ok
+    assert "nowhere" in unknown.message

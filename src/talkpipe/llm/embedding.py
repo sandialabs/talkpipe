@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 import numpy as np
 
 from talkpipe.chatterlang.registry import register_segment
+from talkpipe.pipe.check import CheckFailed, declare_check
 from talkpipe.pipe.core import AbstractFieldSegment, is_metadata
 from talkpipe.pipe.signature import (
     FLOAT,
@@ -86,7 +87,29 @@ class EmbeddingTokenOverflowError(RuntimeError):
     """Raised when embedding fails due to input length and on_token_overflow is error."""
 
 
+def _check_embedding_model(params: dict[str, Any]) -> str:
+    """llmEmbed's check: embed one word with the model the segment would use."""
+    cfg = get_config()
+    model = params.get("model") or cfg.get(TALKPIPE_EMBEDDING_MODEL_NAME, None)
+    source = params.get("source") or cfg.get(TALKPIPE_EMBEDDING_MODEL_SOURCE, None)
+    if source not in getEmbeddingSources():
+        raise CheckFailed(
+            f"No embedding source named '{source}'. Set source=... to one of "
+            f"{getEmbeddingSources()}, or {TALKPIPE_EMBEDDING_MODEL_SOURCE} in "
+            "the configuration."
+        )
+    try:
+        vector = getEmbeddingAdapter(source)(model=model).execute_one("test")
+    except ImportError as e:
+        raise CheckFailed(
+            f"the '{source}' provider's package is not installed "
+            f'(pip install "talkpipe[{source}]"): {e}'
+        ) from None
+    return f"model '{model}' answered via {source} with {len(vector)} numbers"
+
+
 @register_segment("llmEmbed")
+@declare_check(_check_embedding_model, depends_on=("model", "source"))
 @declare_io(lambda p: field_io(p, STR, ListOf(FLOAT), converts=True))
 class LLMEmbed(AbstractFieldSegment[Any, Any]):
     """Create embeddings from text using an embedding model.

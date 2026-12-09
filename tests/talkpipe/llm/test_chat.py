@@ -675,3 +675,80 @@ def test_llmbinaryanswer(requires_ollama):
     assert isinstance(response, dict)
     assert response["sentiment"].answer is True
     assert response["sentiment"].explanation is not None
+
+
+class TestCheckPromptModel:
+    """The check the chat and vision segments declare (talkpipe.pipe.check)."""
+
+    @staticmethod
+    def _adapter(available, error=None, log=""):
+        class Fake:
+            def __init__(self, model):
+                self.model = model
+
+            def is_available(self):
+                if error is not None:
+                    raise error
+                if log:
+                    import logging
+
+                    logging.getLogger("fake.adapter").error(log)
+                return available
+
+        return Fake
+
+    def test_a_model_that_answers_passes(self, monkeypatch):
+        from talkpipe.llm import config
+
+        monkeypatch.setitem(config._promptAdapter, "fake", self._adapter(True))
+        said = config.check_prompt_model({"model": "m1", "source": "fake"})
+        assert said == "model 'm1' answered via fake"
+
+    def test_the_configuration_names_what_the_step_leaves_out(self, monkeypatch):
+        from talkpipe.llm import config
+        from talkpipe.util.config import reset_config
+
+        monkeypatch.setitem(config._promptAdapter, "fake", self._adapter(True))
+        monkeypatch.setenv("TALKPIPE_default_model_source", "fake")
+        monkeypatch.setenv("TALKPIPE_default_model_name", "configured")
+        reset_config()
+        try:
+            said = config.check_prompt_model({"model": None, "source": None})
+        finally:
+            monkeypatch.undo()
+            reset_config()
+        assert "configured" in said
+
+    def test_a_model_that_does_not_answer_fails_with_the_logged_reason(
+        self, monkeypatch
+    ):
+        from talkpipe.llm import config
+        from talkpipe.pipe.check import CheckFailed
+
+        monkeypatch.setitem(
+            config._promptAdapter, "fake", self._adapter(False, log="model not pulled")
+        )
+        with pytest.raises(CheckFailed, match="model not pulled"):
+            config.check_prompt_model({"model": "m1", "source": "fake"})
+        monkeypatch.setitem(config._promptAdapter, "fake", self._adapter(False))
+        with pytest.raises(CheckFailed, match="'m1' did not answer via fake"):
+            config.check_prompt_model({"model": "m1", "source": "fake"})
+
+    def test_a_missing_provider_package_says_what_to_install(self, monkeypatch):
+        from talkpipe.llm import config
+        from talkpipe.pipe.check import CheckFailed
+
+        monkeypatch.setitem(
+            config._promptAdapter,
+            "fake",
+            self._adapter(True, error=ImportError("No module named 'fake'")),
+        )
+        with pytest.raises(CheckFailed, match=r"pip install \"talkpipe\[fake\]\""):
+            config.check_prompt_model({"model": "m1", "source": "fake"})
+
+    def test_an_unknown_source_fails(self):
+        from talkpipe.llm import config
+        from talkpipe.pipe.check import CheckFailed
+
+        with pytest.raises(CheckFailed, match="'nowhere' is not supported"):
+            config.check_prompt_model({"model": "m1", "source": "nowhere"})

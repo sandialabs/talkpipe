@@ -1,8 +1,14 @@
+import logging
 from collections.abc import Callable
-from typing import TypeVar
+from typing import Any, TypeVar
 
+from talkpipe.pipe.check import CheckFailed
 from talkpipe.util.config import get_config
-from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
+from talkpipe.util.constants import (
+    OLLAMA_SERVER_URL,
+    TALKPIPE_MODEL_NAME,
+    TALKPIPE_SOURCE,
+)
 
 from .embedding_adapters import AbstractEmbeddingAdapter, OllamaEmbedderAdapter
 from .embedding_adapters_model2vec import Model2VecEmbeddingAdapter
@@ -98,3 +104,54 @@ def getEmbeddingAdapter(name: str) -> Callable[..., AbstractEmbeddingAdapter]:
 
 def getEmbeddingSources() -> list[str]:
     return list(_embeddingAdapter.keys())
+
+
+class _Errors(logging.Handler):
+    """Keeps the errors logged while it is attached."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.ERROR)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.messages.append(record.getMessage())
+
+
+def check_prompt_model(params: dict[str, Any]) -> str:
+    """The check of the chat and vision segments (``declare_check``): ask the
+    model named by ``source`` and ``model`` (or the configuration) whether it
+    is there, with its adapter's ``is_available``.
+
+    That sends the provider one very small request.
+    """
+    source, model = resolve_source_and_model(params.get("source"), params.get("model"))
+    if source not in getPromptSources():
+        raise CheckFailed(
+            f"Source '{source}' is not supported. "
+            f"Supported sources are: {sorted(getPromptSources())}"
+        )
+    # is_available answers yes or no and logs why not: keep the reason
+    errors = _Errors()
+    root = logging.getLogger()
+    root.addHandler(errors)
+    try:
+        available = getPromptAdapter(source)(model=model).is_available()
+    except ImportError as e:
+        raise CheckFailed(
+            f"the '{source}' provider's package is not installed "
+            f'(pip install "talkpipe[{source}]"): {e}'
+        ) from None
+    finally:
+        root.removeHandler(errors)
+    if not available:
+        if errors.messages:
+            raise CheckFailed(errors.messages[-1])
+        where = ""
+        if source == "ollama":
+            url = get_config().get(OLLAMA_SERVER_URL) or "http://localhost:11434"
+            where = (
+                f" at {url} (for a server on another machine set "
+                "TALKPIPE_OLLAMA_SERVER_URL)"
+            )
+        raise CheckFailed(f"model '{model}' did not answer via {source}{where}")
+    return f"model '{model}' answered via {source}"

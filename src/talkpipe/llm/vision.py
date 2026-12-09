@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator
 from typing import Annotated, Any
 
 from talkpipe.chatterlang.registry import register_segment
+from talkpipe.pipe.check import declare_check
 from talkpipe.pipe.core import AbstractSegment
 from talkpipe.pipe.signature import (
     INPUT,
@@ -23,7 +24,12 @@ from talkpipe.pipe.signature import (
 from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
-from .config import getPromptAdapter, getPromptSources, resolve_source_and_model
+from .config import (
+    check_prompt_model,
+    getPromptAdapter,
+    getPromptSources,
+    resolve_source_and_model,
+)
 from .content import DEFAULT_VISION_PROMPT, user_turn_from_fields
 
 logger = logging.getLogger(__name__)
@@ -39,6 +45,7 @@ def _vision_io(p: Params) -> IO:
 
 
 @register_segment("llmVisionPrompt")
+@declare_check(check_prompt_model, depends_on=("model", "source"))
 @declare_io(also_reads(_vision_io, "context_field", "prompt_field", lenient=True))
 class LLMVisionPrompt(AbstractSegment[Any, Any]):
     """Send a multimodal prompt (text plus image) to a vision-capable LLM.

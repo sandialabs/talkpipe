@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 from talkpipe.chatterlang import registry
+from talkpipe.pipe.check import CheckResult, check_of, run_check
 from talkpipe.pipe.core import effective_params
 from talkpipe.pipe.signature import (
     IO,
@@ -55,6 +56,9 @@ __all__ = [
     "ComponentSignature",
     "can_follow",
     "can_precede",
+    "check_component",
+    "check_params",
+    "check_step",
     "describe_candidates",
     "emitted_type",
     "parameters_of",
@@ -323,6 +327,74 @@ def parameters_of(name: str, kind: Kind | None = None) -> list[dict[str, Any]]:
         )
         return [asdict(p) for p in info.parameters] if info else []
     raise _unknown(name, kind)
+
+
+def _found(name: str, kind: Kind | None) -> tuple[Kind, Any]:
+    """The kind and class registered as ``name``; ``KeyError`` when unknown."""
+    kinds: tuple[Kind, ...] = (kind,) if kind else ("segment", "source")
+    for candidate_kind in kinds:
+        cls = _lookup(candidate_kind, name)
+        if cls is not None:
+            return candidate_kind, cls
+    raise _unknown(name, kind)
+
+
+def check_params(name: str, kind: Kind | None = None) -> tuple[str, ...] | None:
+    """The parameters the check of the registered component ``name`` depends
+    on, or None when it declares no check and so cannot be tested.
+
+    A tool that remembers a passed check keeps it while these parameters
+    keep their values. ``kind`` is as for :func:`signature_of`; raises
+    ``KeyError`` for an unknown name.
+    """
+    found_kind, cls = _found(name, kind)
+    declared = check_of(cls)
+    if declared is None:
+        return None
+    if declared.depends_on is not None:
+        return declared.depends_on
+    return tuple(p["name"] for p in parameters_of(name, found_kind))
+
+
+def check_component(name: str, kind: Kind | None = None, **params: Any) -> CheckResult:
+    """Run the check the registered component ``name`` declares, for
+    ``params``: whether the outside service it relies on can be used.
+
+    This may send a request to that service. A failure is a result
+    (``ok`` False, with the reason); ``KeyError`` is raised for an unknown
+    name and ``LookupError`` for a component that declares no check.
+    """
+    return run_check(_found(name, kind)[1], params)
+
+
+def check_step(step: str, kind: Kind = "segment") -> CheckResult:
+    """:func:`check_component` for a step written in ChatterLang, such as
+    ``llmPrompt[model="llama3.2", source=$my_source]``.
+
+    The parameters are read as compiling a script reads them, so a ``$key``
+    stands for its configured value; one that is not set, or a value that
+    only a whole script gives (a constant, a variable), is a failed result.
+    """
+    # imported here: the compiler imports half of talkpipe
+    from talkpipe.chatterlang.compiler import _resolve_params, remove_comments
+    from talkpipe.chatterlang.parsers import script_parser
+    from talkpipe.pipe.core import RuntimeComponent
+
+    text = ("INPUT FROM " if kind == "source" else "| ") + remove_comments(step)
+    try:
+        pipeline = script_parser.parse(text).pipelines[0]
+        if kind == "source":
+            node = pipeline.input_node
+            name = node.source.name
+        else:
+            node = pipeline.transforms[0]
+            name = node.operation.name
+        params = _resolve_params(
+            node.params, RuntimeComponent(), kind=kind.capitalize(), name=name
+        )
+    except Exception as e:
+        return CheckResult(False, f"{step} cannot be tested on its own: {e}")
+    return check_component(name, kind, **params)
 
 
 def _all(kind: Kind) -> list[ComponentSignature]:
