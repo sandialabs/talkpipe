@@ -2101,6 +2101,66 @@ def test_files_open_in_tabs_and_a_tab_group_opens_them_together(
         window.open_file(tmp_path / "bad.tpgroup")
 
 
+def test_open_recent_lists_what_was_opened_or_saved_latest_first(
+    window, tmp_path, monkeypatch
+):
+    from talkpipe.app.composer import settings
+
+    settings.set_recent_files([])
+
+    def entries() -> list[str]:
+        window.recent_menu.aboutToShow.emit()
+        return [a.text() for a in window.recent_menu.actions()]
+
+    assert entries() == ["No recent files"]
+    assert not window.recent_menu.actions()[0].isEnabled()
+
+    tmp_path = tmp_path.resolve()  # the list holds full, resolved paths
+    one, two = tmp_path / "one.tpflow", tmp_path / "two.tpflow"
+    window.import_script('INPUT FROM echo[data="1"] | print')
+    window.save_to(one)
+    window.new_tab()
+    window.import_script('INPUT FROM echo[data="2"] | print')
+    window.save_to(two)
+    group = tmp_path / "both.tpgroup"
+    window.save_group(group)
+    assert settings.recent_files() == [str(p) for p in (group, two, one)]
+
+    # opening again moves a file to the top; a group's workflows stay off
+    other = MainWindow()
+    other.confirm_discard = False
+    other.open_file(one)
+    assert settings.recent_files() == [str(p) for p in (one, group, two)]
+    other.open_file(group)
+    assert settings.recent_files() == [str(p) for p in (group, one, two)]
+    other.close()
+
+    # choosing an entry opens it
+    window.close_tab()
+    assert [t.name for t in window.tabs_open()] == ["one.tpflow"]
+    assert entries()[:3] == [str(group), str(one), str(two)]
+    window.recent_menu.actions()[2].trigger()
+    assert [t.name for t in window.tabs_open()] == ["one.tpflow", "two.tpflow"]
+    assert entries()[:3] == [str(two), str(group), str(one)]
+
+    # one that is gone is reported and dropped from the list
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: said.append(a[2]))
+    gone = tmp_path / "gone.tpflow"
+    settings.add_recent_file(str(gone))
+    window.open_recent(str(gone))
+    assert "Could not read gone.tpflow" in said[0]
+    assert str(gone) not in settings.recent_files()
+
+    # the list is capped, and Clear Menu empties it
+    for n in range(settings.RECENT_LIMIT + 2):
+        settings.add_recent_file(str(tmp_path / f"{n}.tpflow"))
+    assert len(settings.recent_files()) == settings.RECENT_LIMIT
+    assert entries()[-1] == "Clear Menu"
+    window.recent_menu.actions()[-1].trigger()
+    assert settings.recent_files() == []
+
+
 def test_the_command_line_opens_each_file_in_a_tab(app, tmp_path, monkeypatch):
     for name in ("one", "two"):
         (tmp_path / f"{name}.tpflow").write_text(

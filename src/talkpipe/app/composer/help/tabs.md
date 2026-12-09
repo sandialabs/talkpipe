@@ -7,6 +7,7 @@ front.
 
 - **File ▸ New** starts a workflow in a new tab. **File ▸ Open** opens each
   file you choose in a tab of its own; choose several to open them together.
+- **File ▸ Open Recent** lists the files you opened or saved lately.
 - The × on a tab, or **File ▸ Close Tab** (Ctrl+W), closes it. Drag tabs to
   reorder them.
 - A tab is named after its file, with a * while it has unsaved changes.

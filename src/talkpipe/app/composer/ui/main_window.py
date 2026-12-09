@@ -663,9 +663,12 @@ class MainWindow(QMainWindow):
         self.addToolBar(bar)
 
         file_menu = self.menuBar().addMenu("&File")
+        file_menu.addAction(self.new_action)
+        file_menu.addAction(self.open_action)
+        #: Workflows and tab groups opened or saved lately, filled as it opens.
+        self.recent_menu = file_menu.addMenu("Open Recent")
+        self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
         for action in (
-            self.new_action,
-            self.open_action,
             self.save_action,
             self.save_as_action,
             self.save_group_action,
@@ -1424,14 +1427,20 @@ class MainWindow(QMainWindow):
         target = Path(path)
         if target.suffix == ".tpgroup":
             problems = []
-            for name in self._group_files(target):
+            names = self._group_files(target)
+            self._remember(target)  # the group, not each of its workflows
+            for name in names:
                 try:
-                    self.open_file(name)
+                    self._open_workflow(name)
                 except WorkflowError as e:
                     problems.append(str(e))
             if problems:
                 raise WorkflowError("\n".join(problems))
             return
+        self._open_workflow(target)
+        self._remember(target)
+
+    def _open_workflow(self, target: Path) -> None:
         for tab in self.tabs_open():
             if tab.path is not None and tab.path.resolve() == target.resolve():
                 self.show_tab(tab)
@@ -1441,6 +1450,35 @@ class MainWindow(QMainWindow):
         if not self._pristine():
             self.new_tab()
         self._show_loaded(workflow, target)
+
+    def _remember(self, target: Path) -> None:
+        """Put a file opened or saved at the top of File ▸ Open Recent."""
+        settings.add_recent_file(str(target.resolve()))
+
+    def _fill_recent_menu(self) -> None:
+        menu = self.recent_menu
+        menu.clear()
+        recent = settings.recent_files()
+        for name in recent:
+            action = menu.addAction(name)
+            action.triggered.connect(lambda _=False, n=name: self.open_recent(n))
+        if not recent:
+            menu.addAction("No recent files").setEnabled(False)
+            return
+        menu.addSeparator()
+        menu.addAction("Clear Menu", lambda: settings.set_recent_files([]))
+
+    def open_recent(self, name: str) -> None:
+        """Open a file from File ▸ Open Recent; one that can no longer be
+        opened is reported and taken off the list."""
+        try:
+            self.open_file(name)
+        except WorkflowError as e:
+            if not Path(name).is_file():
+                settings.set_recent_files(
+                    [p for p in settings.recent_files() if p != name]
+                )
+            QMessageBox.warning(self, "Could not open", str(e))
 
     def _group_files(self, target: Path) -> list[Path]:
         """The workflow files a tab group names."""
@@ -1469,6 +1507,7 @@ class MainWindow(QMainWindow):
             json.dumps({"format": 1, "workflows": names}, indent=2) + "\n",
             encoding="utf-8",
         )
+        self._remember(target)
         self._say(f"Saved the tab group {target.name}: {len(names)} workflows")
 
     def save_group_dialog(self) -> None:
@@ -1513,6 +1552,7 @@ class MainWindow(QMainWindow):
         self.path = target
         self.dirty = False
         self._update_title()
+        self._remember(target)
         self._say(f"Saved {target.name}")
 
     def _write(self, write: Any, path: str | Path) -> None:

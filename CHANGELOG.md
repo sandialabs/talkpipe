@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The Composer's File menu has Open Recent.** It lists the last ten
+  workflows and tab groups opened or saved, the latest first, and opens
+  the one chosen in a tab like File ▸ Open. A tab group is listed once,
+  not each of its workflows; a file that has been moved or deleted is
+  reported and taken off the list, and Clear Menu empties it. The list is
+  kept with the Composer's other settings.
+
 - **The Composer holds several workflows at once, in tabs.** Each tab has
   its own canvas, file, name, undo history, input and output. File ▸ New
   starts a workflow in a new tab and File ▸ Open opens each chosen file in

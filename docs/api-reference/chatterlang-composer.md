@@ -284,7 +284,11 @@ front.
 - **File ▸ New** (Ctrl+N) starts a workflow in a new tab; **File ▸ Open**
   (Ctrl+O) opens each file you choose, and you can choose several, in a tab
   of its own. A file that is already open is brought to the front, and an
-  empty untitled tab is used rather than left behind. The × on a tab, or
+  empty untitled tab is used rather than left behind. **File ▸ Open
+  Recent** lists the last ten workflows and tab groups opened or saved,
+  the latest first (a group appears once, not each of its workflows);
+  one that has been moved or deleted is reported and dropped from the
+  list, and **Clear Menu** empties it. The × on a tab, or
   **File ▸ Close Tab** (Ctrl+W), closes it, asking first about unsaved
   changes; tabs can be dragged into another order.
 - A tab is named after its file, with a `*` while it has unsaved changes.
