@@ -118,7 +118,7 @@ class Runner(QObject):
         self._temp_files: list[str] = []
         self._server = QTcpServer(self)
         self._server.newConnection.connect(self._connected)
-        self._token = ""
+        self._token = ""  # nosec B105 - no run yet; start() sets a random token
         #: What each connection has sent of a line not yet complete; a
         #: connection is listed once it has given the token.
         self._partial: dict[QTcpSocket, bytes] = {}
