@@ -622,6 +622,28 @@ def test_llmscore(requires_ollama):
     assert response["canine_similarity"].score < 3
 
 
+# A model that ignores the JSON schema Ollama sends with the request: Ollama's
+# cloud models answer a structured request in prose or with a bare number
+# unless the prompt asks for the JSON object as well.
+SCHEMA_IGNORING_MODEL = "gpt-oss:120b-cloud"
+
+
+def test_llmscore_on_a_model_that_ignores_the_format_schema(requires_ollama):
+    if not OllamaPromptAdapter(SCHEMA_IGNORING_MODEL).is_available():
+        pytest.skip(f"Ollama has no usable {SCHEMA_IGNORING_MODEL}")
+    llmscore = LlmScore(
+        system_prompt="Score from 0 to 10 how closely the text relates to canines.",
+        multi_turn=False,
+        model=SCHEMA_IGNORING_MODEL,
+        source="ollama",
+    ).as_function(single_in=True, single_out=True)
+    for text in ("Dogs are loyal companions.", "The stock market fell today."):
+        response = llmscore(text)
+        assert isinstance(response, LlmScore.Score)
+        assert isinstance(response.score, int)
+        assert response.explanation
+
+
 def test_llmextractterms(requires_ollama):
     system_prompt = (
         """Extract the names of people from the following text in lower case."""
