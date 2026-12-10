@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0a4 (2026-12-10)
+
 - **Sources and segments can ask the user something and show them
   something, wherever the pipeline runs.** A component calls `ask` or `show`
   (`talkpipe.pipe.interact`) and the host of the process decides how that
