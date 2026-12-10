@@ -7,13 +7,16 @@ from collections.abc import Iterable
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QComboBox,
+    QFileDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -27,6 +30,7 @@ from talkpipe.app.composer.model import Node
 from talkpipe.app.composer.script import parse_value, value_text
 from talkpipe.app.composer.ui.dialogs import TextDialog
 from talkpipe.app.composer.ui.environment import shown
+from talkpipe.app.composer.ui.interaction import ask_key
 from talkpipe.app.composer.ui.palette import suggestion_text
 from talkpipe.util.config import get_config
 
@@ -136,9 +140,18 @@ class ParamText(QWidget):
     changed = Signal()
     finished = Signal()
 
-    def __init__(self, name: str, text: str, placeholder: str, long: bool) -> None:
+    def __init__(
+        self,
+        name: str,
+        text: str,
+        placeholder: str,
+        long: bool,
+        format: str = "",
+        step_id: str = "",
+    ) -> None:
         super().__init__()
         self.name = name
+        self.step_id = step_id
         self.edit: QLineEdit | QPlainTextEdit
         if long or "\n" in text:
             box = QPlainTextEdit()
@@ -161,8 +174,66 @@ class ParamText(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         row.addWidget(self.edit, 1)
+        #: What a path or a web address can be set to without typing it.
+        self.choices: dict[str, QAction] = {}
+        if format in ("path", "url"):
+            row.addWidget(self._chooser(format), 0, Qt.AlignmentFlag.AlignTop)
         row.addWidget(self.expand, 0, Qt.AlignmentFlag.AlignTop)
         self.setFocusProxy(self.edit)
+
+    def _chooser(self, format: str) -> QToolButton:
+        button = QToolButton()
+        button.setText("…")
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(button)
+        entries: list[tuple[str, str]] = []
+        if format == "path":
+            button.setToolTip("Choose a file or folder, or have it asked at each run")
+            self.choices["file"] = menu.addAction("Choose a file…", self.choose_file)
+            self.choices["folder"] = menu.addAction(
+                "Choose a folder…", self.choose_folder
+            )
+            menu.addSeparator()
+            entries = [
+                ("open", "Ask each run: a file to open"),
+                ("save", "Ask each run: where to save"),
+                ("folder", "Ask each run: a folder"),
+            ]
+        else:
+            button.setToolTip("Have the address asked at each run")
+            entries = [("url", "Ask each run")]
+        for kind, text in entries:
+            action = menu.addAction(text)
+            action.triggered.connect(
+                lambda _checked=False, kind=kind: self._set(
+                    ask_key(kind, self.name, self.step_id)
+                )
+            )
+            self.choices[f"ask_{kind}"] = action
+        button.setMenu(menu)
+        return button
+
+    def _set(self, text: str) -> None:
+        if text:
+            self.setText(text)
+            self.finished.emit()
+
+    def choose_file(self) -> None:
+        # any name will do: the step may be the one that writes the file
+        path, _ = QFileDialog.getSaveFileName(
+            self.window(),
+            f"A file for {self.name}",
+            self.text(),
+            options=QFileDialog.Option.DontConfirmOverwrite,
+        )
+        self._set(path)
+
+    def choose_folder(self) -> None:
+        self._set(
+            QFileDialog.getExistingDirectory(
+                self.window(), f"A folder for {self.name}", self.text()
+            )
+        )
 
     def text(self) -> str:
         if isinstance(self.edit, QPlainTextEdit):
@@ -365,7 +436,14 @@ class Inspector(QWidget):
             placeholder = f"default: {default or param.configured_default}"
         else:
             placeholder = "required" if param.required else "not set"
-        field = ParamText(param.name, value_text(value), placeholder, _is_long(param))
+        field = ParamText(
+            param.name,
+            value_text(value),
+            placeholder,
+            _is_long(param),
+            param.format,
+            self.node.id if self.node is not None else "",
+        )
         field.changed.connect(lambda p=param, f=field: self._typed(p, f))
         field.finished.connect(self.editing_finished)
         field.grow.connect(lambda text, p=param: self._grow(p, text))

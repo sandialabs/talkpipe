@@ -60,7 +60,7 @@ from talkpipe.app.composer.components import (
 from talkpipe.app.composer.importer import add_script
 from talkpipe.app.composer.model import Kind, Loop, Node, Workflow, WorkflowError
 from talkpipe.app.composer.plugins import PluginInfo
-from talkpipe.app.composer.runner import Checker, Runner
+from talkpipe.app.composer.runner import WIDGETS, Checker, Runner
 from talkpipe.app.composer.script import (
     Reference,
     Script,
@@ -69,7 +69,7 @@ from talkpipe.app.composer.script import (
     script_up_to,
     workflow_script,
 )
-from talkpipe.app.composer.ui import theme
+from talkpipe.app.composer.ui import interaction, theme
 from talkpipe.app.composer.ui.canvas import CanvasScene, CanvasView
 from talkpipe.app.composer.ui.dialogs import (
     RunConfigDialog,
@@ -147,6 +147,14 @@ class Tab:
         self.scene = CanvasScene(workflow)
         self.view = CanvasView(self.scene)
         self.runner = Runner(window)
+        self.runner.widgets = window.widget_names()
+        #: What this tab's run shows.
+        self.dashboard = interaction.Dashboard(window.displays)
+        #: The last answer to each "ask each run" value, to offer it again.
+        self.answers: dict[str, str] = {}
+        #: This run has shown something / has been told how to type a line.
+        self.displayed = False
+        self.prompted = False
 
         mono = QFont("monospace")
         mono.setStyleHint(QFont.StyleHint.Monospace)
@@ -233,6 +241,10 @@ class MainWindow(QMainWindow):
         self._checks_asked = 0
         self.checker = Checker(self)
         self.checker.result.connect(self._on_check_result)
+        #: How each widget a run may show is drawn, and how each it may ask
+        #: is put, by widget name; plugins add theirs (``Composer.add_widget``).
+        self.displays = dict(interaction.DISPLAYS)
+        self.questions: dict[str, interaction.Question] = {}
         self.module_problems = components.load_modules(
             [*settings.global_modules(), *(workflow.modules if workflow else [])]
         )
@@ -364,8 +376,15 @@ class MainWindow(QMainWindow):
         tab.runner.started.connect(self.composer.run_started)
         tab.runner.output.connect(self.composer.run_output)
         tab.runner.finished.connect(self.composer.run_finished)
+        tab.runner.asked.connect(
+            lambda asked, widget, props: self._on_asked(asked, widget, props, tab)
+        )
+        tab.runner.shown.connect(
+            lambda key, widget, props: self._on_shown(key, widget, props, tab)
+        )
         self._tabs[tab.view] = tab
         self.run_pages.addWidget(tab.run_page)
+        self.dashboards.addWidget(tab.dashboard)
         self.canvases.addTab(tab.view, tab.name)
         return tab
 
@@ -385,6 +404,7 @@ class MainWindow(QMainWindow):
         self.inspector.commit()  # what was being typed belongs to the tab left
         self.tab = tab
         self.run_pages.setCurrentWidget(tab.run_page)
+        self.dashboards.setCurrentWidget(tab.dashboard)
         self.port.setValue(tab.port)
         self._shown_node = None
         self._record()
@@ -421,7 +441,8 @@ class MainWindow(QMainWindow):
         self.canvases.removeTab(self.canvases.indexOf(tab.view))
         del self._tabs[tab.view]
         self.run_pages.removeWidget(tab.run_page)
-        for gone in (tab.view, tab.run_page, tab.runner):
+        self.dashboards.removeWidget(tab.dashboard)
+        for gone in (tab.view, tab.run_page, tab.dashboard, tab.runner):
             gone.deleteLater()
         return True
 
@@ -517,6 +538,9 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.script_view, "Script")
         self.tabs.addTab(self.problems, "Problems")
         self.tabs.addTab(run_panel, "Output")
+        #: What each tab's run shows; the one in front is on view.
+        self.dashboards = QStackedWidget()
+        self.tabs.addTab(self.dashboards, "Dashboard")
         bottom = self._dock(
             "Workflow", self.tabs, Qt.DockWidgetArea.BottomDockWidgetArea
         )
@@ -1165,7 +1189,7 @@ class MainWindow(QMainWindow):
                     )
                 )
         self.input_box.setVisible(self.needs_input())
-        self.prompt_row.setVisible(self.has_prompt())
+        self.prompt_row.setVisible(self.has_prompt() or self.runner.interactive)
         count = self.problems.count()
         self.tabs.setTabText(1, f"Problems ({count})" if count else "Problems")
         self.scene.refresh_links()
@@ -1834,8 +1858,84 @@ class MainWindow(QMainWindow):
 
     # -- running and serving -----------------------------------------------
 
+    def widget_names(self) -> list[str]:
+        """The widgets a run is told this window draws itself."""
+        return sorted({*WIDGETS, *self.displays, *self.questions})
+
+    def add_widget(self, name: str, factory: Any, kind: str = "show") -> None:
+        """Draw the widget ``name`` with ``factory`` from now on, in every
+        tab (``Composer.add_widget``)."""
+        if kind == "ask":
+            self.questions[name] = factory
+        else:
+            self.displays[name] = factory
+        for tab in self._tabs.values():
+            tab.runner.widgets = self.widget_names()
+
+    def ask_each_run(self) -> dict[str, str] | None:
+        """Ask for every parameter set to be asked at each run, and return
+        the environment that gives the run the answers: None when the user
+        cancelled one, so there is nothing to run."""
+        environment: dict[str, str] = {}
+        for chain in self.workflow.chains():
+            for node in chain:
+                for name, value in node.params.items():
+                    asks = interaction.ASK_EACH_RUN.fullmatch(str(value))
+                    if asks is None or f"TALKPIPE_{asks[1]}" in environment:
+                        continue
+                    key, kind = asks[1], asks[2]
+                    props: dict[str, Any] = {
+                        "label": f"{self.workflow.label(node.id)}: {name}",
+                        "default": self.tab.answers.get(key),
+                    }
+                    if kind == "url":
+                        props["format"] = "url"
+                    answered, answer = interaction.answer(
+                        self, self.tab.name, interaction.ASK_WIDGETS[kind], props
+                    )
+                    if not answered:
+                        return None
+                    self.tab.answers[key] = str(answer)
+                    environment[f"TALKPIPE_{key}"] = str(answer)
+        return environment
+
+    def _on_asked(self, asked: str, widget: str, props: Any, tab: Tab) -> None:
+        """A run asks the user something."""
+        if widget == "line":  # a prompt source: typed under the output
+            if not tab.prompted:
+                tab.prompted = True
+                self._append_output(
+                    "Waiting for input: type a line below and press Enter. "
+                    "End input (or Stop) finishes the run.\n\n",
+                    tab,
+                )
+            if tab is self.tab:
+                self.prompt_row.setVisible(True)
+                self._set_prompt_active(True)
+            return
+        question = self.questions.get(widget)
+        if question is not None:
+            answer = question(dict(props), self)
+            answered = answer is not None
+        else:
+            answered, answer = interaction.answer(self, tab.name, widget, dict(props))
+        if answered:
+            tab.runner.reply(asked, answer)
+        else:
+            tab.runner.cancel(asked)
+
+    def _on_shown(self, key: str, widget: str, props: Any, tab: Tab) -> None:
+        """A run shows the user something."""
+        tab.dashboard.show_update(key, widget, dict(props))
+        if not tab.displayed:
+            tab.displayed = True
+            # where to look, unless a line is being waited for under the output
+            if tab is self.tab and not tab.runner.interactive:
+                self.tabs.setCurrentWidget(self.dashboards)
+
     def has_prompt(self) -> bool:
-        """True when a pipeline starts with the interactive ``prompt`` source."""
+        """True when a pipeline starts with the ``prompt`` source, whose
+        lines are typed under the output."""
         return any(
             chain[0].kind == "source" and chain[0].name == "prompt"
             for chain in self.workflow.chains()
@@ -1859,6 +1959,8 @@ class MainWindow(QMainWindow):
         self.prompt_line.clear()
         self._append_output(f"> {text}\n")
         self.runner.send_line(text)
+        # until the workflow has dealt with this line and asks for the next
+        self._set_prompt_active(False)
 
     def end_prompt_input(self) -> None:
         self.runner.end_input()
@@ -1901,9 +2003,14 @@ class MainWindow(QMainWindow):
             self._say("Add a source and some segments first.")
             return
         self.inspector.commit()
+        answers = self.ask_each_run()
+        if answers is None:
+            self._say("Not run: a question was cancelled.")
+            return
         self.tabs.setCurrentIndex(2)
         self.output.clear()
-        self.tab.printed = False
+        self.tab.dashboard.clear()
+        self.tab.printed = self.tab.displayed = self.tab.prompted = False
         stdin = None
         if self.needs_input():
             typed = self.input_box.toPlainText()
@@ -1912,8 +2019,8 @@ class MainWindow(QMainWindow):
         self.runner.run(
             self.script.text,
             stdin,
-            interactive=self.has_prompt(),
             modules=self.all_modules(),
+            environment=answers,
         )
         if stdin == "":
             self.tab.printed = True  # the silence is explained here
@@ -1921,12 +2028,6 @@ class MainWindow(QMainWindow):
                 "The input box is empty, so this workflow received no items. "
                 "Type its input under this output, one item per line, and "
                 "run again.\n\n"
-            )
-        if self.runner.interactive:
-            self._set_prompt_active(True)
-            self._append_output(
-                "Waiting for input: type a line below and press Enter. "
-                "End input (or Stop) finishes the run.\n\n"
             )
 
     def serve(self) -> None:
@@ -1967,6 +2068,7 @@ class MainWindow(QMainWindow):
             + ": each submission reaches the first step as an item with "
             "those values (Run ▸ Serve Settings changes the form).\n"
             + self.whole_submission_note(names[0])
+            + self.asking_note()
         )
 
     def whole_submission_note(self, field: str) -> str:
@@ -1987,6 +2089,23 @@ class MainWindow(QMainWindow):
             f"{self.workflow.label(first.id)} reads each whole submission (a "
             "dictionary of the form's fields), not the text typed: set its "
             f'field parameter, e.g. field="{field}", to give it one value.\n'
+        )
+
+    def asking_note(self) -> str:
+        """A line for the Serve output when a step asks the user something:
+        a served workflow has nobody at this window to answer."""
+        asking = [
+            self.workflow.label(node.id)
+            for chain in self.workflow.chains()
+            for node in chain
+            if getattr(self.component_for(node), "interacts", "") == "asks"
+        ]
+        if not asking:
+            return ""
+        return (
+            f"{', '.join(asking)} asks the user something, and a served "
+            "workflow has nobody to ask: it uses the step's default or its "
+            "configuration key, and fails without either.\n"
         )
 
     def served_url(self, tab: Tab | None = None) -> str:

@@ -1,33 +1,45 @@
-"""The process behind the Run button, fed lines the way the composer does."""
+"""The process behind the Run button, answered the way the composer does."""
 
-import io
+import json
+import os
+import socket
 import subprocess
 import sys
+import threading
 
-import pytest
-
-from talkpipe.app.composer import child
-from talkpipe.app.composer.runner import run_command
+from talkpipe.app.composer.runner import CHANNEL_VARIABLE, run_command
 
 
-def test_prompt_reads_the_lines_the_composer_sends(tmp_path):
+def test_prompt_asks_the_composer_for_its_lines(tmp_path):
     script = tmp_path / "workflow.script"
     script.write_text("INPUT FROM prompt | print", encoding="utf-8")
+    server = socket.create_server(("127.0.0.1", 0))
+    asked = []
+
+    def composer():
+        lines = [{"value": "first"}, {"value": "second"}, {"cancelled": True}]
+        connection, _ = server.accept()
+        with connection, connection.makefile("rwb") as f:
+            for line in f:
+                message = json.loads(line)
+                if message["op"] == "hello":
+                    answer = {"op": "welcome", "widgets": ["line"]}
+                else:
+                    asked.append(message["widget"])
+                    answer = {"op": "reply", "id": message["id"], **lines.pop(0)}
+                f.write(json.dumps(answer).encode() + b"\n")
+                f.flush()
+
+    threading.Thread(target=composer, daemon=True).start()
+    address = f"127.0.0.1:{server.getsockname()[1]}:token"
     result = subprocess.run(
         [sys.executable, *run_command(str(script), stdin=False)],
-        input="first\nsecond\n",
+        stdin=subprocess.DEVNULL,  # no terminal, as under the composer
         capture_output=True,
         text=True,
         timeout=120,
+        env={**os.environ, CHANNEL_VARIABLE: address},
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["first", "second"]
-
-
-def test_piped_session_never_touches_a_terminal(monkeypatch):
-    # Windows line ends, a last line with no line end, then the closed pipe.
-    monkeypatch.setattr(sys, "stdin", io.StringIO("one\r\n\ntwo"))
-    session = child._PipedSession(history=None)
-    assert [session.prompt("> ") for _ in range(3)] == ["one", "", "two"]
-    with pytest.raises(EOFError):
-        session.prompt("> ")
+    assert asked == ["line", "line", "line"]

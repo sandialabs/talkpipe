@@ -7,7 +7,13 @@ import pytest
 from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QInputDialog,
+    QLabel,
+    QMessageBox,
+)
 
 from talkpipe.app.composer import components
 from talkpipe.app.composer.app import main
@@ -49,6 +55,19 @@ def wait_for_runner(window, timeout_ms=60000):
     QTimer.singleShot(timeout_ms, loop.quit)
     if window.runner.is_running():
         loop.exec()
+
+
+def wait_until(condition, timeout_ms=60000):
+    """Let the window work until ``condition()`` holds."""
+    loop = QEventLoop()
+    poll = QTimer()
+    poll.timeout.connect(lambda: condition() and loop.quit())
+    poll.start(20)
+    QTimer.singleShot(timeout_ms, loop.quit)
+    if not condition():
+        loop.exec()
+    poll.stop()
+    assert condition()
 
 
 def test_adding_steps_builds_the_script(window):
@@ -344,13 +363,17 @@ def test_the_prompt_source_takes_typed_lines(window, app):
     assert window.input_box.isHidden()
     assert not window.prompt_line.isEnabled()
     window.run()
-    assert window.runner.interactive
-    assert window.prompt_line.isEnabled()
     for line in ("first line", "second line"):
+        # the run asks for each line when it is ready for it
+        wait_until(lambda: window.runner.interactive)
+        assert window.prompt_line.isEnabled()
         window.prompt_line.setText(line)
         window.send_prompt_line()
+        assert not window.prompt_line.isEnabled()
+    wait_until(lambda: window.runner.interactive)
     window.end_prompt_input()
     wait_for_runner(window)
+    assert "Waiting for input" in window.output.toPlainText()
     lines = window.output.toPlainText().splitlines()
     # each line is echoed as typed ("> ...") and then printed by the pipeline
     assert lines.count("first line") == 1
@@ -359,6 +382,125 @@ def test_the_prompt_source_takes_typed_lines(window, app):
     assert "\x1b" not in window.output.toPlainText()
     assert not window.prompt_line.isEnabled()
     assert window.run_action.isEnabled()
+
+
+def test_a_run_asks_in_dialogs_and_shows_on_the_dashboard(window, monkeypatch):
+    asked = []
+
+    def pick(parent, title, label, options, current, editable):
+        asked.append((label, list(options)))
+        return "0.75", True
+
+    monkeypatch.setattr(QInputDialog, "getItem", pick)
+    window.import_script(
+        'INPUT FROM askChoice[options="0.25,0.75", label="How full"]'
+        ' | cast[cast_type="float"] | progress[total=1] | gauge | showTable | print'
+    )
+    assert window.asking_note().startswith("askChoice asks the user")
+    window.run()
+    wait_for_runner(window)
+    assert asked == [("How full", ["0.25", "0.75"])]
+    assert "0.75" in window.output.toPlainText()
+    board = window.tab.dashboard
+    board.flush()
+    assert set(board.shown) == {"Progress", "Gauge", "Table"}
+    assert board.shown["Gauge"][1].value() == 750
+    assert board.shown["Progress"][1].count.text() == "1 of 1"
+    table = board.shown["Table"][1]
+    assert (table.rowCount(), table.item(0, 0).text()) == (1, "0.75")
+    assert window.tabs.currentWidget() is window.dashboards
+    assert board.empty.isHidden()
+    # the next run starts with an empty dashboard; a cancelled question
+    # ends the source without a failure
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *a: ("", False))
+    window.run()
+    wait_for_runner(window)
+    board.flush()
+    assert set(board.shown) == {"Progress"}  # nothing passed: it stays at 0
+    assert board.shown["Progress"][1].count.text() == "0 of 1"
+    assert "exit code" not in window.output.toPlainText()
+
+
+def test_the_dashboard_keeps_the_latest_value_and_every_row(window):
+    board = window.tab.dashboard
+    board.show_update("G", "gauge", {"value": 1, "high": 4})
+    board.show_update("G", "gauge", {"value": 3, "high": 4})
+    board.show_update("T", "table", {"columns": ["a"], "add": []})
+    board.show_update("T", "table", {"add": [[1]]})
+    board.show_update("T", "table", {"add": [[2]]})
+    board.show_update("Odd", "dial", {"text": "as text"})
+    assert board.shown == {}  # drawn at the next redraw, not per update
+    board.flush()
+    assert board.shown["G"][1].value() == 750
+    assert board.shown["T"][1].rowCount() == 2
+    assert board.shown["T"][1].horizontalHeaderItem(0).text() == "a"
+    assert board.shown["Odd"][1].text() == "as text"
+    board.clear()
+    assert board.shown == {}
+
+
+def test_a_path_parameter_is_chosen_or_asked_at_each_run(window, monkeypatch, tmp_path):
+    source, write = chain(window, "echo", "writeString")
+    source.params["data"] = "kept"
+    window.scene.select(write.id)
+    field = window.inspector.editors["fname"]
+    assert set(field.choices) == {
+        "file",
+        "folder",
+        "ask_open",
+        "ask_save",
+        "ask_folder",
+    }
+    assert window.inspector.editors["field"].choices == {}
+    chosen = tmp_path / "chosen.txt"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *a, **k: (str(chosen), "")
+    )
+    field.choices["file"].trigger()
+    assert write.params["fname"] == str(chosen)
+    field.choices["ask_save"].trigger()
+    assert write.params["fname"] == Reference(f"$ask_save_fname_{write.id}")
+    assert f"fname=$ask_save_fname_{write.id}" in window.script_view.toPlainText()
+    # asked when Run is pressed, and given to the run
+    asked = []
+
+    def save_dialog(parent, label, start, *rest, **more):
+        asked.append((label, start))
+        return str(tmp_path / "asked.txt"), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", save_dialog)
+    window.run()
+    wait_for_runner(window)
+    assert (tmp_path / "asked.txt").read_text() == "kept\n"
+    assert asked == [("writeString: fname", "")]
+    # the last answer is offered again; cancelling runs nothing
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda parent, label, start, *a, **k: (asked.append(start), ("", ""))[1],
+    )
+    window.run()
+    assert not window.runner.is_running()
+    assert asked[-1] == str(tmp_path / "asked.txt")
+
+
+def test_a_plugin_draws_a_widget_its_own_way(window):
+    class Dial(QLabel):
+        def show_props(self, props):
+            self.setText(f"dial at {props['angle']}")
+
+    window.composer.add_widget("dial", Dial)
+    window.composer.add_widget("year", lambda props, parent: 2031, kind="ask")
+    assert {"dial", "year", "gauge"} <= set(window.runner.widgets)
+    window.new_tab()
+    assert "dial" in window.runner.widgets  # a tab opened later knows it too
+    window._on_shown("D", "dial", {"angle": 30}, window.tab)
+    window.tab.dashboard.flush()
+    assert window.tab.dashboard.shown["D"][1].text() == "dial at 30"
+    answered = []
+    window.runner.reply = lambda asked, value: answered.append((asked, value))
+    window._on_asked("7", "year", {"label": "When"}, window.tab)
+    assert answered == [("7", 2031)]
 
 
 def test_without_type_information_everything_still_works(app, monkeypatch):

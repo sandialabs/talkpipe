@@ -14,6 +14,7 @@ from prompt_toolkit.history import FileHistory
 
 import talkpipe.chatterlang.registry as registry
 from talkpipe.chatterlang.registry import register_segment, register_source
+from talkpipe.pipe import interact
 from talkpipe.pipe.core import (
     AbstractSegment,
     AbstractSource,
@@ -182,6 +183,7 @@ class Log(AbstractSegment[Any, Any]):
 
 
 @register_source("prompt")
+@interact.declare_interaction("asks")
 @declare_io(emits=str)
 class Prompt(AbstractSource[str]):
     """A source that generates input from a prompt.
@@ -189,6 +191,9 @@ class Prompt(AbstractSource[str]):
     This source will generate input from a prompt until the user enters an EOF.
     It is for creating interactive pipelines.  It uses prompt_toolkit under the
     hood to provide a nice prompt experience.
+
+    Where something other than a terminal hosts the run (the ChatterLang
+    Composer), the line is asked for there instead.
 
     To enable error recovery (continue prompting after downstream errors), this source
     needs to actively consume the downstream pipeline with error handling. This is done
@@ -200,15 +205,26 @@ class Prompt(AbstractSource[str]):
         error_resilient: Annotated[
             bool, "If True, catches downstream errors and continues prompting"
         ] = True,
-        history_file: Annotated[str | None, "File to store prompt history"] = None,
+        history_file: Annotated[PathStr | None, "File to store prompt history"] = None,
     ):
         super().__init__()
         self.history_file = os.path.expanduser(history_file) if history_file else None
         history = FileHistory(self.history_file) if self.history_file else None
-        self.session: PromptSession[str] = PromptSession(history=history)
+        # prompt_toolkit wants a terminal; another host asks in its own way
+        self.session: PromptSession[str] | None = (
+            PromptSession(history=history)
+            if isinstance(interact.get_host(), interact.TerminalHost)
+            else None
+        )
         self.error_resilient = error_resilient
 
     def generate(self) -> Iterator[str]:
+        if self.session is None:
+            while True:
+                try:
+                    yield interact.ask("line", prompt="> ")
+                except interact.InteractionCancelled:
+                    return
         while True:
             try:
                 user_input = self.session.prompt("> ")
@@ -326,7 +342,7 @@ def _written_io(p: Params) -> IO:
 @segment()
 def writePickle(
     data: Iterable[Any],
-    fname: Annotated[str, "The name of the file to write"],
+    fname: Annotated[PathStr, "The name of the file to write"],
     field: Annotated[
         str | None, "Field to extract from each item before writing"
     ] = None,
@@ -381,7 +397,7 @@ def writePickle(
 @segment()
 def writeString(
     data: Iterable[Any],
-    fname: Annotated[str, "The name of the file to write"],
+    fname: Annotated[PathStr, "The name of the file to write"],
     field: Annotated[
         str | None, "Field to extract from each item before writing"
     ] = None,

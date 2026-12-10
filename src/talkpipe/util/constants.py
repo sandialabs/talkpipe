@@ -90,3 +90,8 @@ WORKBENCH_SUGGEST_MODEL = "workbench_suggest_model"
 
 # Start chatterlang_composer without its installed plugins
 COMPOSER_NO_PLUGINS = "composer_no_plugins"
+
+# Where a program that started this pipeline listens for its questions and
+# displays (talkpipe.pipe.interact). Read from the environment only
+# (``TALKPIPE_INTERACT``); the ChatterLang Composer sets it for a run.
+INTERACT = "interact"

@@ -378,6 +378,29 @@ class Composer(QObject):
         self._plugins_menu()[0].addAction(action)
         return action
 
+    def add_widget(
+        self, name: str, factory: Any, kind: Literal["show", "ask"] = "show"
+    ) -> None:
+        """Draw a widget of a running workflow in the window's own way.
+
+        A source or segment asks and shows through ``talkpipe.pipe.interact``
+        by widget name. One the window does not know arrives in its text
+        form (a line on the Dashboard, a box to type in); this gives ``name``
+        something better, in every tab, from the next run on.
+
+        For a display (``kind="show"``), ``factory()`` returns a ``QWidget``
+        with a method ``show_props(props)``, called with the properties (a
+        dictionary) each time the workflow updates it. It goes on the
+        Dashboard tab under its title.
+
+        For a question (``kind="ask"``), ``factory(props, parent)`` puts the
+        question (a dialog over ``parent``) and returns the answer, or
+        ``None`` when the user declines. It must be something JSON can carry.
+
+        Only data reaches either: a run cannot make the window run code.
+        """
+        self.window.add_widget(name, factory, kind)
+
     def _plugins_menu(self) -> tuple[QMenu, QAction]:
         """The Plugins menu, created when first needed, and the separator in
         it: the plugins' panes to show or hide go above the separator, the

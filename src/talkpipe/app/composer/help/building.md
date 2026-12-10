@@ -25,6 +25,9 @@ the script follows each keystroke.
 - `$name` reads a configuration value, `@name` a variable. Anything else is
   taken as text, a number or true/false according to the parameter's type.
 - The **⤢** button opens a large editor, for prompts and other long values.
+- The **…** button, on a parameter that is a file's path or a web address,
+  chooses a file or folder, or has the value asked each time you press Run.
+  See [Running and serving](topic:running).
 - When you attach a segment, the composer fills in `field` for you if the
   item has an obvious part to read (after `readFile`, `field="content"`).
   See [Items and fields](topic:data).

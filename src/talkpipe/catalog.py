@@ -25,6 +25,7 @@ from typing import Any, Literal
 from talkpipe.chatterlang import registry
 from talkpipe.pipe.check import CheckResult, check_of, run_check
 from talkpipe.pipe.core import effective_params
+from talkpipe.pipe.interact import interaction_of
 from talkpipe.pipe.signature import (
     IO,
     UNKNOWN,
@@ -79,7 +80,10 @@ class ComponentSignature:
     ``shape_params`` are the parameters the signature depends on: changing
     one of them can change what the component requires or emits.
     ``declared`` is False when the component says nothing about its types.
-    ``description`` is the first sentence of its docstring.
+    ``description`` is the first sentence of its docstring. ``interacts``
+    is ``"asks"`` for a component that asks the user something as it runs,
+    ``"shows"`` for one that shows them something
+    (``talkpipe.pipe.interact``), and empty for the rest.
     """
 
     name: str
@@ -89,6 +93,7 @@ class ComponentSignature:
     shape_params: tuple[str, ...] = ()
     declared: bool = True
     description: str = ""
+    interacts: str = ""
 
     def requires_text(self) -> str:
         """What the component needs of its input, in words."""
@@ -123,6 +128,7 @@ class ComponentSignature:
             "input": [_requirement_to_dict(r) for r in self.io.requires],
             "output": type_to_dict(self.io.emits),
             "description": self.description,
+            "interacts": self.interacts,
         }
 
 
@@ -296,6 +302,7 @@ def signature_of(
             read,
             declared=not signature.is_unknown,
             description=_description(cls),
+            interacts=interaction_of(cls),
         )
     raise _unknown(name, kind)
 
@@ -412,6 +419,7 @@ def _all(kind: Kind) -> list[ComponentSignature]:
                 read,
                 declared=not signature.is_unknown,
                 description=_description(cls),
+                interacts=interaction_of(cls),
             )
         )
     return out

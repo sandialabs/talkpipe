@@ -538,6 +538,72 @@ print(result.ok, result.message)
 
 Unit-test a check offline, with the client it calls replaced by a fake.
 
+### Asking the user and showing them things
+
+A source or segment that wants a file chosen, an address typed or a gauge drawn does not open a dialog or print a bar itself. It calls `ask` or `show` (`talkpipe.pipe.interact`), and the *host* of the process decides how that looks: a typed answer and a line of text in a terminal, a dialog and a display on the Dashboard in the [ChatterLang Composer](../api-reference/chatterlang-composer.md#what-a-run-asks-and-shows). The component is the same everywhere.
+
+```python
+from talkpipe import register_segment, segment
+from talkpipe.pipe import interact
+from talkpipe.pipe.interact import declare_interaction, show
+
+
+@register_segment("thermometer")
+@declare_interaction("shows")
+@segment()
+def thermometer(items, title: str = "Temperature"):
+    """Show each number on a gauge and pass it on."""
+    for item in items:
+        show(title, "gauge", value=item, low=-20, high=50)
+        yield item
+
+
+class Recorder(interact.InteractionHost):
+    """A host for this example: it keeps what it is shown."""
+
+    def __init__(self):
+        self.shown = []
+
+    def show(self, update):
+        self.shown.append((update.key, update.widget, update.props["value"]))
+
+
+recorder = Recorder()
+interact.set_host(recorder)
+print(list(thermometer()([18, 21])))  # [18, 21]
+print(recorder.shown)  # [('Temperature', 'gauge', 18), ('Temperature', 'gauge', 21)]
+interact.set_host(None)
+```
+
+- **`show(key, widget, **props)`** creates the display `key`, or updates it. It never waits and never fails the pipeline. The widgets that come with TalkPipe are `gauge` (`value`, `low`, `high`), `progress` (`done`, `total`), `value`, `text`, `table` (`columns` once, then `add`: a list of rows to append) and `image` (`path`, or base64 `data`).
+- **`ask(widget, key=None, default=None, **props)`** returns the answer. The widgets are `open_file`, `save_file`, `directory`, `text` (`format="url"` for a web address), `choice` (`options`) and `confirm`; all take a `label`. A user who declines (Cancel, Ctrl+D) raises `InteractionCancelled`: catch it and end the stream.
+- **Who answers.** In order: the configuration key named by `key` when it is set (`TALKPIPE_<key>` or `~/.talkpipe.toml`), which is how a run nobody attends is given its answers; the user; `default` when nobody is there to ask (no terminal). With none of the three, `ask` raises `NoOneToAsk`, naming the key. Give an asking component `key` and `default` parameters and pass them through, as `askFile` does.
+- **From a command line** everything goes to standard error, so standard output stays the pipeline's. Questions are typed lines (a path completes with Tab, a choice is a numbered list). A gauge or a progress count is redrawn on one line of a terminal and left out when the output is redirected; tables, text and values are printed.
+- **`@declare_interaction("asks" | "shows")`** goes above `@segment` / `@source` or on a class, like `@declare_io`. The catalog reports it (`catalog.signature_of(name).interacts`), so a tool knows before a run that the workflow will ask for something.
+- **The components that come with TalkPipe**: the sources `askFile`, `askUrl`, `askText` and `askChoice`, and the segments `gauge`, `progress`, `showTable`, `showImage` and `saveAs`. `prompt` asks its lines the same way when something other than a terminal hosts the run.
+
+A new kind of widget is declared once, with the text form every host can fall back on, in the module of the component that uses it:
+
+```python
+from datetime import date
+
+from talkpipe.pipe import interact
+
+interact.register_widget(
+    "date",
+    kind="ask",
+    to_text=lambda props: f"{props['label']} (YYYY-MM-DD): ",
+    parse=date.fromisoformat,
+)
+print(interact.widget_of("date").to_text({"label": "Due"}))  # Due (YYYY-MM-DD):
+```
+
+`parse` raises `ValueError` for an answer that will not do, and the question is put again. In a terminal that is all there is to it. The Composer shows a widget it does not know in this text form; a Composer plugin can draw it better with [`composer.add_widget`](../api-reference/chatterlang-composer.md#what-a-plugin-can-do).
+
+A new *host* (a notebook, a web page) is a subclass of `InteractionHost` with `ask(request)`, which waits and returns the answer or raises `InteractionCancelled`, and `show(update)`, which must not wait. The program that runs the pipeline installs it with `interact.set_host(host)`. Without one, a process started by the Composer finds the Composer through `TALKPIPE_INTERACT` in its environment, and any other uses the terminal.
+
+Unit-test an interactive component offline with a host like the `Recorder` above that answers from a list.
+
 ### Testing
 
 Unit-test `transform`/`generate` with small iterables. For integration tests, build a short pipeline with `compile(...)` or the pipe API and assert on `list(pipeline())`.

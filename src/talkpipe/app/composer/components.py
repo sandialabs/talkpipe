@@ -50,6 +50,8 @@ class Param:
     configured_by: str = ""
     #: What applies when that setting is empty too (a built-in timeout).
     configured_default: str = ""
+    #: "path" or "url" for text that is a file's path or a web address.
+    format: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,9 @@ class Component:
     #: The parameters its test of the outside service it relies on depends
     #: on; None when it has no such test (``talkpipe.pipe.check``).
     check_params: tuple[str, ...] | None = None
+    #: "asks" when it asks the user something as it runs, "shows" when it
+    #: shows them something (``talkpipe.pipe.interact``); else empty.
+    interacts: str = ""
 
     def param(self, name: str) -> Param | None:
         return next((p for p in self.params if p.name == name), None)
@@ -154,15 +159,25 @@ def _first_line(text: str) -> str:
 
 def _signature_text(
     name: str, kind: Kind, required: Iterable[str] = ()
-) -> tuple[str, str, bool]:
+) -> tuple[str, str, bool, str]:
+    """What the component requires and emits, whether it declares that, and
+    how it interacts with the user."""
     catalog = _catalog()
     if catalog is None:
-        return "", "", False
+        return "", "", False, ""
     try:
         signature = catalog.signature_of(name, kind)
     except Exception as e:
         logger.debug(f"No signature for {kind} {name}: {e}")
-        return "", "", False
+        return "", "", False, ""
+    described = _described(signature, kind, required)
+    # by name: older talkpipe releases say nothing about interaction
+    return (*described, getattr(signature, "interacts", ""))
+
+
+def _described(
+    signature: Any, kind: Kind, required: Iterable[str]
+) -> tuple[str, str, bool]:
     if not signature.declared:
         # declared, but as a function of a required parameter not given yet
         # (cast's cast_type): say so rather than "does not declare"
@@ -213,6 +228,7 @@ def load_components() -> tuple[Component, ...]:
                     bool(getattr(p, "required", False)),
                     getattr(p, "configured_by", "") or "",
                     getattr(p, "configured_default", "") or "",
+                    getattr(p, "format", "") or "",
                 )
                 for p in item.parameters
                 # older talkpipe lists **kwargs as a parameter
@@ -225,7 +241,7 @@ def load_components() -> tuple[Component, ...]:
             for name in names:
                 if not name or name in deprecated:
                     continue
-                requires, emits, declared = _signature_text(
+                requires, emits, declared, interacts = _signature_text(
                     name, kind, [p.name for p in params if p.required]
                 )
                 found[(kind, name)] = Component(
@@ -239,6 +255,7 @@ def load_components() -> tuple[Component, ...]:
                     declared,
                     accepts_extra,
                     _check_params(name, kind),
+                    interacts,
                 )
     return tuple(sorted(found.values(), key=lambda c: (c.kind, c.name.lower())))
 

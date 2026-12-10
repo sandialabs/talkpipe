@@ -32,6 +32,7 @@ from talkpipe.pipe.signature import (
     STR,
     UNKNOWN,
     MapOf,
+    PathStr,
     also_reads,
     declare_io,
 )
@@ -444,7 +445,7 @@ def FTSSearcher(index_path: str, reload_seconds: int = -1) -> Iterator[Any]:
 @segment(process_metadata=True)
 def indexFTS(
     items: Annotated[Iterable[Any], "Iterator of items to index"],
-    index_path: Annotated[str, "Path to the index file (an SQLite database)"],
+    index_path: Annotated[PathStr, "Path to the index file (an SQLite database)"],
     field_list: Annotated[
         str | None, "Comma-separated list of fields to index (e.g. 'a:b,c')"
     ] = None,
@@ -525,7 +526,7 @@ def indexFTS(
 @segment(process_metadata=True)
 def searchFTS(
     queries: Annotated[Iterable[Any], "Iterator of query strings"],
-    index_path: Annotated[str, "Path to the index file written by indexFTS"],
+    index_path: Annotated[PathStr, "Path to the index file written by indexFTS"],
     limit: Annotated[int, "Maximum number of results to return for each query"] = 100,
     all_results_at_once: Annotated[
         bool,

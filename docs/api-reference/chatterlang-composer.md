@@ -331,6 +331,8 @@ chatterlang_composer morning.tpgroup              # every workflow of the group
   Run, type in the line under the output and press Enter. Each line goes
   through the pipeline and its result appears above. "End input" tells the
   source you are done, so the workflow can finish; Stop also ends it.
+- **Questions and displays.** See
+  [What a run asks and shows](#what-a-run-asks-and-shows) below.
 - **Test** asks the outside service a step relies on whether it answers,
   without running the workflow. A step that parses and has every parameter
   set may still not work: the model is not pulled, the server is elsewhere,
@@ -651,6 +653,40 @@ forms compile its script instead (`compile(SCRIPT)`) and say why in a
 comment. A `$key` becomes `config["key"]` in Python, a note on how to pass
 it in the shell command, and an environment entry in the compose file.
 
+### What a run asks and shows
+
+A step can ask you something while the workflow runs, and show you
+something that changes as items pass.
+
+- **Questions** open a dialog when the step's turn comes: `askFile` (a file
+  or a folder), `askUrl`, `askText`, `askChoice`, and `saveAs`, which asks
+  where to save when its first item arrives. Cancel ends that step's part of
+  the run without an error.
+- **Displays** are drawn on the **Dashboard** tab beside Output: `gauge`,
+  `progress`, `showTable` and `showImage`, each passing its items on. A
+  display is known by its title (the step's `title` parameter) and is
+  updated in place, a few times a second however fast the items come. The
+  Dashboard is emptied when the next run starts.
+- **Ask each run.** A parameter that is a file's path or a web address has
+  a **…** button in the step's form. *Choose a file…* and *Choose a
+  folder…* fill it in now; *Ask each run* has the composer ask every time
+  Run is pressed, offering the last answer again. The parameter then holds a
+  configuration key (`$ask_save_fname_n2`), and the run is given the answer
+  under that key, so the exported script runs anywhere that key is set.
+- **Serve.** Nobody is at the window to answer a served workflow, so a step
+  that asks uses its `default` or its `key` there. Serve's output says so
+  when the workflow has such a step.
+
+These are ordinary sources and segments: from `chatterlang_script` the same
+workflow asks with typed lines and shows text, and a `key` parameter lets a
+configuration value answer in place of a person. Writing one of your own is
+described under
+[Asking the user and showing them things](../architecture/extending-talkpipe.md#asking-the-user-and-showing-them-things).
+
+A run reaches the window over a local connection that only that run is
+given the address and one-time token of. What crosses is data (a widget's
+name and its properties); the composer runs nothing a workflow sends.
+
 ### What a plugin can do
 
 Everything is on the `Composer` object (`talkpipe.app.composer.api`). Steps
@@ -664,7 +700,7 @@ raises `WorkflowError` with the reason and changes nothing.
 | **Read** | `script()`, `path()`, `steps()`, `step(id)`, `workflow()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)` |
 | **Edit** | `add_step(name, kind, after, params)`, `set_param(id, name, value)`, `set_params(id, {...})`, `remove_step(id)`, `link(up, down)`, `unlink(up, down)`, `select(id)`, `import_script(text, replace)`, `clear()`, `tidy()`, `undo()`, `redo()` |
 | **Run** | `run()`, `stop()`, `is_running()`, `output()` |
-| **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `say(text)` |
+| **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `add_widget(name, factory, kind)`, `say(text)` |
 | **Signals** | `changed`, `selection_changed(id)`, `run_started(mode)`, `run_output(text)`, `run_finished(mode, code)` |
 
 - `steps()` lists each step with its parameters, the ids of its inputs and
@@ -682,6 +718,12 @@ raises `WorkflowError` with the reason and changes nothing.
   beside the step's form; further `"column"` panes share that column as
   tabs. The user can move, float and close a pane like any panel, and show
   it again from the View menu or the Plugins menu.
+- `add_widget` draws a widget of a running workflow the plugin's way
+  instead of in its text form. For a display, `factory()` returns a
+  `QWidget` with a method `show_props(props)`, called with the properties
+  at each update; it goes on the Dashboard under its title. With
+  `kind="ask"`, `factory(props, parent)` puts the question and returns the
+  answer, or `None` when the user declines.
 - The window holds a workflow per tab, and all of this is about **the tab
   in front**: when the user changes tab, `changed` and `selection_changed`
   are emitted and every call reads and edits the workflow now shown. The

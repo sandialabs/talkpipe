@@ -4,22 +4,48 @@ A run uses talkpipe's ``chatterlang_script``; serving uses
 ``chatterlang_serve``, which puts the workflow behind a web form and a JSON
 endpoint. Either way the script goes to a child Python process, so a slow or
 crashing pipeline never takes the editor with it and can be stopped.
+
+A run can ask the user something and show them something
+(``talkpipe.pipe.interact``): its process connects back to the ``Runner``
+over a local socket named in its environment, and what it asks and shows
+arrives as the ``asked`` and ``shown`` signals. Only data crosses; nothing
+the process sends is executed.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import secrets
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
+from PySide6.QtNetwork import QHostAddress, QTcpServer, QTcpSocket
 
 from talkpipe.app.composer.child import RESULT_MARK
 
 _RUN = "from talkpipe.app.composer.child import main; main()"
+#: Where a run finds the composer (talkpipe.pipe.interact reads it).
+CHANNEL_VARIABLE = "TALKPIPE_INTERACT"
+#: The questions and displays the composer draws itself. A run sends any
+#: other widget in its text form.
+WIDGETS = (
+    "open_file",
+    "save_file",
+    "directory",
+    "text",
+    "line",
+    "choice",
+    "confirm",
+    "gauge",
+    "progress",
+    "value",
+    "table",
+    "image",
+)
 _SERVE = "from talkpipe.app.chatterlang_serve import go; go()"
 
 
@@ -75,15 +101,34 @@ class Runner(QObject):
     output = Signal(str)
     started = Signal(str)  # "run" or "serve"
     finished = Signal(str, int)  # mode, exit code
+    #: The run asks the user something: an id to answer with (``reply`` or
+    #: ``cancel``), the widget's name and its properties (a dictionary).
+    asked = Signal(str, str, object)
+    #: The run shows something, or updates it: the display's key, the
+    #: widget's name and its properties (a dictionary).
+    shown = Signal(str, str, object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.mode = ""
-        #: The running process is waiting for typed lines.
-        self.interactive = False
         #: The last process was ended by ``stop`` rather than on its own.
         self.stopped = False
+        #: The widgets a run is told the window draws; plugins add theirs.
+        self.widgets: list[str] = list(WIDGETS)
         self._temp_files: list[str] = []
+        self._server = QTcpServer(self)
+        self._server.newConnection.connect(self._connected)
+        self._token = ""
+        #: What each connection has sent of a line not yet complete; a
+        #: connection is listed once it has given the token.
+        self._partial: dict[QTcpSocket, bytes] = {}
+        self._greeted: set[QTcpSocket] = set()
+        #: The questions not yet answered: our id, to the connection that
+        #: asked and the id it gave.
+        self._questions: dict[str, tuple[QTcpSocket, str]] = {}
+        self._asked = 0
+        #: The id of the line a ``prompt`` source is waiting for, if any.
+        self._line: str | None = None
         self.process = QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         self.process.readyReadStandardOutput.connect(self._read)
@@ -110,11 +155,31 @@ class Runner(QObject):
                 os.unlink(path)
         self._temp_files = []
 
-    def _start(self, mode: str, arguments: list[str]) -> None:
+    @property
+    def interactive(self) -> bool:
+        """The running process is waiting for a typed line."""
+        return self._line is not None
+
+    def _start(
+        self,
+        mode: str,
+        arguments: list[str],
+        extra_environment: Mapping[str, str] | None = None,
+    ) -> None:
         environment = QProcessEnvironment.systemEnvironment()
         environment.insert("PYTHONUNBUFFERED", "1")
         # The pipes carry UTF-8 both ways; Windows would use its code page.
         environment.insert("PYTHONIOENCODING", "utf-8")
+        for name, value in (extra_environment or {}).items():
+            environment.insert(name, value)
+        environment.remove(CHANNEL_VARIABLE)
+        # a run may ask and show; a served workflow answers to its web form
+        if mode == "run" and self._server.listen(QHostAddress.SpecialAddress.LocalHost):
+            self._token = secrets.token_hex(16)
+            environment.insert(
+                CHANNEL_VARIABLE,
+                f"127.0.0.1:{self._server.serverPort()}:{self._token}",
+            )
         self.process.setProcessEnvironment(environment)
         self.mode = mode
         self.stopped = False
@@ -125,36 +190,119 @@ class Runner(QObject):
         self,
         script: str,
         stdin_text: str | None = None,
-        interactive: bool = False,
         modules: Sequence[str] = (),
+        environment: Mapping[str, str] | None = None,
     ) -> None:
         """Run ``script`` to completion.
 
         ``stdin_text`` feeds a workflow that starts with a segment, one input
-        item per line. ``interactive`` keeps the input open for a workflow
-        with a ``prompt`` source: send it lines with ``send_line`` and finish
-        with ``end_input``.
+        item per line. ``environment`` is added to the process's own. What
+        the run asks arrives through ``asked``; a ``prompt`` source's line is
+        answered with ``send_line`` and its input ended with ``end_input``.
         """
         if self.is_running():
             return
         path = self._write_script(script)
-        self._start("run", run_command(path, stdin_text is not None, modules))
+        self._start(
+            "run", run_command(path, stdin_text is not None, modules), environment
+        )
         if stdin_text is not None:
             self.process.write(stdin_text.encode("utf-8"))
-        self.interactive = interactive and stdin_text is None
-        if not self.interactive:
-            self.process.closeWriteChannel()
+        self.process.closeWriteChannel()
+
+    # -- what the run asks and shows ---------------------------------------
+
+    def _connected(self) -> None:
+        while (connection := self._server.nextPendingConnection()) is not None:
+            self._partial[connection] = b""
+            connection.readyRead.connect(lambda c=connection: self._receive(c))
+            connection.disconnected.connect(lambda c=connection: self._drop(c))
+
+    def _drop(self, connection: QTcpSocket) -> None:
+        if self._partial.pop(connection, None) is None:
+            return
+        self._greeted.discard(connection)
+        for asked, (asker, _) in list(self._questions.items()):
+            if asker is connection:
+                del self._questions[asked]
+                if asked == self._line:
+                    self._line = None
+        connection.abort()
+        connection.deleteLater()
+
+    def _tell(self, connection: QTcpSocket, message: dict[str, Any]) -> None:
+        connection.write(json.dumps(message, default=str).encode("utf-8") + b"\n")
+        connection.flush()
+
+    def _receive(self, connection: QTcpSocket) -> None:
+        if connection not in self._partial:
+            return
+        data = self._partial[connection] + bytes(connection.readAll().data())
+        *lines, self._partial[connection] = data.split(b"\n")
+        for line in lines:
+            try:
+                message = json.loads(line)
+                op = message["op"]
+            except (ValueError, TypeError, KeyError):
+                self._drop(connection)  # not a run of ours
+                return
+            if connection not in self._greeted:
+                if op != "hello" or message.get("token") != self._token:
+                    self._drop(connection)
+                    return
+                self._greeted.add(connection)
+                self._tell(connection, {"op": "welcome", "widgets": self.widgets})
+                continue
+            widget, props = str(message.get("widget", "")), message.get("props")
+            props = props if isinstance(props, dict) else {}
+            if op == "ask":
+                if not self.is_running():
+                    continue  # read after the process ended: nobody to tell
+                self._asked += 1
+                asked = str(self._asked)
+                self._questions[asked] = (connection, str(message.get("id", "")))
+                if widget == "line":
+                    self._line = asked
+                self.asked.emit(asked, widget, props)
+            elif op == "show":
+                self.shown.emit(str(message.get("key", "")), widget, props)
+
+    def _answer(self, asked: str, answer: dict[str, Any]) -> None:
+        if asked == self._line:
+            self._line = None
+        connection, their_id = self._questions.pop(asked, (None, ""))
+        if connection is not None:
+            self._tell(connection, {"op": "reply", "id": their_id, **answer})
+
+    def reply(self, asked: str, value: Any) -> None:
+        """Answer a question the run asked."""
+        self._answer(asked, {"value": value})
+
+    def cancel(self, asked: str) -> None:
+        """Decline to answer a question the run asked."""
+        self._answer(asked, {"cancelled": True})
 
     def send_line(self, text: str) -> None:
-        """Give an interactive run one line of input."""
-        if self.is_running() and self.interactive:
-            self.process.write((text + "\n").encode("utf-8"))
+        """Give a waiting ``prompt`` source one line of input."""
+        if self._line is not None:
+            self.reply(self._line, text)
 
     def end_input(self) -> None:
-        """Tell an interactive run there is no more input."""
-        if self.is_running() and self.interactive:
-            self.interactive = False
-            self.process.closeWriteChannel()
+        """Tell a waiting ``prompt`` source there is no more input."""
+        if self._line is not None:
+            self.cancel(self._line)
+
+    def _hang_up(self) -> None:
+        self._server.close()
+        for connection in list(self._partial):
+            # the process has ended: what it showed last may still be on
+            # its way
+            while connection.waitForReadyRead(20):
+                pass
+            self._receive(connection)
+            self._drop(connection)
+        self._questions.clear()
+        self._line = None
 
     def serve(
         self,
@@ -172,7 +320,6 @@ class Runner(QObject):
         """
         if self.is_running():
             return
-        self.interactive = False
         script_path = self._write_script(script)
         form_path = (
             self._write_temp(json.dumps(form_config, indent=2), ".json")
@@ -208,13 +355,14 @@ class Runner(QObject):
     def _done(self, code: int, _status: QProcess.ExitStatus) -> None:
         self._read()
         self._discard_script()
-        self.interactive = False
+        self._hang_up()
         self.finished.emit(self.mode, code)
 
     def _failed(self, error: QProcess.ProcessError) -> None:
         if error == QProcess.ProcessError.FailedToStart:
             self.output.emit("Could not start Python to run the workflow.\n")
             self._discard_script()
+            self._hang_up()
             self.finished.emit(self.mode, -1)
 
 

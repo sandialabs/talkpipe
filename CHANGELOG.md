@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **Sources and segments can ask the user something and show them
+  something, wherever the pipeline runs.** A component calls `ask` or `show`
+  (`talkpipe.pipe.interact`) and the host of the process decides how that
+  looks. In the ChatterLang Composer a question is a dialog and a display is
+  drawn on a new **Dashboard** tab beside Output; from a command line a
+  question is a typed line and a display is text on standard error, so
+  standard output stays the pipeline's.
+  - New sources `askFile`, `askUrl`, `askText` and `askChoice`, and new
+    segments `gauge`, `progress`, `showTable`, `showImage` and `saveAs`.
+  - An asking component takes a `key` and a `default`: a configuration
+    value under that key answers in place of a person, the default is used
+    when nobody is there to ask, and with neither the run fails saying
+    which key to set instead of waiting on a prompt nobody sees.
+  - `register_widget` declares a new kind of question or display with a
+    text form every host can use; a Composer plugin can draw it better with
+    `composer.add_widget`. `InteractionHost` and `set_host` are for a new
+    place to interact. `@declare_interaction` marks a component, and
+    `catalog.signature_of(...).interacts` reports it.
+  - In the Composer, the `prompt` source asks for its lines the same way.
+    It behaves as before in a terminal.
+- **A parameter that is a path or a web address can be chosen, or asked at
+  each run, in the Composer.** Such a parameter has a **…** button in the
+  step's form: choose a file or a folder, or pick *Ask each run* to get a
+  dialog every time Run is pressed. `catalog.parameters_of` reports a
+  parameter's `format` (`"path"`, `"url"` or empty), and the file-name
+  parameters of `writeString`, `writePickle`, `indexFTS`, `searchFTS` and
+  `prompt` are now annotated `PathStr`.
 - **The release process is split into preparation and publication.**
   RELEASING.md and the release checklist now separate what an agent does
   before a tag exists (changelog, tests, scans, build, fresh install, the

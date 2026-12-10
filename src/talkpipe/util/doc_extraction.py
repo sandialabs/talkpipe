@@ -42,6 +42,9 @@ class ParamSpec:
     configured_by: str = ""
     #: What applies when that key is not set either, as text; often empty.
     configured_default: str = ""
+    #: What the text of a ``str`` parameter is: ``"path"`` or ``"url"``
+    #: (``PathStr`` / ``UrlStr`` in its annotation); empty for any other.
+    format: str = ""
 
 
 @dataclass
@@ -94,6 +97,21 @@ def _split_annotated_string(annotation: str) -> tuple[str, str] | None:
         if isinstance(item, ast.Constant) and isinstance(item.value, str):
             return ast.unparse(inner), item.value
     return ast.unparse(inner), ""
+
+
+def _text_format(annotation: Any) -> str:
+    """The name of a ``Format`` marker anywhere in an annotation (``PathStr``,
+    ``UrlStr | None``); empty where there is none."""
+    from talkpipe.pipe.signature import Format
+
+    for extra in getattr(annotation, "__metadata__", ()):
+        if isinstance(extra, Format):
+            return extra.name
+    for inner in get_args(annotation):
+        found = _text_format(inner)
+        if found:
+            return found
+    return ""
 
 
 def _configured_by(annotation: Any) -> tuple[str, str]:
@@ -202,6 +220,7 @@ def extract_function_info(
                 required=param.default is param.empty,
                 configured_by=configured_by,
                 configured_default=configured_default,
+                format=_text_format(hints.get(param_name, param.annotation)),
             )
             params.append(param_info)
 
