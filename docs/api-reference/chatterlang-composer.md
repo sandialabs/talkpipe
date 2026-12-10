@@ -571,9 +571,14 @@ front when the composer opens, as a place to begin; the Selected step panel
 comes to the front when you click a step on the canvas. Close one and it stays listed in the View menu and
 the Plugins menu.
 
-**Recipes** lists starter workflows: ask a model, chat, summarize files,
-score and filter, a news feed digest, indexing documents and asking them
-questions, a fork, a loop with a variable. Pick one to read what it does and
+**Recipes** lists starter workflows. The first eight need no model, no
+service and no network, so they run as they are: filter and format numbers,
+tidy and deduplicate text, count words as you type, find files that mention
+a word, index files for word search and search them (`indexFTS` and
+`searchFTS`), a fork, a loop with a variable. The rest use a language
+model: ask a model, chat, summarize files, score and filter, a news feed
+digest, indexing documents and asking them questions, a fork, a loop with a
+variable. Pick one to read what it does and
 its script, then **Add to workflow** (or double-click) to put it below what
 is on the canvas, or **Replace workflow** to start from it. Either is one
 step for Edit ▸ Undo. A recipe that needs a component this install lacks

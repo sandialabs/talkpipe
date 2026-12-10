@@ -30,5 +30,6 @@ Items do not carry over from one pass to the next on their own. Use a
 variable: read it at the start of the pipeline in the frame and store into
 it at the end.
 
-The recipes *Two prompts side by side* and *Refine in a loop* show a fork
-and a loop with a variable.
+The recipes *Two branches side by side* and *Double in a loop* show a fork
+and a loop with a variable; *Two prompts side by side* and *Refine in a
+loop* do the same with a model.

@@ -29,7 +29,108 @@ class Recipe:
     script: str
 
 
+# The first recipes run as they are: no model, no service, no network.
+OFFLINE_RECIPES: tuple[Recipe, ...] = (
+    Recipe(
+        "Filter and format numbers",
+        "Needs no model. Keep the multiples of three from 1 to 20, work out "
+        "each one's square and print a sentence about it: a filter, a "
+        "computed field and a template.",
+        "INPUT FROM range[lower=1, upper=21]\n"
+        '| lambdaFilter[expression="item % 3 == 0"]\n'
+        '| toDict[field_list="_:n"]\n'
+        '| lambda[expression="n * n", set_as="square"]\n'
+        '| fillTemplate[template="{n} squared is {square}"]\n'
+        "| print",
+    ),
+    Recipe(
+        "Tidy and deduplicate text",
+        "Needs no model. Collapse runs of spaces, trim and lower-case each "
+        "line, then drop the lines already seen. Put your own lines in the "
+        "echo step, separated by semicolons.",
+        'INPUT FROM echo[data="  Hello,   world! ;hello, world!;Good  '
+        'morning", delimiter=";"]\n'
+        '| regexReplace[pattern="\\s+", replacement=" "]\n'
+        '| lambda[expression="item.strip().lower()"]\n'
+        "| distinctBloomFilter[capacity=1000, error_rate=0.01]\n"
+        "| print",
+    ),
+    Recipe(
+        "Count words as you type",
+        "Needs no model. Type a line under Output and read how many words "
+        "it has, then type the next: an interactive workflow to try before "
+        "a chat.",
+        "INPUT FROM prompt\n"
+        '| toDict[field_list="_:text"]\n'
+        '| lambda[expression="len(text.split())", set_as="words"]\n'
+        '| fillTemplate[template="{words} words: {text}"]\n'
+        "| print",
+    ),
+    Recipe(
+        "Find files that mention a word",
+        "Needs no model. Read every file a pattern matches (text, Markdown, "
+        "PDF, Word) and print the path of each one whose text contains the "
+        "word set in the isIn step.",
+        'INPUT FROM echo[data="docs/*.md"]\n'
+        "| listFiles[files_only=True]\n"
+        "| readFile\n"
+        '| isIn[field="content", value="pipeline"]\n'
+        '| print[field_list="source"]',
+    ),
+    Recipe(
+        "Index files for word search",
+        "Needs no model. Read files and store their text in a full-text "
+        "index, one SQLite file on disk. Run it once, then use Search your "
+        "files; run it again after the files change and each file's entry is "
+        "replaced.",
+        'INPUT FROM echo[data="docs/*.md"]\n'
+        "| listFiles[files_only=True]\n"
+        "| readFile\n"
+        '| indexFTS[index_path="./my_text_index", '
+        'field_list="content,source,title,id:doc_id"]\n'
+        '| print[field_list="source"]',
+    ),
+    Recipe(
+        "Search your files",
+        "Needs no model. Search the index the previous recipe builds: type "
+        "words under Output and read which files match, the best first. "
+        'Put a phrase in quotes ("data pipeline"), use OR and NOT, or end a '
+        "word with * to match its beginning.",
+        "INPUT FROM prompt\n"
+        '| searchFTS[index_path="./my_text_index", limit=5]\n'
+        '| formatItem[field_list="document.title:Title,document.source:File"]\n'
+        "| print",
+    ),
+    Recipe(
+        "Two branches side by side",
+        "Needs no model. A fork: every item goes to both branches, so the "
+        "same text comes out once in capitals and once reversed.",
+        'INPUT FROM echo[data="hello world"]\n'
+        "| fork(\n"
+        '  lambda[expression="item.upper()"],\n'
+        '  lambda[expression="item[::-1]"]\n'
+        ")\n"
+        "| print",
+    ),
+    Recipe(
+        "Double in a loop",
+        "Needs no model. A loop and a variable: a number is stored in @n, "
+        "doubled five times, then printed.",
+        'INPUT FROM echo[data="1"]\n'
+        '| cast[cast_type="int"]\n'
+        "| @n;\n"
+        "LOOP 5 TIMES {\n"
+        "  INPUT FROM @n\n"
+        "  | scale[multiplier=2]\n"
+        "  | @n\n"
+        "};\n"
+        "INPUT FROM @n\n"
+        "| print",
+    ),
+)
+
 RECIPES: tuple[Recipe, ...] = (
+    *OFFLINE_RECIPES,
     Recipe(
         "Ask a model",
         "Send one question to a language model and print the answer. Change "

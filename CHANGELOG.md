@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Composer recipes that need nothing set up.** The Recipes tab now
+  starts with eight workflows that use no model, no outside service and no
+  network, so they run as soon as they are on the canvas: *Filter and
+  format numbers*, *Tidy and deduplicate text*, *Count words as you type*,
+  *Find files that mention a word*, *Index files for word search* and
+  *Search your files* (full-text search with `indexFTS` and `searchFTS`),
+  *Two branches side by side* (a fork) and *Double in a loop* (a loop and
+  a variable). The recipes that use a model follow them, unchanged.
+
 - **Security: raised dependency floors** because advisories now cover the
   old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and
   `filelock>=4.3.0` (<4.3.0 has known advisories) in the `dev` and

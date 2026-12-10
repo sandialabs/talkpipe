@@ -12,8 +12,9 @@ at the bottom of the window.
 3. Double-click **print** under *Segments*. It is added after echo.
 4. Press **Run** (F5). The Output tab shows `hello` and `world`.
 
-Nothing here needs a language model. For one that does, open the **Recipes**
-tab on the right and add *Ask a model*; if it complains about a model, see
+Nothing here needs a language model, and neither do the first recipes in
+the **Recipes** tab on the right: add one and press Run. For a workflow that
+does use a model, add *Ask a model*; if it complains about a model, see
 [Models and settings](topic:models).
 
 ## What to read next

@@ -1,7 +1,9 @@
 """The plugins the composer comes with: recipes and export."""
 
+import os
 import shlex
 from importlib.metadata import entry_points
+from pathlib import Path
 
 import pytest
 import yaml
@@ -13,6 +15,8 @@ from talkpipe.app.composer.builtin import export as ex
 from talkpipe.app.composer.builtin import recipes
 from talkpipe.app.composer.importer import workflow_from_script
 from talkpipe.app.composer.ui.main_window import MainWindow
+from talkpipe.catalog import check_params
+from talkpipe.chatterlang import compile as compile_script
 from talkpipe.util.config import reset_config
 
 
@@ -68,6 +72,53 @@ def test_every_recipe_draws_without_problems(window, recipe):
     assert window.composer.problems() == []
 
 
+def named(name):
+    return next(recipe for recipe in recipes.RECIPES if recipe.name == name)
+
+
+PIPES = str(Path("docs", "pipes.md"))
+OTHER = str(Path("docs", "other.md"))
+
+# what each recipe that needs no model prints, given two files under docs/
+# and, for the two that read what is typed, one typed line
+OFFLINE_OUTPUT = {
+    "Filter and format numbers": [f"{n} squared is {n * n}" for n in range(3, 21, 3)],
+    "Tidy and deduplicate text": ["hello, world!", "good morning"],
+    "Count words as you type": ["3 words: moves items along"],
+    "Find files that mention a word": [str({"source": PIPES})],
+    "Index files for word search": [str({"source": OTHER}), str({"source": PIPES})],
+    "Search your files": ["Title: pipes.md", f"File: {PIPES}"],
+    "Two branches side by side": ["HELLO WORLD", "dlrow olleh"],
+    "Double in a loop": ["32"],
+}
+
+
+def test_the_recipes_that_need_no_model_come_first():
+    assert [recipe.name for recipe in recipes.OFFLINE_RECIPES] == list(OFFLINE_OUTPUT)
+    assert recipes.RECIPES[: len(OFFLINE_OUTPUT)] == recipes.OFFLINE_RECIPES
+    for recipe in recipes.OFFLINE_RECIPES:
+        assert recipe.summary.startswith("Needs no model.")
+        for kind, name in recipes.components_of(recipe):
+            assert check_params(name, kind) is None, name
+
+
+def test_the_recipes_that_need_no_model_run_as_they_are(tmp_path, monkeypatch, capsys):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "pipes.md").write_text("A pipeline moves items along.\n")
+    (docs / "other.md").write_text("Nothing about that here.\n")
+    monkeypatch.chdir(tmp_path)
+    for recipe in recipes.OFFLINE_RECIPES:
+        # a typed line stands in for the prompt, which needs a terminal
+        script = recipe.script.replace(
+            "INPUT FROM prompt", 'INPUT FROM echo[data="moves items along"]'
+        )
+        compile_script(script).as_function()()
+        out = capsys.readouterr().out.replace(f"{tmp_path}{os.sep}", "")
+        # sorted: a fork's branches print in either order
+        assert sorted(out.splitlines()) == sorted(OFFLINE_OUTPUT[recipe.name])
+
+
 def test_recipe_names_are_distinct():
     names = [recipe.name for recipe in recipes.RECIPES]
     assert len(set(names)) == len(names)
@@ -78,6 +129,7 @@ def test_a_recipe_is_added_below_and_undone_in_one_step(window):
     composer.import_script('INPUT FROM echo[data="mine"] | print', replace=True)
     before = composer.script()
     pane = recipes.RecipesPane(composer)
+    pane.listing.setCurrentRow(recipes.RECIPES.index(named("Ask a model")))
     pane.use(replace=False)
     assert composer.script().startswith(before + ";")
     assert len(composer.steps()) == 2 + 3
@@ -86,7 +138,7 @@ def test_a_recipe_is_added_below_and_undone_in_one_step(window):
 
 
 def test_a_recipe_says_what_is_not_installed():
-    recipe = recipes.RECIPES[0]
+    recipe = named("Ask a model")
     assert recipes.components_of(recipe) == [
         ("segment", "llmPrompt"),
         ("segment", "print"),

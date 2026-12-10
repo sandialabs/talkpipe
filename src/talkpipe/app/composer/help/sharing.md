@@ -2,9 +2,11 @@
 
 ## Recipes
 
-The **Recipes** tab holds small working workflows: ask a model, chat,
-summarize files, score items, index documents and ask questions of them, a
-fork, a loop. *Add to workflow* puts one beside what is on the canvas,
+The **Recipes** tab holds small working workflows. The first eight need no
+model: filter numbers, tidy text, count words, find and search files, a
+fork, a loop. The rest use one: ask a model, chat, summarize files, score
+items, index documents and ask questions of them, a fork, a loop.
+*Add to workflow* puts one beside what is on the canvas,
 *Replace workflow* starts over with it. Either is one Undo step. A recipe is
 a starting point: change its steps like any others.
 
