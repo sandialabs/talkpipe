@@ -78,9 +78,11 @@ def named(name):
 
 PIPES = str(Path("docs", "pipes.md"))
 OTHER = str(Path("docs", "other.md"))
+SQUARES = [str({"n": n, "square": n * n}) for n in range(1, 6)]
 
 # what each recipe that needs no model prints, given two files under docs/
-# and, for the two that read what is typed, one typed line
+# and, for the two that read what is typed, one typed line; nobody is there
+# to answer the ones that ask, so each gets its default
 OFFLINE_OUTPUT = {
     "Filter and format numbers": [f"{n} squared is {n * n}" for n in range(3, 21, 3)],
     "Tidy and deduplicate text": ["hello, world!", "good morning"],
@@ -90,6 +92,22 @@ OFFLINE_OUTPUT = {
     "Search your files": ["Title: pipes.md", f"File: {PIPES}"],
     "Two branches side by side": ["HELLO WORLD", "dlrow olleh"],
     "Double in a loop": ["32"],
+    "Greet by name": ["Hello, world!"],
+    "Pick from a list": ["hello world"],
+    "Count the words of a file you choose": [str({"source": "README.md", "words": 3})],
+    "Watch a gauge and a progress bar": [str(n * n) for n in range(1, 21)],
+    "Fill a table and save it": SQUARES,
+}
+
+# the components that ask or show, each used by a recipe that needs nothing
+SHOWN_OFFLINE = {
+    "askText",
+    "askChoice",
+    "askFile",
+    "progress",
+    "gauge",
+    "showTable",
+    "saveAs",
 }
 
 
@@ -107,6 +125,7 @@ def test_the_recipes_that_need_no_model_run_as_they_are(tmp_path, monkeypatch, c
     docs.mkdir()
     (docs / "pipes.md").write_text("A pipeline moves items along.\n")
     (docs / "other.md").write_text("Nothing about that here.\n")
+    (tmp_path / "README.md").write_text("Three words here.\n")
     monkeypatch.chdir(tmp_path)
     for recipe in recipes.OFFLINE_RECIPES:
         # a typed line stands in for the prompt, which needs a terminal
@@ -117,6 +136,17 @@ def test_the_recipes_that_need_no_model_run_as_they_are(tmp_path, monkeypatch, c
         out = capsys.readouterr().out.replace(f"{tmp_path}{os.sep}", "")
         # sorted: a fork's branches print in either order
         assert sorted(out.splitlines()) == sorted(OFFLINE_OUTPUT[recipe.name])
+    # the save dialog's default is where the rows went
+    assert (tmp_path / "squares.txt").read_text().splitlines() == SQUARES
+
+
+def test_recipes_that_need_no_model_ask_and_show():
+    used = {
+        name
+        for recipe in recipes.OFFLINE_RECIPES
+        for _kind, name in recipes.components_of(recipe)
+    }
+    assert used >= SHOWN_OFFLINE
 
 
 def test_recipe_names_are_distinct():

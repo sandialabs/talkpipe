@@ -15,6 +15,7 @@ TOPICS: tuple[tuple[str, str, str], ...] = (
     ("The composer", "building", "Building a workflow"),
     ("The composer", "flow", "Forks, loops and variables"),
     ("The composer", "running", "Running and serving"),
+    ("The composer", "asking", "What a run asks and shows"),
     ("The composer", "tabs", "Several workflows at once"),
     ("The composer", "models", "Models and settings"),
     ("The composer", "sharing", "Recipes, saving and export"),

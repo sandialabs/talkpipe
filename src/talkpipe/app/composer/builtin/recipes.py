@@ -127,6 +127,66 @@ OFFLINE_RECIPES: tuple[Recipe, ...] = (
         "INPUT FROM @n\n"
         "| print",
     ),
+    Recipe(
+        "Greet by name",
+        "Needs no model. A step that asks: a dialog wants your name when "
+        "you press Run, and the answer goes down the pipeline. From a "
+        "command line the question is a typed line; with nobody to ask, the "
+        "default answers.",
+        'INPUT FROM askText[label="What is your name?", default="world"]\n'
+        """| lambda[expression="'Hello, ' + item + '!'"]\n"""
+        "| print",
+    ),
+    Recipe(
+        "Pick from a list",
+        "Needs no model. Choose one of three styles in a dialog and read "
+        "the same words in that style. Put your own choices in the "
+        "askChoice step, separated by commas.",
+        'INPUT FROM askChoice[options="plain,loud,backwards", '
+        'label="How should it be said?", default="plain"]\n'
+        """| lambda[expression="'hello world'.upper() if item == 'loud' """
+        """else 'hello world'[::-1] if item == 'backwards' """
+        """else 'hello world'"]\n"""
+        "| print",
+    ),
+    Recipe(
+        "Count the words of a file you choose",
+        "Needs no model. A file dialog opens when you press Run; the file "
+        "you pick (text, Markdown, PDF, Word) is read and its word count is "
+        "put in a table on the Dashboard tab, beside Output.",
+        'INPUT FROM askFile[label="Choose a file to count", '
+        'patterns="*.md *.txt *.pdf *.docx", default="README.md"]\n'
+        "| readFile\n"
+        '| toDict[field_list="source,content"]\n'
+        '| lambda[expression="len(content.split())", set_as="words"]\n'
+        '| showTable[fields="source,words", title="Word count"]\n'
+        '| print[field_list="source,words"]',
+    ),
+    Recipe(
+        "Watch a gauge and a progress bar",
+        "Needs no model. Twenty numbers go by, a few each second. Open the "
+        "Dashboard tab, beside Output, to see the progress bar fill and the "
+        "gauge rise with each number's square.",
+        "INPUT FROM range[lower=1, upper=21]\n"
+        "| sleep[seconds=0.1]\n"
+        '| progress[total=20, title="Numbers done"]\n'
+        '| lambda[expression="item * item"]\n'
+        '| gauge[low=0, high=400, title="Latest square"]\n'
+        "| print",
+    ),
+    Recipe(
+        "Fill a table and save it",
+        "Needs no model. Each number and its square becomes a row of a "
+        "table on the Dashboard tab; a save dialog then asks where to write "
+        "the rows, one to a line. Cancel the dialog and nothing is written.",
+        "INPUT FROM range[lower=1, upper=6]\n"
+        '| toDict[field_list="_:n"]\n'
+        '| lambda[expression="n * n", set_as="square"]\n'
+        '| showTable[title="Squares"]\n'
+        '| saveAs[label="Save the squares as", patterns="*.txt", '
+        'default="./squares.txt"]\n'
+        "| print",
+    ),
 )
 
 RECIPES: tuple[Recipe, ...] = (

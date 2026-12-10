@@ -43,11 +43,10 @@ A component that relies on an outside service can say how to test it with
 `@declare_check`: the composer then shows the test mark on its steps. The
 extending guide has an example.
 
-A component can ask the user something or show them something with `ask`
-and `show` from `talkpipe.pipe.interact`: a dialog and a display on the
-Dashboard here, typed lines and text in a terminal. Annotate a parameter
-that is a file's path or a web address `PathStr` or `UrlStr`, and its field
-in the form gets the **…** button. The extending guide has examples of both.
+A component can ask or show something with `ask` and `show` from
+`talkpipe.pipe.interact`: a dialog and the Dashboard here, text in a
+terminal. A parameter annotated `PathStr` or `UrlStr` gets the **…** button.
+The extending guide has examples.
 
 ## Sharing it
 

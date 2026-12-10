@@ -22,6 +22,12 @@
     `catalog.signature_of(...).interacts` reports it.
   - In the Composer, the `prompt` source asks for its lines the same way.
     It behaves as before in a terminal.
+  - Five Composer recipes show them and need no model, no outside service
+    and no network: *Greet by name* (`askText`), *Pick from a list*
+    (`askChoice`), *Count the words of a file you choose* (`askFile`,
+    `showTable`), *Watch a gauge and a progress bar* (`progress`, `gauge`)
+    and *Fill a table and save it* (`showTable`, `saveAs`). The Composer's
+    help has a page on them, *What a run asks and shows*.
 - **A parameter that is a path or a web address can be chosen, or asked at
   each run, in the Composer.** Such a parameter has a **…** button in the
   step's form: choose a file or a folder, or pick *Ask each run* to get a

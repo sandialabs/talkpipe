@@ -15,27 +15,8 @@ one runs silently.
   line under the output and press Enter, as often as you like. *End input*
   finishes it.
 - **Stop** (Shift+F5) ends a run.
-
-## What a run asks and shows
-
-Some steps talk to you while the workflow runs.
-
-- **Questions.** `askFile`, `askUrl`, `askText`, `askChoice` and `saveAs`
-  open a dialog when their turn comes. Cancel ends that step's part of the
-  run without an error.
-- **Displays.** `gauge`, `progress`, `showTable` and `showImage` draw on the
-  **Dashboard** tab, beside Output, and pass their items on. Each display
-  has a title (the step's `title` parameter) and is updated in place; give
-  two gauges different titles to see both. The Dashboard keeps the last
-  run's displays until the next run starts.
-- **Ask each run.** A parameter that is a file's path or a web address has a
-  **…** button: choose a file or folder now, or pick *Ask each run* to be
-  asked every time you press Run. The value becomes a `$ask_…`
-  configuration key, so the same script still runs outside the composer
-  with that key set.
-
-The same steps work from a command line, where a question is a typed line
-and a display is text.
+- Some steps open a dialog or draw on the **Dashboard** tab: see
+  [What a run asks and shows](topic:asking).
 
 ## Serve (F6)
 
@@ -44,8 +25,9 @@ and a JSON endpoint, each submission going through the pipeline as one item.
 *Open in Browser* opens the page.
 
 A served workflow is a single pipeline that starts with a segment, because
-the submitted form is its input. Nobody is at this window to answer a served
-workflow's questions: a step that asks uses its `default` or its `key`. The first step reads a form field by name,
+the submitted form is its input. Nobody is there to answer a served
+workflow's questions: a step that asks uses its `default` or its `key`.
+The first step reads a form field by name,
 for example `llmPrompt[field="prompt"]`. **Serve Settings** (the arrow beside
 Serve) chooses the form's fields and title.
 

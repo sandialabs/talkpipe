@@ -424,8 +424,9 @@ Paste Script.
 ## Help
 
 **Help ▸ Composer Help** (F1) opens a window of short pages that stays open
-beside the composer: nine on the composer itself (a first pipeline, the
-window, building, forks and loops, running and serving, several workflows at
+beside the composer: ten on the composer itself (a first pipeline, the
+window, building, forks and loops, running and serving, what a run asks and
+shows, several workflows at
 once, models and settings, recipes and export, keyboard shortcuts) and seven on talkpipe (the ideas,
 ChatterLang on one page, items and fields, the components most workflows
 are made of, calling a workflow from Python, components of your own, and
@@ -573,11 +574,15 @@ front when the composer opens, as a place to begin; the Selected step panel
 comes to the front when you click a step on the canvas. Close one and it stays listed in the View menu and
 the Plugins menu.
 
-**Recipes** lists starter workflows. The first eight need no model, no
+**Recipes** lists starter workflows. The first thirteen need no model, no
 service and no network, so they run as they are: filter and format numbers,
 tidy and deduplicate text, count words as you type, find files that mention
 a word, index files for word search and search them (`indexFTS` and
-`searchFTS`), a fork, a loop with a variable. The rest use a language
+`searchFTS`), a fork, a loop with a variable, and five that
+[ask and show](#what-a-run-asks-and-shows): greet by name (`askText`), pick
+from a list (`askChoice`), count the words of a file you choose (`askFile`,
+`showTable`), watch a gauge and a progress bar (`progress`, `gauge`), fill a
+table and save it (`showTable`, `saveAs`). The rest use a language
 model: ask a model, chat, summarize files, score and filter, a news feed
 digest, indexing documents and asking them questions, a fork, a loop with a
 variable. Pick one to read what it does and
