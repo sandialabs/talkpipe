@@ -206,3 +206,29 @@ def test_ollama_execute_maps_max_tokens_to_num_predict(monkeypatch):
 
     assert adapter.execute("hi") == "ok"
     assert seen["options"] == {"temperature": 0.2, "num_predict": 1024}
+
+
+def test_ollama_asks_for_the_output_format_in_the_system_prompt(monkeypatch):
+    # Ollama's cloud models ignore the format schema sent with the request and
+    # answer in prose ("**Score:** 10/10 ..."), so the schema goes in the
+    # system prompt too.
+    from pydantic import BaseModel
+
+    class Score(BaseModel):
+        explanation: str
+        score: int
+
+    _patch_ollama_constructor(monkeypatch)
+    adapter = OllamaPromptAdapter(
+        model="gpt-oss:120b-cloud", system_prompt="Score it.", output_format=Score
+    )
+    system = adapter._system_message["content"]
+    assert system.startswith("Score it.\n\nRespond with only a JSON object")
+    assert '"score"' in system
+    assert '"explanation"' in system
+
+
+def test_ollama_leaves_the_system_prompt_alone_without_an_output_format(monkeypatch):
+    _patch_ollama_constructor(monkeypatch)
+    adapter = OllamaPromptAdapter(model="llama3.2", system_prompt="Be brief.")
+    assert adapter._system_message["content"] == "Be brief."

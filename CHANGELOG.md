@@ -110,6 +110,15 @@
     Composer's ask-and-show section. The ChatterLang reference points to
     the Composer instead of the deprecated Workbench.
 
+- **Structured answers from Ollama's cloud models.** `llmScore`,
+  `llmBinaryAnswer`, `llmExtractTerms` and any `llmPrompt` with an
+  `output_format` failed with a validation error ("Input should be an
+  object") on models such as `gpt-oss:120b-cloud`, which ignore the JSON
+  schema Ollama sends with the request and answer in prose or with a bare
+  number. With an `output_format`, the Ollama adapter now also asks for the
+  JSON object in the system prompt, as the Anthropic adapter already did.
+  This fixes the *Score and keep the best* recipe with those models.
+
 - **Security: raised dependency floors** because advisories now cover the
   old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and
   `filelock>=4.3.0` (<4.3.0 has known advisories) in the `dev` and
