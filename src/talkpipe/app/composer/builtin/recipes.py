@@ -79,15 +79,20 @@ OFFLINE_RECIPES: tuple[Recipe, ...] = (
     ),
     Recipe(
         "Index files for word search",
-        "Needs no model. Read files and store their text in a full-text "
-        "index, one SQLite file on disk. Run it once, then use Search your "
-        "files; run it again after the files change and each file's entry is "
-        "replaced.",
-        'INPUT FROM echo[data="docs/*.md"]\n'
+        "Needs no model. A dialog asks for a folder when you press Run; the "
+        "files in it (text, Markdown, PDF, Word) are read and their text is "
+        "stored in a full-text index, one SQLite file on disk. The Dashboard "
+        "tab, beside Output, counts the files found and the entries indexed "
+        "as it goes. Run it once, then use Search your files; run it again "
+        "after the files change and each file's entry is replaced.",
+        'INPUT FROM askFile[label="Choose a folder of files to index", '
+        'directory=True, default="docs"]\n'
         "| listFiles[files_only=True]\n"
+        '| progress[title="Files found"]\n'
         "| readFile\n"
         '| indexFTS[index_path="./my_text_index", '
         'field_list="content,source,title,id:doc_id"]\n'
+        '| progress[title="Entries indexed"]\n'
         '| print[field_list="source"]',
     ),
     Recipe(

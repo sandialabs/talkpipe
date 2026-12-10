@@ -30,6 +30,10 @@
     `showTable`), *Watch a gauge and a progress bar* (`progress`, `gauge`)
     and *Fill a table and save it* (`showTable`, `saveAs`). The Composer's
     help has a page on them, *What a run asks and shows*.
+  - *Index files for word search* asks for the folder to index (`askFile`
+    with `directory=True`) instead of reading a fixed `docs/*.md`, and
+    shows on the Dashboard how many files it has found and how many
+    entries it has indexed (`progress`).
 - **A parameter that is a path or a web address can be chosen, or asked at
   each run, in the Composer.** Such a parameter has a **…** button in the
   step's form: choose a file or a folder, or pick *Ask each run* to get a
