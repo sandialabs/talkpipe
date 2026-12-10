@@ -8,7 +8,7 @@ TalkPipe builds AI workflows as pipelines: chains of small steps that stream ite
 New to TalkPipe? Start here for installation, basic concepts, and your first pipeline.
 
 ### 🎨 [ChatterLang Composer](api-reference/chatterlang-composer.md)
-Prefer to build by drag and drop? The Composer is a desktop app for designing pipelines: place steps on a canvas, see which ones fit after the step you selected, fill in a form, test with Run, and export the script, Python or shell command for your application. Its Recipes tab has working starters, and the ChatterLang script is always shown beside the drawing (`pip install "talkpipe[composer]"`).
+Prefer to build by drag and drop? The Composer is a desktop app for designing pipelines: place steps on a canvas, see which ones fit after the step you selected, fill in a form, test with Run, and export the script, Python or shell command for your application. Its Recipes tab has working starters, and the ChatterLang script is always shown beside the drawing (`pip install "talkpipe[composer]"`). Steps can ask you for a file or a choice while a workflow runs and show a gauge, progress or a table on its Dashboard: see [What a run asks and shows](api-reference/chatterlang-composer.md#what-a-run-asks-and-shows).
 
 ### 🔎 [Declared input and output types](architecture/types.md)
 What each component takes and emits, the check that runs when a pipeline is put together, and `talkpipe.catalog`, which tells an editor or an AI agent which segments can come next and with which parameters.

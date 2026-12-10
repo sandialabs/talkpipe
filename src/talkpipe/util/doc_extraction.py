@@ -77,6 +77,17 @@ def _format_annotation(annotation: Any) -> str:
     return inspect.formatannotation(annotation)
 
 
+def _union_text(union: Any) -> str:
+    """``str | None`` for a union, also one of ``Annotated`` members such as
+    ``PathStr | None`` (whose format is reported on its own)."""
+    names = []
+    for member in get_args(union):
+        if get_origin(member) is Annotated:
+            member = get_args(member)[0]
+        names.append("None" if member is type(None) else _format_annotation(member))
+    return " | ".join(names)
+
+
 def _split_annotated_string(annotation: str) -> tuple[str, str] | None:
     """``("T", "desc")`` for the string ``'Annotated[T, "desc"]'``.
 
@@ -164,6 +175,8 @@ def _annotation_and_description(param: inspect.Parameter) -> tuple[str, str]:
                     annotation_str = (
                         type_arg.__name__
                         if hasattr(type_arg, "__name__") and not is_union
+                        else _union_text(type_arg)
+                        if is_union
                         else str(type_arg)
                     )
                     # Additional arguments are metadata (descriptions): look

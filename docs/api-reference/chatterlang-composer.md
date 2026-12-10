@@ -675,7 +675,7 @@ something that changes as items pass.
 - **Ask each run.** A parameter that is a file's path or a web address has
   a **…** button in the step's form. *Choose a file…* and *Choose a
   folder…* fill it in now; *Ask each run* has the composer ask every time
-  Run is pressed, offering the last answer again. The parameter then holds a
+  Run is pressed (and once when Serve is), offering the last answer again. The parameter then holds a
   configuration key (`$ask_save_fname_n2`), and the run is given the answer
   under that key, so the exported script runs anywhere that key is set.
 - **Serve.** Nobody is at the window to answer a served workflow, so a step
@@ -748,8 +748,9 @@ raises `WorkflowError` with the reason and changes nothing.
   steps only.
 - `CONST` values are filled in where they are used when a script is
   imported; the constants themselves are not kept.
-- Parameters are edited as text or true/false; there is no chooser for
-  parameters that take one of a fixed list of values.
+- Parameters are edited as text or true/false, and a path or web address
+  also has the **…** button; there is no chooser for parameters that take
+  one of a fixed list of values.
 - Run and Serve use the Python environment the composer itself runs in.
 
 ## Development

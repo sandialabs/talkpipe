@@ -95,6 +95,7 @@ Declaring types is optional: a component that declares nothing is simply not che
 - **Search Your Data** - Full-text search on SQLite (built in) and vector search on LanceDB
 - **Analyze Web Content** - Download web pages (respecting robots.txt), extract readable text, and summarize
 - **Build Data Pipelines** - Chain together data transformations, filtering, and analysis with Unix-like simplicity
+- **Ask and Show** - Have a pipeline ask for a file, a web address, some text or a choice (`askFile`, `askUrl`, `askText`, `askChoice`) and show a gauge, a progress bar, a table or an image as items pass (`gauge`, `progress`, `showTable`, `showImage`): dialogs and a Dashboard in the Composer, typed lines and text in a terminal — see [What a run asks and shows](docs/api-reference/chatterlang-composer.md#what-a-run-asks-and-shows)
 - **Deploy Anywhere** - Run in Jupyter notebooks, as Docker containers, as web APIs, or as standalone Python applications
 
 ## How TalkPipe Is Organized

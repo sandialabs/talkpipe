@@ -12,7 +12,7 @@ Some steps talk to you while the workflow runs.
   run's displays until the next run starts.
 - **Ask each run.** A parameter that is a file's path or a web address has a
   **…** button: choose a file or folder now, or pick *Ask each run* to be
-  asked every time you press Run. The value becomes a `$ask_…`
+  asked every time you press Run or Serve. The value becomes a `$ask_…`
   configuration key, so the same script still runs outside the composer
   with that key set.
 

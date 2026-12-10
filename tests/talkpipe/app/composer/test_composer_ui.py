@@ -484,6 +484,36 @@ def test_a_path_parameter_is_chosen_or_asked_at_each_run(window, monkeypatch, tm
     assert asked[-1] == str(tmp_path / "asked.txt")
 
 
+def test_serve_asks_what_is_asked_each_run(window, monkeypatch, tmp_path):
+    write = window.scene.add_component("segment", "writeString")
+    window.scene.select(write.id)
+    window.inspector.editors["fname"].choices["ask_save"].trigger()
+    key = f"ask_save_fname_{write.id}"
+    served = []
+    monkeypatch.setattr(
+        window.runner, "serve", lambda *a, **k: served.append(k["environment"])
+    )
+    answer = str(tmp_path / "served.txt")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (answer, ""))
+    window.serve()
+    # the server is given the answer, as a run is
+    assert served == [{f"TALKPIPE_{key}": answer}]
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: ("", ""))
+    window.serve()
+    assert len(served) == 1  # cancelled: nothing is served
+    assert "a question was cancelled" in window.statusBar().currentMessage()
+
+
+def test_a_run_emptied_by_a_cancelled_question_says_so(window, monkeypatch):
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("", False))
+    window.import_script('INPUT FROM askText[label="Name"] | print')
+    window.run()
+    wait_for_runner(window)
+    text = window.output.toPlainText()
+    assert "a question was cancelled" in text
+    assert "only where a pipeline reaches a print step" not in text
+
+
 def test_a_plugin_draws_a_widget_its_own_way(window):
     class Dial(QLabel):
         def show_props(self, props):

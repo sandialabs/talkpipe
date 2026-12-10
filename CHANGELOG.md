@@ -52,6 +52,29 @@
   *Search your files* (full-text search with `indexFTS` and `searchFTS`),
   *Two branches side by side* (a fork) and *Double in a loop* (a loop and
   a variable). The recipes that use a model follow them, unchanged.
+- **Smaller fixes to asking and showing.**
+  - The Composer's Serve asks the parameters set to *Ask each run*, once
+    when it is pressed, and gives the server the answers; such a workflow
+    used to fail to start with an unknown configuration value.
+  - A Composer run that prints nothing because a question was cancelled
+    says so, rather than suggesting the workflow lacks a print step.
+  - From a command line, a gauge and a progress count in the same run are
+    drawn side by side on the one line they share; the last one drawn used
+    to hide the others.
+  - `askChoice` names its choices when an answer will not do, typed or
+    from its configuration key (`'Green' is not a choice: type one of red,
+    green, blue, or its number from 1 to 3`).
+  - An optional path or web-address parameter, such as `askFile`'s
+    `default`, reads `str | None` in `chatterlang_reference_browser` and
+    in `catalog.parameters_of`, not its typing internals; its `format` key
+    says which it is.
+  - The README and the documentation hub point to the steps that ask and
+    show; the `chatterlang_script` reference has a section on them; and
+    *Extending TalkPipe* names their module for the Pipe API
+    (`talkpipe.pipe.interactive`), says what a host's `ask` is given, and
+    tests a component with a host that answers from a list.
+    *Declared input and output types* lists every key `parameters_of`
+    returns.
 
 - **Security: raised dependency floors** because advisories now cover the
   old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and

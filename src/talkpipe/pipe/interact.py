@@ -25,6 +25,7 @@ import contextlib
 import json
 import logging
 import os
+import shutil
 import socket
 import sys
 import threading
@@ -220,7 +221,10 @@ def _read_choice(text: str, props: dict[str, Any]) -> str:
         return typed
     if typed.isdigit() and 1 <= int(typed) <= len(options):
         return options[int(typed) - 1]
-    raise ValueError(f"Type a number from 1 to {len(options)}")
+    raise ValueError(
+        f"{typed!r} is not a choice: type one of {', '.join(options)}, or its "
+        f"number from 1 to {len(options)}"
+    )
 
 
 def _read_confirm(text: str, _props: dict[str, Any]) -> bool:
@@ -341,6 +345,8 @@ class TerminalHost(InteractionHost):
         self._live = False
         self._ended_at_exit = False
         self._last: dict[str, str] = {}
+        #: The latest text of each live display, drawn together on one line.
+        self._lines: dict[str, str] = {}
 
     @property
     def stdin(self) -> TextIO | None:
@@ -414,7 +420,11 @@ class TerminalHost(InteractionHost):
         if widget.live:
             # redrawn in place on a terminal; noise anywhere else
             if self._is_terminal(self.stderr):
-                self.stderr.write(f"\r{text}\x1b[K")
+                # every live display shares the line, side by side
+                self._lines[update.key] = text
+                width = shutil.get_terminal_size().columns - 1
+                line = "   ".join(self._lines.values())[:width]
+                self.stderr.write(f"\r{line}\x1b[K")
                 self.stderr.flush()
                 if not self._live and not self._ended_at_exit:
                     # the line is ended before the shell's prompt follows it

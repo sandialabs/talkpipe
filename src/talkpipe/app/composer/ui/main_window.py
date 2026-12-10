@@ -155,6 +155,8 @@ class Tab:
         #: This run has shown something / has been told how to type a line.
         self.displayed = False
         self.prompted = False
+        #: A question of this run was cancelled.
+        self.cancelled = False
 
         mono = QFont("monospace")
         mono.setStyleHint(QFont.StyleHint.Monospace)
@@ -1922,6 +1924,7 @@ class MainWindow(QMainWindow):
         if answered:
             tab.runner.reply(asked, answer)
         else:
+            tab.cancelled = True
             tab.runner.cancel(asked)
 
     def _on_shown(self, key: str, widget: str, props: Any, tab: Tab) -> None:
@@ -2011,6 +2014,7 @@ class MainWindow(QMainWindow):
         self.output.clear()
         self.tab.dashboard.clear()
         self.tab.printed = self.tab.displayed = self.tab.prompted = False
+        self.tab.cancelled = False
         stdin = None
         if self.needs_input():
             typed = self.input_box.toPlainText()
@@ -2048,6 +2052,11 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Cannot serve this workflow", problem)
             return
         self.inspector.commit()
+        # asked once, for the whole time the workflow is served
+        answers = self.ask_each_run()
+        if answers is None:
+            self._say("Not served: a question was cancelled.")
+            return
         self.tabs.setCurrentIndex(2)
         self.output.clear()
         form = self.form_config()
@@ -2059,6 +2068,7 @@ class MainWindow(QMainWindow):
             display_property=str(
                 self.workflow.serve_settings.get("display_property", "")
             ),
+            environment=answers,
         )
         names = [f["name"] for f in (form or {}).get("fields", [])] or ["prompt"]
         self._append_output(
@@ -2190,6 +2200,12 @@ class MainWindow(QMainWindow):
         self._told(what if code == 0 else f"{what} with exit code {code}", tab)
         if code != 0 and mode == "run":
             self._append_output(f"\n[exit code {code}]\n", tab)
+        elif mode == "run" and not tab.printed and tab.cancelled:
+            self._append_output(
+                "The run finished without printing anything: a question was "
+                "cancelled, which ends that step's part of the run.\n",
+                tab,
+            )
         elif mode == "run" and not tab.printed:
             # the Problems tab is the one of the workflow in front
             count = self.problems.count() if tab is self.tab else 0

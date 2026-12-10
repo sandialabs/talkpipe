@@ -98,6 +98,19 @@ def test_terminal_shows_text_and_redraws_a_gauge_only_on_a_terminal():
     assert screen.getvalue() == "\rLoad [##########..........] 0.5\x1b[K\nfinished\n"
 
 
+def test_live_displays_share_the_terminal_line(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "200")
+    screen = Terminal()
+    host = interact.TerminalHost(io.StringIO(), screen)
+    host.show(Show("Done", "progress", {"title": "Done", "done": 1, "total": 4}))
+    host.show(Show("Load", "gauge", {"title": "Load", "value": 0.5}))
+    host.show(Show("Done", "progress", {"title": "Done", "done": 2, "total": 4}))
+    # the progress count is not overwritten by the gauge
+    assert screen.getvalue().rsplit("\r", 1)[-1] == (
+        "Done: 2 of 4   Load [##########..........] 0.5\x1b[K"
+    )
+
+
 def test_an_answer_comes_from_the_key_then_the_user_then_the_default(monkeypatch, host):
     monkeypatch.setattr(interact, "get_config", lambda: {"colour": "2"})
     options = ["red", "green"]
@@ -113,7 +126,10 @@ def test_an_answer_comes_from_the_key_then_the_user_then_the_default(monkeypatch
     with pytest.raises(interact.NoOneToAsk, match="TALKPIPE_other"):
         interact.ask("text", key="other", label="Name")
     monkeypatch.setattr(interact, "get_config", lambda: {"colour": "9"})
-    with pytest.raises(ValueError, match="configuration key colour"):
+    with pytest.raises(
+        ValueError,
+        match="configuration key colour: '9' is not a choice: type one of red, green",
+    ):
         interact.ask("choice", key="colour", options=options)
 
 
@@ -313,3 +329,6 @@ def test_the_catalog_says_which_components_interact():
     assert formats["label"] == ""
     assert catalog.parameters_of("askUrl", "source")[-1]["format"] == "url"
     assert catalog.parameters_of("writeString")[0]["format"] == "path"
+    # an optional path reads like any optional text; its format is apart
+    default = catalog.parameters_of("askFile", "source")[-1]
+    assert (default["annotation"], default["format"]) == ("str | None", "path")

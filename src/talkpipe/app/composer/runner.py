@@ -312,11 +312,13 @@ class Runner(QObject):
         form_config: dict[str, Any] | None = None,
         title: str = "",
         display_property: str = "",
+        environment: Mapping[str, str] | None = None,
     ) -> None:
         """Serve ``script`` with talkpipe's web form and endpoint.
 
         ``form_config`` describes the form (talkpipe's form configuration);
-        without one talkpipe shows a single ``prompt`` field.
+        without one talkpipe shows a single ``prompt`` field. ``environment``
+        is added to the process's own.
         """
         if self.is_running():
             return
@@ -336,6 +338,7 @@ class Runner(QObject):
                 title=title,
                 display_property=display_property,
             ),
+            environment,
         )
 
     def stop(self) -> None:

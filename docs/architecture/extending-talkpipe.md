@@ -580,7 +580,7 @@ interact.set_host(None)
 - **Who answers.** In order: the configuration key named by `key` when it is set (`TALKPIPE_<key>` or `~/.talkpipe.toml`), which is how a run nobody attends is given its answers; the user; `default` when nobody is there to ask (no terminal). With none of the three, `ask` raises `NoOneToAsk`, naming the key. Give an asking component `key` and `default` parameters and pass them through, as `askFile` does.
 - **From a command line** everything goes to standard error, so standard output stays the pipeline's. Questions are typed lines (a path completes with Tab, a choice is a numbered list). A gauge or a progress count is redrawn on one line of a terminal and left out when the output is redirected; tables, text and values are printed.
 - **`@declare_interaction("asks" | "shows")`** goes above `@segment` / `@source` or on a class, like `@declare_io`. The catalog reports it (`catalog.signature_of(name).interacts`), so a tool knows before a run that the workflow will ask for something.
-- **The components that come with TalkPipe**: the sources `askFile`, `askUrl`, `askText` and `askChoice`, and the segments `gauge`, `progress`, `showTable`, `showImage` and `saveAs`. `prompt` asks its lines the same way when something other than a terminal hosts the run.
+- **The components that come with TalkPipe**: the sources `askFile`, `askUrl`, `askText` and `askChoice`, and the segments `gauge`, `progress`, `showTable`, `showImage` and `saveAs`, in `talkpipe.pipe.interactive` for the Pipe API (`from talkpipe.pipe.interactive import askFile, gauge`; `talkpipe.pipe.interact`, without the "ive", holds `ask`, `show` and the hosts). `prompt` asks its lines the same way when something other than a terminal hosts the run.
 
 A new kind of widget is declared once, with the text form every host can fall back on, in the module of the component that uses it:
 
@@ -600,9 +600,34 @@ print(interact.widget_of("date").to_text({"label": "Due"}))  # Due (YYYY-MM-DD):
 
 `parse` raises `ValueError` for an answer that will not do, and the question is put again. In a terminal that is all there is to it. The Composer shows a widget it does not know in this text form; a Composer plugin can draw it better with [`composer.add_widget`](../api-reference/chatterlang-composer.md#what-a-plugin-can-do).
 
-A new *host* (a notebook, a web page) is a subclass of `InteractionHost` with `ask(request)`, which waits and returns the answer or raises `InteractionCancelled`, and `show(update)`, which must not wait. The program that runs the pipeline installs it with `interact.set_host(host)`. Without one, a process started by the Composer finds the Composer through `TALKPIPE_INTERACT` in its environment, and any other uses the terminal.
+A new *host* (a notebook, a web page) is a subclass of `InteractionHost` with `ask(request)`, which waits and returns the answer or raises `InteractionCancelled`, and `show(update)`, which must not wait. A request has the `widget` asked for and its `props` (`label`, `default` when there is one, `options` for a choice, …); an update has the display's `key`, its `widget` and its `props`. The program that runs the pipeline installs it with `interact.set_host(host)`. Without one, a process started by the Composer finds the Composer through `TALKPIPE_INTERACT` in its environment, and any other uses the terminal.
 
-Unit-test an interactive component offline with a host like the `Recorder` above that answers from a list.
+Unit-test an interactive component offline with a host like the `Recorder` above, given an `ask` that answers from a list:
+
+```python
+from talkpipe.pipe import interact
+from talkpipe.pipe.interactive import askChoice
+
+
+class Answers(interact.InteractionHost):
+    """Answers each question with the next of a list."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.asked = []
+
+    def ask(self, request):
+        self.asked.append(request.props["label"])
+        return self.answers.pop(0)
+
+    def show(self, update):
+        pass
+
+
+interact.set_host(Answers("loud"))
+print(list(askChoice(options="plain,loud", label="Style")()))  # ['loud']
+interact.set_host(None)
+```
 
 ### Testing
 

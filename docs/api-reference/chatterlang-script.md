@@ -86,6 +86,17 @@ chatterlang_script \
 
 This feature is useful for parameterizing scripts without editing configuration files or script content. You can use `$key` for `model` and `source` on LLM segments (for example `llmPrompt[model=$default_model_name, source=$default_model_source]`). See [Model and source configuration](../guides/model-and-source-configuration.md).
 
+## Steps that ask and show
+
+A step such as `askFile`, `askText`, `askChoice` or `saveAs` asks its question as a typed line, and `gauge`, `progress`, `showTable` and `showImage` show what they show as text. Both use standard error, so standard output stays the pipeline's (a gauge or a progress count is redrawn on one line, and left out when standard error is not a terminal). With no terminal to type in (a scheduled job, a pipe into standard input), a step that asks takes its answer from its `key`, which can be given on the command line like any other configuration value, or uses its `default`; with neither, the run fails naming the key to set:
+
+```bash
+chatterlang_script --script 'INPUT FROM askText[label="Your name", key="name"] | print' --name Alice
+# Alice
+```
+
+See [What a run asks and shows](chatterlang-composer.md#what-a-run-asks-and-shows) for the same steps in the Composer.
+
 ## Troubleshooting
 
 ### Common Issues

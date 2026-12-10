@@ -655,7 +655,9 @@ that names a component nobody registered, raises `CompileError` at its line
 and column, as compiling it would. `catalog.parameters_of(name)` lists the parameters a
 component takes, one dictionary each with its `name`, `annotation` (type),
 `default`, `description` and `required`: what `chatterlang_reference_browser`
-shows. `catalog.emitted_type(upstream)` is the type an upstream emits, and
+shows. `format` is `"path"` or `"url"` for a parameter annotated `PathStr`
+or `UrlStr` (empty otherwise), and `configured_by` / `configured_default`
+name the configuration key a parameter left unset is read from. `catalog.emitted_type(upstream)` is the type an upstream emits, and
 `catalog.describe_candidates(candidates)` renders a list of candidates as
 text, one per line, for a prompt or a terminal:
 
