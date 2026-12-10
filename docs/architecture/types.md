@@ -649,7 +649,12 @@ for `can_precede("listFiles")` ends in `-> path`.
 
 `catalog.signature_of(name, **params)`, `catalog.sources()` and
 `catalog.segments()` describe single components, each with a one-line
-`description` (the first sentence of its docstring); every result has a
+`description` (the first sentence of its docstring) and `interacts`:
+`"asks"` for a component that asks the user something as it runs (`askFile`,
+`saveAs`, `prompt`), `"shows"` for one that shows them something (`gauge`,
+`showTable`), empty for the rest. A candidate from `can_follow` does not
+carry it, so a tool building a pipeline that will run unattended looks it up
+with `catalog.signature_of(candidate.name).interacts`. Every result has a
 `to_dict()` for JSON. A script passed as an upstream that does not parse, or
 that names a component nobody registered, raises `CompileError` at its line
 and column, as compiling it would. `catalog.parameters_of(name)` lists the parameters a

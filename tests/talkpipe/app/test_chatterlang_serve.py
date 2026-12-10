@@ -20,6 +20,7 @@ from talkpipe.app.chatterlang_serve import (
     load_form_config,
 )
 from talkpipe.chatterlang.compiler import CompileError
+from talkpipe.pipe import interact
 
 
 class TestFormField:
@@ -1006,6 +1007,29 @@ class TestUtilityFunctions:
 
 class TestMainFunction:
     """Test main entry point function."""
+
+    @pytest.fixture(autouse=True)
+    def _restore_the_interaction_host(self):
+        """go() installs the host a served workflow asks through."""
+        yield
+        interact.set_host(None)
+
+    @patch("talkpipe.app.chatterlang_serve.ChatterlangServer")
+    @patch("sys.argv", ["script.py"])
+    def test_go_never_asks_at_the_servers_terminal(
+        self, mock_server_class, monkeypatch
+    ):
+        """A step that asks takes its key or default, even when the server
+        was started from a terminal."""
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+        with (
+            patch("talkpipe.app.server_common.parse_unknown_args", return_value={}),
+            patch("talkpipe.app.server_common.add_config_values"),
+            patch("talkpipe.app.chatterlang_serve.load_script", return_value=None),
+        ):
+            go()
+        assert not interact.get_host().can_ask
+        assert interact.ask("text", label="Name", default="kept") == "kept"
 
     @patch("talkpipe.app.chatterlang_serve.ChatterlangServer")
     @patch("sys.argv", ["script.py"])

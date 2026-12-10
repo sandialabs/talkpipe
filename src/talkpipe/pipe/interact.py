@@ -72,6 +72,13 @@ class InteractionCancelled(Exception):
     """The user declined to answer: Cancel in a dialog, Ctrl+D at a prompt."""
 
 
+def _cancelled(widget: str, props: dict[str, Any]) -> InteractionCancelled:
+    """The exception for a question nobody answered, saying which one."""
+    return InteractionCancelled(
+        f"The question {props.get('label') or widget!r} was not answered (cancelled)."
+    )
+
+
 class NoOneToAsk(RuntimeError):
     """A question came up where nobody can answer it and it has no default."""
 
@@ -324,7 +331,12 @@ class InteractionHost:
     def ask(self, request: Ask) -> Any:
         """Put the question, wait, and return the answer. Raise
         :class:`InteractionCancelled` when the user declines."""
-        raise NotImplementedError
+        raise NotImplementedError(
+            f"{type(self).__name__} cannot put the question "
+            f"{request.props.get('label') or request.widget!r}: give it an ask "
+            "method, or set can_ask = False so a question is answered by its "
+            "key or its default."
+        )
 
     def show(self, update: Show) -> None:
         """Create or update a display. Must not wait for anything."""
@@ -400,7 +412,7 @@ class TerminalHost(InteractionHost):
             try:
                 text = self._read(widget.to_text(props), paths)
             except (EOFError, KeyboardInterrupt):
-                raise InteractionCancelled(request.widget) from None
+                raise _cancelled(request.widget, props) from None
             if not text.strip() and props.get("default") not in (None, ""):
                 return props["default"]
             try:
@@ -422,15 +434,16 @@ class TerminalHost(InteractionHost):
             if self._is_terminal(self.stderr):
                 # every live display shares the line, side by side
                 self._lines[update.key] = text
-                width = shutil.get_terminal_size().columns - 1
-                line = "   ".join(self._lines.values())[:width]
-                self.stderr.write(f"\r{line}\x1b[K")
-                self.stderr.flush()
-                if not self._live and not self._ended_at_exit:
+                self._draw()
+                if not self._ended_at_exit:
                     # the line is ended before the shell's prompt follows it
                     self._ended_at_exit = True
                     atexit.register(self.close)
-                self._live = True
+                    if self._is_terminal(sys.stdout) and not isinstance(
+                        sys.stdout, _OutputAboveLiveLine
+                    ):
+                        # an item printed would land on the end of the line
+                        sys.stdout = _OutputAboveLiveLine(self, sys.stdout)
             return
         if not text or (
             "add" not in update.props and self._last.get(update.key) == text
@@ -439,8 +452,49 @@ class TerminalHost(InteractionHost):
         self._last[update.key] = text
         self._write(text + "\n")
 
+    def _draw(self) -> None:
+        """Draw the live displays' line, in place of what it showed."""
+        width = shutil.get_terminal_size().columns - 1
+        line = "   ".join(self._lines.values())[:width]
+        self.stderr.write(f"\r{line}\x1b[K")
+        self.stderr.flush()
+        self._live = True
+
     def close(self) -> None:
         self._write("")
+        if isinstance(sys.stdout, _OutputAboveLiveLine) and sys.stdout.host is self:
+            sys.stdout = sys.stdout.stream
+
+
+class _OutputAboveLiveLine:
+    """Standard output while a live display's line is on the same terminal.
+
+    The line is erased before the output is written and drawn again below it
+    once the output ends a line, so a printed item does not land on the end
+    of the line.
+    """
+
+    def __init__(self, host: TerminalHost, stream: TextIO) -> None:
+        self.host = host
+        self.stream = stream
+        self._erased = False
+
+    def write(self, text: str) -> int:
+        host = self.host
+        if text and host._live:
+            host.stderr.write("\r\x1b[K")
+            host.stderr.flush()
+            host._live = False
+            self._erased = True
+        written = self.stream.write(text)
+        if self._erased and text.endswith("\n"):
+            self.stream.flush()
+            self._erased = False
+            host._draw()
+        return written
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.stream, name)
 
 
 class SocketHost(InteractionHost):
@@ -486,9 +540,9 @@ class SocketHost(InteractionHost):
                     break
         except (OSError, EOFError, ValueError):
             # whoever was listening has gone
-            raise InteractionCancelled(widget) from None
+            raise _cancelled(widget, props) from None
         if answer.get("cancelled"):
-            raise InteractionCancelled(widget)
+            raise _cancelled(widget, props)
         return answer.get("value")
 
     def ask(self, request: Ask) -> Any:
@@ -567,8 +621,9 @@ def ask(
     ``widget`` is the kind of question (``"open_file"``, ``"save_file"``,
     ``"directory"``, ``"text"``, ``"choice"``, ``"confirm"``, or one from
     :func:`register_widget`), ``props`` its properties (``label`` for all of
-    them; ``options`` for a choice; ``format="url"`` for text that must be a
-    web address; ``patterns`` such as ``"*.txt *.md"`` for a file).
+    them; ``options`` for a choice, a list or a comma-separated string;
+    ``format="url"`` for text that must be a web address; ``patterns`` such
+    as ``"*.txt *.md"`` for a file).
 
     The answer is, in this order: the value of the configuration key ``key``
     (``TALKPIPE_<key>`` or ``~/.talkpipe.toml``) when that is set, so a run
@@ -577,6 +632,9 @@ def ask(
     :class:`NoOneToAsk`. A user who declines raises
     :class:`InteractionCancelled`.
     """
+    if widget == "choice" and isinstance(props.get("options"), str):
+        # as askChoice takes them
+        props["options"] = [o.strip() for o in props["options"].split(",") if o.strip()]
     if key:
         preset = get_config().get(key)
         if preset not in (None, ""):
@@ -622,11 +680,18 @@ _C = TypeVar("_C")
 
 def declare_interaction(kind: Literal["asks", "shows"]) -> Callable[[_C], _C]:
     """Declare that a source or segment asks the user something or shows
-    them something, so a tool knows before running it.
+    them something, so a tool knows before running it. One that does both
+    declares ``"asks"``: that is what a tool needs to know before a run.
 
     Stack it above ``@segment`` / ``@source``, or put it on a class, as with
     ``declare_io``.
     """
+
+    if kind not in ("asks", "shows"):
+        raise ValueError(
+            f'declare_interaction takes "asks" or "shows", not {kind!r}. A '
+            'component that does both declares "asks".'
+        )
 
     def apply(component: _C) -> _C:
         component.__interaction__ = kind  # type: ignore[attr-defined]  # set on any class

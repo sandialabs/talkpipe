@@ -341,6 +341,13 @@ is sent back, which `/history` needs.
 - An exception in the script gets **500** with
   `{"detail": "Error processing data: <the error>"}` instead of the
   `status`/`data` shape of a success; the server keeps running.
+- A step that asks the user something (`askText`, `saveAs`, …) is never
+  asked at the server's terminal: whoever submits the form is the user, so
+  it takes the value of its `key` or its `default`, and with neither the
+  submission fails naming the key to set. Steps that show something
+  (`gauge`, `showTable`, …) write it as text on the server's standard error.
+  Each submission is a run of its own, so `saveAs` writes its file anew
+  every time.
 
 ## Web Interface Workflow
 

@@ -4,6 +4,7 @@ and segments built on them."""
 import io
 import json
 import socket
+import sys
 import threading
 
 import pytest
@@ -109,6 +110,45 @@ def test_live_displays_share_the_terminal_line(monkeypatch):
     assert screen.getvalue().rsplit("\r", 1)[-1] == (
         "Done: 2 of 4   Load [##########..........] 0.5\x1b[K"
     )
+
+
+def test_output_goes_above_a_live_line_on_the_same_terminal(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "200")
+    out, screen = Terminal(), Terminal()
+    monkeypatch.setattr("sys.stdout", out)
+    host = interact.TerminalHost(io.StringIO(), screen)
+    host.show(Show("Done", "progress", {"title": "Done", "done": 1, "total": 5}))
+    print("1")
+    # the line is erased before the item is printed, and drawn again below it
+    assert out.getvalue() == "1\n"
+    assert screen.getvalue() == "\rDone: 1 of 5\x1b[K\r\x1b[K\rDone: 1 of 5\x1b[K"
+    host.close()
+    assert sys.stdout is out
+
+
+def test_a_cancelled_question_names_itself():
+    with pytest.raises(InteractionCancelled, match="'Name' was not answered"):
+        terminal("").ask(Ask("text", {"label": "Name"}))
+
+
+def test_choice_options_may_be_a_comma_separated_string(monkeypatch, host):
+    host.answers = ["green"]
+    assert interact.ask("choice", label="Pick", options="red, green") == "green"
+    assert host.asked[0].props["options"] == ["red", "green"]
+    monkeypatch.setattr(interact, "get_config", lambda: {"colour": "2"})
+    assert interact.ask("choice", key="colour", options="red,green") == "green"
+
+
+def test_declarations_and_hosts_say_what_is_wrong():
+    with pytest.raises(ValueError, match='"asks" or "shows"'):
+        interact.declare_interaction("ask")  # type: ignore[arg-type]
+
+    class ShowsOnly(interact.InteractionHost):
+        def show(self, update):
+            pass
+
+    with pytest.raises(NotImplementedError, match="ShowsOnly cannot put"):
+        ShowsOnly().ask(Ask("text", {"label": "Name"}))
 
 
 def test_an_answer_comes_from_the_key_then_the_user_then_the_default(monkeypatch, host):

@@ -13,7 +13,7 @@ While the Pipe API requires Python programming knowledge, ChatterLang enables da
 
 ## The language at a glance
 
-Everything the language has, in one script. Save it as `glance.script` and run it with `chatterlang_script --script glance.script --greeting hello` (or paste it into `chatterlang_workbench`, with `greeting = "hello"` in `~/.talkpipe.toml`):
+Everything the language has, in one script. Save it as `glance.script` and run it with `chatterlang_script --script glance.script --greeting hello` (or paste it into the [ChatterLang Composer](../api-reference/chatterlang-composer.md) with **Paste Script** and press Run, with `greeting = "hello"` in `~/.talkpipe.toml`):
 
 ```chatterlang
 # A comment runs from `#` to the end of the line.
@@ -455,7 +455,7 @@ class UserSession:
 
 ## Example Scripts
 
-To try ChatterLang scripts and explore examples interactively, use the **ChatterLang Workbench** (`chatterlang_workbench`), whose built-in example library and editor are described in [ChatterLang Workbench](../api-reference/chatterlang-workbench.md).
+To try ChatterLang scripts and explore examples interactively, use the **[ChatterLang Composer](../api-reference/chatterlang-composer.md)** (`chatterlang_composer`): **Paste Script** draws a script and Run runs it, and its **Recipes** tab holds working examples, with and without a model. The browser-based [ChatterLang Workbench](../api-reference/chatterlang-workbench.md) is deprecated.
 
 ## Key Benefits
 

@@ -191,8 +191,9 @@ def showImage(
     field: Annotated[str, "Field holding the image; _ is the item itself"] = "_",
     title: Annotated[str, "The display's title"] = "Image",
 ) -> Iterator[Any]:
-    """Show the image of each item (a file path, bytes, or a loaded image)
-    and pass the item on. The latest image replaces the one before."""
+    """Show the image of each item (a file path, bytes, or an image that
+    loadImage read) and pass the item on. The latest image replaces the one
+    before."""
     for item in items:
         image = data_manipulation.extract_property(item, field, fail_on_missing=True)
         data = getattr(image, "data", image)
@@ -202,8 +203,8 @@ def showImage(
             show(title, "image", path=os.path.abspath(os.path.expanduser(data)))
         else:
             raise TypeError(
-                f"showImage needs a file path, bytes or a loaded image, "
-                f"not {type(image).__name__}"
+                f"showImage needs a file path, bytes or an image that loadImage "
+                f"read, not {type(image).__name__}"
             )
         yield item
 
@@ -225,7 +226,9 @@ def saveAs(
     and pass it on.
 
     The question is put when the first item arrives, so a run that produces
-    nothing asks nothing. When the user cancels, the run ends there.
+    nothing asks nothing. When the user cancels, the run ends there. The file
+    is written anew by each run: served, every submission is a run of its
+    own, so the file holds the latest submission's items.
     """
     f = None
     try:

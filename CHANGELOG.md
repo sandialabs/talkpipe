@@ -75,6 +75,34 @@
     tests a component with a host that answers from a list.
     *Declared input and output types* lists every key `parameters_of`
     returns.
+  - From a command line, output printed while a gauge or a progress count
+    is on the terminal goes above its line, which is drawn again below it;
+    the printed item used to land on the end of the line (`Done: 1 of 51`
+    for 1 of 5, then `1`).
+  - `chatterlang_serve` never asks a question at the server's terminal: a
+    step that asks takes its key or its default, as in a served Composer
+    workflow, instead of holding the request until someone typed at the
+    server.
+  - A question left unanswered by a component that does not catch
+    `InteractionCancelled` reports `The question 'Name' was not answered
+    (cancelled).` rather than the bare widget name (`Error: text`).
+  - `ask("choice", options=...)` takes the options as a comma-separated
+    string too, as `askChoice` does; such a string used to offer its
+    characters one by one.
+  - `@declare_interaction` refuses a word other than `"asks"` or `"shows"`
+    with a `ValueError`, rather than letting the component pass for one that
+    neither asks nor shows; a host without an `ask` method says what to add
+    (or to set `can_ask = False`) instead of a bare `NotImplementedError`.
+  - `showImage` says it takes an image that `loadImage` read where it said
+    "a loaded image", and `saveAs` says that each run, so each served
+    submission, writes its file anew.
+  - The documentation says what a served workflow does with steps that ask
+    and show (in the `chatterlang_serve` reference and the Composer's), how
+    to declare a display widget and a host with nobody to ask, which kind a
+    component that both asks and shows declares, where `interacts` is in
+    *Declared input and output types*, and the Pipe API import beside the
+    Composer's ask-and-show section. The ChatterLang reference points to
+    the Composer instead of the deprecated Workbench.
 
 - **Security: raised dependency floors** because advisories now cover the
   old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and

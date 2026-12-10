@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import functools
 import html
+import io
 import json
 import logging
 import secrets
@@ -41,6 +42,7 @@ from talkpipe.app.server_common import (
 )
 from talkpipe.chatterlang import compile, register_source
 from talkpipe.chatterlang.compiler import CompileError, log_type_warnings_only
+from talkpipe.pipe import interact
 from talkpipe.pipe.core import AbstractSource, describe_error
 from talkpipe.pipe.signature import declare_io
 from talkpipe.util.config import (
@@ -1066,6 +1068,11 @@ def go() -> None:
     title = args.title
     if title is None:
         title = (form_config or {}).get("title") or "JSON Data Receiver"
+
+    # Whoever submits the form is the user, never this terminal: a step that
+    # asks takes its key or its default (or fails naming the key) instead of
+    # holding the request until someone types at the server.
+    interact.set_host(interact.TerminalHost(stdin=io.StringIO()))
 
     receiver = ChatterlangServer(
         host=args.host,

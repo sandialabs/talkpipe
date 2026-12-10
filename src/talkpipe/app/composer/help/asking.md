@@ -8,8 +8,8 @@ Some steps talk to you while the workflow runs.
 - **Displays.** `gauge`, `progress`, `showTable` and `showImage` draw on the
   **Dashboard** tab, beside Output, and pass their items on. Each display
   has a title (the step's `title` parameter) and is updated in place; give
-  two gauges different titles to see both. The Dashboard keeps the last
-  run's displays until the next run starts.
+  two gauges different titles to see both. The Dashboard keeps them until
+  the next run; a served workflow's are text in Output.
 - **Ask each run.** A parameter that is a file's path or a web address has a
   **…** button: choose a file or folder now, or pick *Ask each run* to be
   asked every time you press Run or Serve. The value becomes a `$ask_…`
@@ -35,5 +35,5 @@ the key answers in place of a person; the default is used when nobody can be
 asked, as in a served workflow or a scheduled run. With neither, the run
 fails and names the key to set.
 
-To write a step of your own that asks or shows, see
+To write your own step that asks or shows, see
 [Components of your own](topic:extending).

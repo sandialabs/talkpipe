@@ -680,11 +680,16 @@ something that changes as items pass.
   under that key, so the exported script runs anywhere that key is set.
 - **Serve.** Nobody is at the window to answer a served workflow, so a step
   that asks uses its `default` or its `key` there. Serve's output says so
-  when the workflow has such a step.
+  when the workflow has such a step. A served workflow's displays come out
+  as text in Output, not on the Dashboard, and every submission is a run of
+  its own: `saveAs` writes its file anew each time, keeping the latest
+  submission's items.
 
 These are ordinary sources and segments: from `chatterlang_script` the same
 workflow asks with typed lines and shows text, and a `key` parameter lets a
-configuration value answer in place of a person. Writing one of your own is
+configuration value answer in place of a person. In Python they are
+`from talkpipe.pipe.interactive import askFile, gauge` (and the rest by the
+same names). Writing one of your own is
 described under
 [Asking the user and showing them things](../architecture/extending-talkpipe.md#asking-the-user-and-showing-them-things).
 
