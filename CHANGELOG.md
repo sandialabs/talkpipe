@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The release process is split into preparation and publication.**
+  RELEASING.md and the release checklist now separate what an agent does
+  before a tag exists (changelog, tests, scans, build, fresh install, the
+  Composer check, every step of every tutorial with a real model, the
+  documentation examples, the container) from what a person does (tag, push,
+  advance `stable`, publish). They also say where each kind of release may
+  be tagged: an alpha on `main` or a feature branch, a beta or release
+  candidate on `main` only, a final release on `main` with `stable` advanced
+  to it. Security hotfixes are unchanged.
 - **Composer recipes that need nothing set up.** The Recipes tab now
   starts with eight workflows that use no model, no outside service and no
   network, so they run as soon as they are on the canvas: *Filter and

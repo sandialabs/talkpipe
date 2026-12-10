@@ -1,26 +1,48 @@
 ---
 name: Release Checklist
-about: Steps for doing a new release
+about: Prepare a release (agent) and publish it (person)
 title: Release vX.Y.Z
 labels: ''
 assignees: ''
 
 ---
 
-- [ ] Update CHANGELOG
-- [ ] Commit all changes
-- [ ] Ensure unit tests pass in live environment
-- [ ] Merge into master
-- [ ] Run bandit and safety
-- [ ] Build docker images and make sure runnable unit tests pass
+- **Version:** vX.Y.Z
+- **Kind:** alpha | beta | release candidate | final
+- **Release branch:** main
+
+An alpha may be tagged on `main` or a feature branch; a beta or a release
+candidate on `main` only; a final release on `main`, with `stable` advanced
+to it. The steps are described in RELEASING.md.
+
+## Preparation (agent)
+
+Assign this issue to the agent. It works through these and reports here. It
+does not tag, push tags, move `stable` or publish.
+
+- [ ] Version, kind and branch agree; the branch is up to date and CI is green
+- [ ] CHANGELOG: `Unreleased` renamed to the version, merge request opened
+- [ ] Unit tests, the signature check, ruff and mypy pass
+- [ ] bandit and safety pass
+- [ ] sdist and wheel build with the release version and pass `twine check`
+        - SETUPTOOLS_SCM_PRETEND_VERSION=X.Y.Z python -m build
+- [ ] Wheel installs with `[all]` in a new environment and reports the version
+- [ ] In that environment, the Composer builds, runs and exports a pipeline that calls an LLM (echo → llmPrompt → print), and the exported script runs with chatterlang_script
+        - QT_QPA_PLATFORM=offscreen python scripts/composer_llm_check.py --model llama3.2 --source ollama --screenshot composer-check.png
+- [ ] Every step of all three tutorials in docs/tutorials run in order with a real model; each served step answered a request
+- [ ] Documentation examples pass with a model available
+        - pytest tests/test_doc_examples.py -v
+- [ ] Container image builds and its runnable unit tests pass
         - podman build --build-arg TALKPIPE_VERSION=X.Y.Z . -t talkpipe:experimental
           (without the build argument the image reports version 0.1.0)
-- [ ] Tag repository
-- [ ] Build whl files
-- [ ] Install whl file with `[all]` in new environment; in chatterlang_composer build a pipeline that calls an LLM (echo → llmPrompt → print), Run it, Export the script and run it with chatterlang_script
-        - headless: QT_QPA_PLATFORM=offscreen python scripts/composer_llm_check.py --model llama3.2 --source ollama --screenshot composer-check.png
-- [ ] Run examples in the tutorials
-- [ ] Push code to repo
-- [ ] Make sure everything passes on github
-- [ ] Push tags to repo
-- [ ] Create a release on github
+- [ ] Report posted here, with the publication commands filled in
+
+## Publication (person)
+
+- [ ] Report and merge request reviewed; merge request merged
+- [ ] CI green on the merge commit
+- [ ] Tag created and pushed
+- [ ] Final release only: `stable` advanced to the tag
+- [ ] Branch, tag (and `stable`) pushed to GitHub; everything passes there
+- [ ] Release created on GitHub (marked as a pre-release unless final)
+- [ ] `pip install talkpipe==X.Y.Z` and the published image report the version
