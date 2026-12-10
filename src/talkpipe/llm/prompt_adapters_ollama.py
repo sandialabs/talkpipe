@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 from pydantic import BaseModel
@@ -37,6 +38,15 @@ class OllamaPromptAdapter(AbstractLLMPromptAdapter):
         timeout: float | None = None,
         max_tokens: int | None = None,
     ):
+        if output_format is not None and system_prompt is not None:
+            # Some models, Ollama's cloud models among them, ignore the format
+            # schema sent with the request and answer in prose; asking in the
+            # prompt as well gets the JSON object from them.
+            system_prompt += (
+                "\n\nRespond with only a JSON object that matches this JSON "
+                f"schema, with no other text:\n"
+                f"{json.dumps(output_format.model_json_schema())}"
+            )
         super().__init__(
             model,
             "ollama",

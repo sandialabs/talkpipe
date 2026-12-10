@@ -30,6 +30,10 @@
     `showTable`), *Watch a gauge and a progress bar* (`progress`, `gauge`)
     and *Fill a table and save it* (`showTable`, `saveAs`). The Composer's
     help has a page on them, *What a run asks and shows*.
+  - *Index files for word search* asks for the folder to index (`askFile`
+    with `directory=True`) instead of reading a fixed `docs/*.md`, and
+    shows on the Dashboard how many files it has found and how many
+    entries it has indexed (`progress`).
 - **A parameter that is a path or a web address can be chosen, or asked at
   each run, in the Composer.** Such a parameter has a **…** button in the
   step's form: choose a file or a folder, or pick *Ask each run* to get a
@@ -105,6 +109,15 @@
     *Declared input and output types*, and the Pipe API import beside the
     Composer's ask-and-show section. The ChatterLang reference points to
     the Composer instead of the deprecated Workbench.
+
+- **Structured answers from Ollama's cloud models.** `llmScore`,
+  `llmBinaryAnswer`, `llmExtractTerms` and any `llmPrompt` with an
+  `output_format` failed with a validation error ("Input should be an
+  object") on models such as `gpt-oss:120b-cloud`, which ignore the JSON
+  schema Ollama sends with the request and answer in prose or with a bare
+  number. With an `output_format`, the Ollama adapter now also asks for the
+  JSON object in the system prompt, as the Anthropic adapter already did.
+  This fixes the *Score and keep the best* recipe with those models.
 
 - **Security: raised dependency floors** because advisories now cover the
   old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and
