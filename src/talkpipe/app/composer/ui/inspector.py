@@ -59,10 +59,8 @@ def configured_value(param: Param) -> str | None:
     show (a secret only as being set); None when it gives nothing."""
     if not param.configured_by:
         return None
-    value = get_config().get(param.configured_by)
-    if value is None or str(value) == "":
-        return None
-    return shown(param.configured_by, value)
+    # shown() gives "" for a value that is missing or empty
+    return shown(param.configured_by, get_config().get(param.configured_by)) or None
 
 
 def configured_note(params: Iterable[Param]) -> str:
@@ -94,7 +92,7 @@ def param_hint(param: Param, note: str = "") -> str:
     Rich text, so a long description wraps instead of making one wide line.
     """
     about = param.description or _USUAL.get(param.name, "")
-    lines = [html.escape(about or "talkpipe has no description of this parameter.")]
+    about = html.escape(about or "talkpipe has no description of this parameter.")
     facts = []
     if param.annotation:
         facts.append(f"Type: {html.escape(param.annotation)}")
@@ -104,23 +102,19 @@ def param_hint(param: Param, note: str = "") -> str:
         facts.append("Required: the step cannot run without it.")
     if param.configured_by:
         value = configured_value(param)
-        key = html.escape(param.configured_by)
-        facts.append(
-            f"Left empty, it is read from the setting {key}, "
-            + (
-                f"now {html.escape(value)}."
-                if value is not None
-                else (
-                    f"which is not set, so {html.escape(param.configured_default)} "
-                    "is used."
-                    if param.configured_default
-                    else "which is not set (Edit ▸ Settings)."
-                )
+        if value is not None:
+            state = f"now {html.escape(value)}."
+        elif param.configured_default:
+            state = (
+                f"which is not set, so {html.escape(param.configured_default)} is used."
             )
-        )
+        else:
+            state = "which is not set (Edit ▸ Settings)."
+        key = html.escape(param.configured_by)
+        facts.append(f"Left empty, it is read from the setting {key}, {state}")
     if note:
         facts.append(html.escape(note))
-    hint = f"<p><b>{html.escape(param.name)}</b><br>{lines[0]}</p>"
+    hint = f"<p><b>{html.escape(param.name)}</b><br>{about}</p>"
     if facts:
         hint += "<p>" + "<br>".join(facts) + "</p>"
     return f"<qt>{hint}</qt>"
@@ -186,7 +180,6 @@ class ParamText(QWidget):
         button.setText("…")
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(button)
-        entries: list[tuple[str, str]] = []
         if format == "path":
             button.setToolTip("Choose a file or folder, or have it asked at each run")
             self.choices["file"] = menu.addAction("Choose a file…", self.choose_file)
@@ -248,8 +241,7 @@ class ParamText(QWidget):
             self.edit.setText(text)
 
     def edit_large(self) -> None:
-        dialog = TextDialog(self.name, self.text(), self.window())
-        self.dialog = dialog
+        self.dialog = dialog = TextDialog(self.name, self.text(), self.window())
         dialog.accepted.connect(lambda: self._take(dialog.text()))
         dialog.open()
 
@@ -350,12 +342,10 @@ class Inspector(QWidget):
             self.form.removeRow(0)
         self.editors = {}
         self._annotations = {}
-        has_node = node is not None
         for widget in (self.types, self.params_title, self.form_host):
-            widget.setVisible(has_node)
-        self.issues.setVisible(False)
-        self.suggest.setVisible(False)
-        self.configured.setVisible(False)
+            widget.setVisible(node is not None)
+        for widget in (self.issues, self.suggest, self.configured):
+            widget.setVisible(False)
         if node is None:
             self.title.setText("Nothing selected")
             self.summary.setText(
@@ -505,8 +495,7 @@ class Inspector(QWidget):
         """Type ``text`` into a parameter's editor, as a user would."""
         editor = self.editors[name]
         if isinstance(editor, QComboBox):
-            index = editor.findText(text)
-            editor.setCurrentIndex(max(index, 0))
+            editor.setCurrentIndex(max(editor.findText(text), 0))
         elif isinstance(editor, ParamText):
             editor.setText(text)
             editor.finished.emit()
@@ -544,12 +533,11 @@ class Inspector(QWidget):
         )
         self.issues.setVisible(bool(issues))
         self.issues.setText("\n\n".join(issues))
-        pending = {
+        self._suggestion = pending = {
             name: value
             for name, value in (suggestion or {}).items()
             if self.node.params.get(name) != value
         }
-        self._suggestion = pending
         self.suggest.setVisible(bool(pending))
         if pending:
             self.suggest.setText(f"Use {suggestion_text(pending)}")

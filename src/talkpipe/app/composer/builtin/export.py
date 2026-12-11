@@ -59,6 +59,8 @@ EMPTY = "There is nothing to export yet: add a source and some segments."
 _CONFIG_KEY = re.compile(r"\$([A-Za-z][A-Za-z0-9_]*)")
 _VARIABLE = re.compile(r"@[A-Za-z_][A-Za-z0-9_]*")
 _BUILTINS = frozenset(dir(builtins))
+#: The options of a fork the pipe API takes, besides its mode.
+_FORK_OPTIONS = {"max_queue_size", "num_threads"}
 
 
 def identifier(name: str) -> str:
@@ -94,8 +96,7 @@ def config_keys(workflow: Workflow) -> list[str]:
     found: dict[str, None] = {}
     for node in (*workflow.nodes.values(), *workflow.loops.values()):
         for value in node.params.values():
-            match = _CONFIG_KEY.fullmatch(value) if isinstance(value, str) else None
-            if match and isinstance(value, Reference):
+            if isinstance(value, Reference) and (match := _CONFIG_KEY.fullmatch(value)):
                 found.setdefault(match.group(1))
     return list(found)
 
@@ -169,8 +170,7 @@ def _location(node: Node) -> tuple[str, str]:
 def _value(value: Any, imports: _Imports) -> str:
     """A parameter's value as Python source."""
     if isinstance(value, Reference):
-        key = _CONFIG_KEY.fullmatch(value)
-        if key:
+        if key := _CONFIG_KEY.fullmatch(value):
             imports.name("talkpipe.util.config", "get_config")
             return f"config[{key.group(1)!r}]"
         if _VARIABLE.fullmatch(value):
@@ -200,10 +200,7 @@ def _fork(node: Node, branches: list[Run], imports: _Imports, indent: str) -> st
     options = {k: v for k, v in node.params.items() if v is not None}
     # ChatterLang's fork broadcasts unless told otherwise
     chosen = str(options.pop("mode", "broadcast")).upper()
-    if chosen not in ("BROADCAST", "ROUND_ROBIN") or set(options) - {
-        "max_queue_size",
-        "num_threads",
-    }:
+    if chosen not in ("BROADCAST", "ROUND_ROBIN") or set(options) - _FORK_OPTIONS:
         raise _NoPipeForm("the fork has options the pipe API does not take")
     inner = indent + "    "
     lines = [f"{fork}("]
@@ -254,38 +251,42 @@ def _loaders(workflow: Workflow, imports: _Imports) -> list[str]:
     ]
 
 
-def _building(workflow: Workflow) -> tuple[list[str], list[str], list[str]]:
-    """The import lines, what the file sets up once, and the statements
-    that leave the pipeline in ``pipeline``: with the pipe API where the
-    workflow allows it, else by compiling its script."""
+def _compiling(workflow: Workflow) -> tuple[_Imports, list[str], str]:
+    """New imports, the lines loading the workflow's extra modules, and the
+    statement that compiles ``SCRIPT`` into ``pipeline``."""
     imports = _Imports()
     once = _loaders(workflow, imports)
-    body: list[str] = []
+    compiler = imports.name("talkpipe.chatterlang", "compile")
+    return imports, once, f"pipeline = {compiler}(SCRIPT)"
+
+
+def _building(workflow: Workflow) -> tuple[list[str], list[str]]:
+    """The import lines, and the statements that set up what the file needs
+    and leave the pipeline in ``pipeline``: with the pipe API where the
+    workflow allows it, else by compiling its script."""
+    imports = _Imports()
+    body = _loaders(workflow, imports)
     try:
         expression = _pipe_form(workflow, imports)
     except _NoPipeForm as reason:
         # start again so the classes the pipe form got as far as are not
         # left imported and unused
-        imports = _Imports()
-        once = _loaders(workflow, imports)
-        compiler = imports.name("talkpipe.chatterlang", "compile")
-        script = workflow_script(workflow).text
-        once += [
+        imports, body, compiling = _compiling(workflow)
+        body += [
             f"# The workflow is compiled from its script, because {reason}.",
-            f"SCRIPT = {_script_literal(script)}",
+            f"SCRIPT = {_script_literal(workflow_script(workflow).text)}",
+            compiling,
         ]
-        body.append(f"pipeline = {compiler}(SCRIPT)")
     else:
         if ("talkpipe.util.config", "get_config") in imports.names:
             body.append("config = get_config()")
         body.append(f"pipeline = (\n    {expression}\n)")
-    return imports.lines(), once, body
+    return imports.lines(), body
 
 
 def python_module(workflow: Workflow, name: str = "workflow") -> str:
     """A Python file that builds the workflow's pipeline and runs it."""
-    imports, once, body = _building(workflow)
-    body = [*once, *body]
+    imports, body = _building(workflow)
     if takes_input(workflow):
         imports.insert(0, "import sys\n")
         run = [
@@ -325,14 +326,7 @@ def python_function(
     (a workflow that starts with a source takes nothing either way).
     ``single_out``: it returns the one item emitted instead of a list.
     """
-    imports = _Imports()
-    once = _loaders(workflow, imports)
-    compiler = imports.name("talkpipe.chatterlang", "compile")
-    body = [
-        f"SCRIPT = {_script_literal(workflow_script(workflow).text)}",
-        "",
-        f"pipeline = {compiler}(SCRIPT)",
-    ]
+    imports, once, compiling = _compiling(workflow)
     fed = takes_input(workflow)
     single_in = single_in and fed
     options = [
@@ -369,7 +363,9 @@ def python_function(
             "",
             *_config_notes(workflow),
             "# The workflow, as its ChatterLang script.",
-            *body,
+            f"SCRIPT = {_script_literal(workflow_script(workflow).text)}",
+            "",
+            compiling,
             "",
             *options,
             f"run = pipeline.as_function({arguments})",
@@ -393,7 +389,6 @@ def python_function(
 
 def shell_command(workflow: Workflow) -> str:
     """The ``chatterlang_script`` command that runs the workflow."""
-    script = workflow_script(workflow).text
     lines = ["#!/bin/sh"]
     stdin = takes_input(workflow)
     if stdin:
@@ -406,7 +401,7 @@ def shell_command(workflow: Workflow) -> str:
     if stdin:
         command.append("--stdin")
     command += [f"--load-module {shlex.quote(m)}" for m in workflow.modules]
-    command.append(f"--script {shlex.quote(script)}")
+    command.append(f"--script {shlex.quote(workflow_script(workflow).text)}")
     return "\n".join(lines) + "\n" + " \\\n  ".join(command) + "\n"
 
 
@@ -464,18 +459,16 @@ def compose_service(workflow: Workflow, name: str = "workflow") -> str:
         lines += ["    ports:", f'      - "127.0.0.1:{port}:{port}"']
     if mounts:
         lines += ["    volumes:", *(f"      - {_yaml(mount)}" for mount in mounts)]
+    variables = [f"TALKPIPE_{key.upper()}" for key in config_keys(workflow)]
     environment = [
         "      # where the models are, for example:",
         "      # TALKPIPE_DEFAULT_MODEL_SOURCE: ollama",
         "      # TALKPIPE_OLLAMA_SERVER_URL: http://host.containers.internal:11434",
+        *(f"      {variable}: ${{{variable}}}" for variable in variables),
     ]
-    keys = config_keys(workflow)
-    for key in keys:
-        variable = f"TALKPIPE_{key.upper()}"
-        environment.append(f"      {variable}: ${{{variable}}}")
     lines += (
         ["    environment:", *environment]
-        if keys
+        if variables
         else [
             "    # environment:",
             *(line.replace("      # ", "    #   ", 1) for line in environment),
@@ -569,8 +562,7 @@ class ExportPane(QWidget):
 
     def chosen_name(self) -> str:
         """The name typed, else the workflow's file name, else "workflow"."""
-        typed = self.name.text().strip()
-        if typed:
+        if typed := self.name.text().strip():
             return typed
         path = self.composer.path()
         return Path(path).stem if path else "workflow"
