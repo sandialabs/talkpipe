@@ -6,6 +6,9 @@ import pytest
 from talkpipe.chatterlang.compiler import compile
 from talkpipe.operations.thread_ops import ThreadedQueue, threadedSegment
 from talkpipe.pipe import core
+from talkpipe.pipe.basic import Debounce, ToList
+from talkpipe.pipe.io import echo
+from talkpipe.pipe.metadata import Flush
 
 
 def test_single_producer_single_consumer():
@@ -267,3 +270,51 @@ def test_threadedSegment_stops_producer_when_consumer_abandons():
     time.sleep(0.2)
     assert len(produced) == stopped_at
     assert stopped_at < 100
+
+
+# A step that reads its input on a thread of its own, followed by another step
+# (the bypass() wrapper used to fail there and the stream came out empty).
+
+
+@pytest.mark.parametrize("step", ["threaded", "debounce[debounce_seconds=0.2]"])
+def test_thread_reading_step_mid_pipeline_chatterlang(step):
+    script = compile(f'INPUT FROM echo[data="a,b"] | {step} | toList')
+    assert list(script()) == [["a", "b"]]
+
+
+@pytest.mark.parametrize(
+    "make_step", [threadedSegment, lambda: Debounce(debounce_seconds=0.2)]
+)
+def test_thread_reading_step_mid_pipeline_pipe_api(make_step):
+    pipeline = echo(data="x,y") | make_step() | ToList()
+    assert list(pipeline()) == [["x", "y"]]
+    # ...and written without a Pipeline on the left
+    assert list((make_step() | ToList())(["x", "y"])) == [["x", "y"]]
+
+
+@pytest.mark.parametrize(
+    "make_step", [threadedSegment, lambda: Debounce(debounce_seconds=0.2)]
+)
+def test_thread_reading_step_passes_signals_on(make_step):
+    @core.segment(process_metadata=True)
+    def collect(items):
+        yield from items
+
+    pipeline = make_step() | collect()
+    result = list(pipeline(["a", Flush(), "b"]))
+    assert [x for x in result if not core.is_metadata(x)] == ["a", "b"]
+    assert sum(core.is_metadata(x) for x in result) == 1
+
+
+@pytest.mark.parametrize(
+    "make_step", [threadedSegment, lambda: Debounce(debounce_seconds=0.2)]
+)
+def test_thread_reading_step_raises_upstream_failure(make_step):
+    def failing():
+        yield "a"
+        raise ValueError("upstream broke")
+
+    with pytest.raises(ValueError, match="upstream broke"):
+        list((make_step() | ToList())(failing()))
+    with pytest.raises(ValueError, match="upstream broke"):
+        list(make_step()(failing()))

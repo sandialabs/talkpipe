@@ -47,6 +47,9 @@ class QueueConsumer:
             # Termination sentinel received: unregister and stop iteration.
             self.active = False
             self.parent._unregister_consumer_queue(self.consumer_id)
+            if self.parent._errors:
+                # A producer failed: raise it here rather than end quietly.
+                raise self.parent._errors[0]
             raise StopIteration
 
         self.personal_queue.task_done()
@@ -83,6 +86,8 @@ class ThreadedQueue:
         self._lock = threading.RLock()
         # A unique sentinel object for termination.
         self._sentinel = object()
+        # Exceptions raised by producers, re-raised to the consumers.
+        self._errors: list[BaseException] = []
 
     def _register_consumer_queue(
         self, consumer_id: str, consumer_queue: queue.Queue[Any]
@@ -138,6 +143,8 @@ class ThreadedQueue:
                     if not self.active.is_set():
                         break
                     self._broadcast_item(item)
+            except Exception as e:
+                self._errors.append(e)
             finally:
                 with self._lock:
                     self._active_producers.pop(producer_id, None)

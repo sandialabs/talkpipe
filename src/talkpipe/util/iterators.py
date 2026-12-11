@@ -1,3 +1,4 @@
+from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
@@ -48,6 +49,14 @@ def bypass(
       items in the order they appear in the original stream, while maintaining lazy
       evaluation and avoiding the need to buffer the entire stream.
 
+    Threads:
+      A handler may read its items on a thread of its own (``debounce`` and
+      ``threaded`` do). A greenlet cannot be switched to from another thread,
+      so there the items are read from the input directly, on that thread, and
+      the bypassed items met on the way are yielded ahead of the handler's next
+      output (or at the end). Bypassed items keep their own order, but one may
+      overtake the outputs for items the handler was still holding.
+
     Example:
       >>> data = [2, 3, 4, 5]
       >>> bypass(data, lambda x: x % 2 == 0, lambda items: (10 * x for x in items))
@@ -55,10 +64,23 @@ def bypass(
     """
     it = iter(iterable)
     outer_gl = greenlet.getcurrent()
+    # Bypassed items met while the handler read from another thread
+    read_elsewhere: deque[Any] = deque()
 
     # Iterator that provides processable items to handler on demand
     def processable() -> Iterator[Any]:
         while True:
+            if greenlet.getcurrent() is not handler_gl:
+                # Read from another thread, which cannot switch to outer_gl
+                for item in it:
+                    if should_bypass_handler(item):
+                        read_elsewhere.append(item)
+                    else:
+                        yield item
+                        break
+                else:
+                    break
+                continue
             # Request next processable item from outer
             msg, value = outer_gl.switch(("need_item", None))
             if msg == "item":
@@ -98,11 +120,15 @@ def bypass(
 
         elif msg == "output":
             # Handler produced output
+            while read_elsewhere:
+                yield read_elsewhere.popleft()
             yield value
             msg, value = handler_gl.switch()
 
         elif msg == "done":
             # Handler finished
+            while read_elsewhere:
+                yield read_elsewhere.popleft()
             break
 
         else:

@@ -111,6 +111,7 @@ def Debounce(
     output_queue: Queue[Any] = Queue()
     stop_event = threading.Event()
     input_done = threading.Event()
+    errors: list[BaseException] = []
 
     def add_pending(item: Any) -> None:
         key = item.get(key_field) if isinstance(item, dict) else None
@@ -126,6 +127,10 @@ def Debounce(
                 if stop_event.is_set():
                     break
                 add_pending(item)
+        except Exception as e:
+            # Raised to the consumer below instead of ending the thread unseen
+            errors.append(e)
+            output_queue.put(None)
         finally:
             input_done.set()
 
@@ -159,6 +164,8 @@ def Debounce(
         while True:
             item = output_queue.get()
             if item is None:  # Sentinel
+                if errors:
+                    raise errors[0]
                 break
             yield item
     finally:

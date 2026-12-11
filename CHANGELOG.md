@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Fixed: `debounce` and `threaded` emitted nothing when another step
+  followed them.** Since 1.5.0a1 both failed on their worker thread
+  (`greenlet.error: Cannot switch to a different thread`) and the pipeline
+  ended normally with no output, in ChatterLang and the pipe API alike. A
+  segment may now read its input on a thread of its own with a step after
+  it; signals it does not process are still passed on, ahead of its next
+  output.
+- `debounce` and `threaded` raise an exception from the steps before them
+  instead of ending the stream early without a word.
 - **Renamed: the `gauge` and `progress` segments are now `showGauge` and
   `showProgress`, and `showTable`'s `fields` is now `field_list`.** The
   display segments now share the `show` prefix with `showTable` and
