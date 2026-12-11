@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0a5 (2026-12-11)
+
 - **Fixed: `debounce` and `threaded` emitted nothing when another step
   followed them.** Since 1.5.0a1 both failed on their worker thread
   (`greenlet.error: Cannot switch to a different thread`) and the pipeline
