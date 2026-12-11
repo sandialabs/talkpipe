@@ -264,18 +264,13 @@ class Dashboard(QScrollArea):
     def show_update(self, key: str, widget: str, props: dict[str, Any]) -> None:
         """Take an update; it is drawn at the next redraw."""
         props = dict(props)
-        if "add" in props:
-            props["add"] = list(props["add"])  # ours to extend
         waiting = self._pending.get(key)
         if waiting is not None and waiting[0] == widget:
-            kept = waiting[1]
-            added = kept.get("add", [])
-            added.extend(props.pop("add", ()))
-            kept.update(props)
-            if added:
-                kept["add"] = added
-        else:
-            self._pending[key] = (widget, props)
+            rows = [*waiting[1].get("add", ()), *props.pop("add", ())]
+            props = {**waiting[1], **props}
+            if rows:
+                props["add"] = rows
+        self._pending[key] = (widget, props)
         if not self._timer.isActive():
             self._timer.start(self.INTERVAL)
 

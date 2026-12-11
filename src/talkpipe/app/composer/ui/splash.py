@@ -30,14 +30,38 @@ _BACKGROUND = ("#06222f", "#031018")
 _ACCENT = "#22c3ee"
 _TEXT = "#e6f6fb"
 _MUTED = "#7fb2c4"
-#: Where the text beside the logo starts.
+#: Where the text beside the logo starts, and how wide it may be.
 _LEFT = 28 + 232 + 26
+_TEXT_WIDTH = WIDTH - _LEFT - 28
 
 
 def logo() -> QPixmap:
     """talkpipe's logo; a null pixmap if the file is not installed."""
     with as_file(files("talkpipe.app") / "static" / "talkpipe_logo.png") as path:
         return QPixmap(str(path))
+
+
+def _write(
+    painter: QPainter,
+    box: QRectF,
+    text: str,
+    pixels: int,
+    colour: str,
+    italic: bool = False,
+    weight: QFont.Weight | None = None,
+) -> None:
+    """Draw ``text`` in ``box``, at its left and in its middle."""
+    font = QFont()
+    font.setPixelSize(pixels)
+    if italic:
+        font.setItalic(True)
+    if weight is not None:
+        font.setWeight(weight)
+    painter.setFont(font)
+    painter.setPen(QColor(colour))
+    painter.drawText(
+        box, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text
+    )
 
 
 def splash_pixmap(version: str = "", ratio: float = 1.0) -> QPixmap:
@@ -64,47 +88,20 @@ def splash_pixmap(version: str = "", ratio: float = 1.0) -> QPixmap:
     side = 232.0
     if not picture.isNull():
         painter.drawPixmap(
-            QRectF(28, (HEIGHT - side) / 2, side, side),
-            picture,
-            QRectF(picture.rect()),
+            QRectF(28, (HEIGHT - side) / 2, side, side), picture, QRectF(picture.rect())
         )
 
-    left = 28 + side + 26
-    width = WIDTH - left - 28
-    title = QFont()
-    title.setPixelSize(27)
-    title.setWeight(QFont.Weight.DemiBold)
-    painter.setFont(title)
-    painter.setPen(QColor(_TEXT))
-    painter.drawText(
-        QRectF(left, 56, width, 36),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        "ChatterLang Composer",
+    title = QRectF(_LEFT, 56, _TEXT_WIDTH, 36)
+    _write(
+        painter, title, "ChatterLang Composer", 27, _TEXT, weight=QFont.Weight.DemiBold
     )
     painter.setPen(QPen(QColor(_ACCENT), 2))
-    painter.drawLine(int(left), 102, int(left + 64), 102)
-
-    verse = QFont()
-    verse.setPixelSize(18)
-    verse.setItalic(True)
-    painter.setFont(verse)
-    painter.setPen(QColor(_TEXT))
+    painter.drawLine(_LEFT, 102, _LEFT + 64, 102)
     for number, line in enumerate(HAIKU):
-        painter.drawText(
-            QRectF(left, 126 + number * 30, width, 28),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            line,
-        )
-
-    small = QFont()
-    small.setPixelSize(12)
-    painter.setFont(small)
-    painter.setPen(QColor(_MUTED))
-    painter.drawText(
-        QRectF(left, HEIGHT - 52, width, 20),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        f"talkpipe {version}" if version else "talkpipe",
-    )
+        box = QRectF(_LEFT, 126 + number * 30, _TEXT_WIDTH, 28)
+        _write(painter, box, line, 18, _TEXT, italic=True)
+    name = f"talkpipe {version}" if version else "talkpipe"
+    _write(painter, QRectF(_LEFT, HEIGHT - 52, _TEXT_WIDTH, 20), name, 12, _MUTED)
     painter.end()
     return pixmap
 
@@ -149,15 +146,8 @@ class Splash(QSplashScreen):
         done, total = self.progress
         if not total:
             return
-        small = QFont()
-        small.setPixelSize(12)
-        painter.setFont(small)
-        painter.setPen(QColor(_MUTED))
-        painter.drawText(
-            QRectF(_LEFT, HEIGHT - 34, WIDTH - _LEFT - 28, 18),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            self.progress_text(),
-        )
+        box = QRectF(_LEFT, HEIGHT - 34, _TEXT_WIDTH, 18)
+        _write(painter, box, self.progress_text(), 12, _MUTED)
         bar = QRectF(28, HEIGHT - 13, WIDTH - 56, 4)
         track = QColor(_MUTED)
         track.setAlpha(70)
