@@ -78,8 +78,12 @@ def main(argv: list[str] | None = None) -> int:
         from PySide6.QtWidgets import QApplication, QMessageBox
     except ImportError as e:
         print(
-            "chatterlang_composer needs PySide6, which is not installed "
-            f'({e}).\nInstall it with:  pip install "talkpipe[composer]"',
+            "The ChatterLang Composer is an optional part of talkpipe, and "
+            "this installation does not include it: talkpipe was installed "
+            "without its 'composer' extra.\n"
+            "Nothing is wrong with the installation. To add the Composer:\n\n"
+            '    pip install "talkpipe[composer]"\n\n'
+            f"(The extra brings PySide6, the desktop toolkit it needs: {e}.)",
             file=sys.stderr,
         )
         return 1

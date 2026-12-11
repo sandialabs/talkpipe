@@ -502,7 +502,8 @@ reading is done; with `--no-splash` nothing is shown until the window is.
 A server or container install has no use for a few hundred megabytes of
 Qt: list the extras it needs instead of `all` (talkpipe's container image
 does). Without the extra the `chatterlang_composer` command is still
-installed and tells you which command installs what it needs.
+installed: it says that talkpipe was installed without its `composer` extra
+and which command adds it.
 
 The components offered are whatever the talkpipe in the same environment has
 registered, so install the extras and plugins you use alongside it.

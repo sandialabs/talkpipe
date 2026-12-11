@@ -4,6 +4,11 @@
 
 ## 1.5.0a5 (2026-12-11)
 
+- `chatterlang_composer`, run in an installation without the `composer`
+  extra, now says so: that the Composer is an optional part of talkpipe,
+  that this installation was made without the extra, and the command that
+  adds it. Before, it said that PySide6 was not installed, which read like
+  a broken install.
 - **Fixed: `debounce` and `threaded` emitted nothing when another step
   followed them.** Since 1.5.0a1 both failed on their worker thread
   (`greenlet.error: Cannot switch to a different thread`) and the pipeline

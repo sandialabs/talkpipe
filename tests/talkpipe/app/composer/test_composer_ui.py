@@ -1746,7 +1746,9 @@ def test_without_pyside_the_command_says_what_to_install(monkeypatch, capsys):
 
     monkeypatch.setitem(sys.modules, "PySide6.QtCore", None)
     assert main([]) == 1
-    assert 'pip install "talkpipe[composer]"' in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "without its 'composer' extra" in err
+    assert 'pip install "talkpipe[composer]"' in err
 
 
 def test_the_canvas_zooms_from_the_menu_within_limits(window):
