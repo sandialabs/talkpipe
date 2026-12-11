@@ -14,6 +14,7 @@ import os
 import re
 import tomllib
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -182,7 +183,7 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 _BY_KEY = {setting.key.lower(): setting for setting in SETTINGS}
-_CONFIG_REFERENCE = re.compile(r"\$([A-Za-z][A-Za-z0-9_]*)")
+_CONFIG_KEY = re.compile(r"\$([A-Za-z][A-Za-z0-9_]*)")
 _KEY_LINE = re.compile(r"""\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s*=""")
 
 
@@ -218,10 +219,7 @@ def used_keys(steps: Iterable[Mapping[str, Any]]) -> list[str]:
     found: dict[str, None] = {}
     for step in steps:
         for value in step.get("params", {}).values():
-            match = (
-                _CONFIG_REFERENCE.fullmatch(value) if isinstance(value, str) else None
-            )
-            if match:
+            if isinstance(value, str) and (match := _CONFIG_KEY.fullmatch(value)):
                 found.setdefault(match.group(1))
     return list(found)
 
@@ -254,13 +252,10 @@ def coerce(key: str, text: str) -> Any:
             raise ValueError(f"{key} is true or false.")
         return stripped.lower() == "true"
     if kind == "number":
-        try:
-            return int(stripped)
-        except ValueError:
-            try:
-                return float(stripped)
-            except ValueError:
-                raise ValueError(f"{key} takes a number, not {text!r}.") from None
+        for number in (int, float):
+            with suppress(ValueError):
+                return number(stripped)
+        raise ValueError(f"{key} takes a number, not {text!r}.")
     return text
 
 
@@ -279,8 +274,7 @@ def _top_level(lines: list[str]) -> tuple[dict[str, int], int]:
     for number, line in enumerate(lines):
         if line.lstrip().startswith("["):
             return found, number
-        match = _KEY_LINE.match(line)
-        if match:
+        if match := _KEY_LINE.match(line):
             name = match.group(1) or match.group(2) or match.group(3)
             found.setdefault(name.lower(), number)
     return found, len(lines)
@@ -439,14 +433,14 @@ def rows(
 
     def add(key: str, group: str) -> None:
         setting = setting_for(key)
-        if setting.key.lower() in listed:
+        lower = setting.key.lower()
+        if lower in listed:
             return
         if setting.variable:
             row = Row(setting, group, None, environ.get(setting.variable))
         else:
-            lower = setting.key.lower()
             row = Row(setting, group, in_file.get(lower), in_session.get(lower))
-        listed[setting.key.lower()] = row
+        listed[lower] = row
 
     for key in used:
         add(key, USED)
@@ -537,7 +531,7 @@ class EnvironmentPage(QWidget):
         layout.addWidget(self.message)
 
         self.tree.currentItemChanged.connect(self._on_row)
-        self.key.textEdited.connect(self._on_key_typed)
+        self.key.textEdited.connect(lambda text: self._show(text.strip()))
         self.session_button.clicked.connect(self.set_for_session)
         self.file_button.clicked.connect(self.save_to_file)
         self.unset_button.clicked.connect(self.clear_for_session)
@@ -588,23 +582,17 @@ class EnvironmentPage(QWidget):
             self.key.setText(key)
             self._show(key)
 
-    def _on_key_typed(self, text: str) -> None:
-        self._show(text.strip())
-
     def _show(self, key: str) -> None:
         """Fill the form for ``key``: what it is, what it could be set to."""
         setting = setting_for(key)
         row = self._rows.get(key.lower())
         secret = is_secret(key)
-        variable = variable_name(key) if key else ""
         about = setting.about or (
             f"Not a setting talkpipe documents. A step can read it as ${key}."
-            if key
-            else ""
         )
-        if key:
-            about += f" Environment variable: {variable}."
-        self.about.setText(about)
+        self.about.setText(
+            f"{about} Environment variable: {variable_name(key)}." if key else ""
+        )
         self.value.clear()
         self.value.addItems(setting.suggestions)
         editor = self.value.lineEdit()

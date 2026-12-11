@@ -92,6 +92,12 @@ _NODE_ROLE = Qt.ItemDataRole.UserRole
 _VARIABLE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
+def _mono() -> QFont:
+    font = QFont("monospace")
+    font.setStyleHint(QFont.StyleHint.Monospace)
+    return font
+
+
 def missing_params(node: Node, component: Component | None) -> list[str]:
     """The required parameters of a step that have no value yet."""
     if component is None or node.kind == "variable":
@@ -159,14 +165,12 @@ class Tab:
         #: A question of this run was cancelled.
         self.cancelled = False
 
-        mono = QFont("monospace")
-        mono.setStyleHint(QFont.StyleHint.Monospace)
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
-        self.output.setFont(mono)
+        self.output.setFont(_mono())
         self.output.setPlaceholderText("Output of Run and Serve appears here.")
         self.input_box = QPlainTextEdit()
-        self.input_box.setFont(mono)
+        self.input_box.setFont(_mono())
         self.input_box.setMaximumHeight(70)
         self.input_box.setPlaceholderText(
             "Input for a workflow that starts with a segment: one item per line."
@@ -269,7 +273,9 @@ class MainWindow(QMainWindow):
         self.tab = self._add_tab(workflow)
         self.canvases.currentChanged.connect(self._on_tab_changed)
 
-        self.inspector.params_changed.connect(self._on_inspector_changed)
+        self.inspector.params_changed.connect(
+            lambda: self._on_workflow_changed(self.inspector.typing)
+        )
         self.inspector.editing_finished.connect(self._end_burst)
         self._load_plugins = load_plugins
         self._help: HelpWindow | None = None
@@ -301,10 +307,6 @@ class MainWindow(QMainWindow):
     # -- construction ------------------------------------------------------
 
     def _build_centre(self) -> None:
-        centre = QWidget()
-        layout = QVBoxLayout(centre)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
         #: A tab per open workflow, each with a canvas of its own.
         self.canvases = QTabWidget()
         self.canvases.setObjectName("canvases")
@@ -315,8 +317,7 @@ class MainWindow(QMainWindow):
             lambda index: self.close_tab(self.tabs_open()[index])
         )
         self.canvases.tabBarDoubleClicked.connect(lambda _index: self.rename_dialog())
-        layout.addWidget(self.canvases, 1)
-        self.setCentralWidget(centre)
+        self.setCentralWidget(self.canvases)
 
     # -- tabs --------------------------------------------------------------
 
@@ -393,7 +394,6 @@ class MainWindow(QMainWindow):
         self.port.setValue(tab.port)
         self._shown_node = None
         self._record()
-        self._show_running()
         self._set_prompt_active(tab.runner.interactive)
         self.refresh()
         self._update_title()
@@ -435,12 +435,16 @@ class MainWindow(QMainWindow):
         """Name the workflow in front; the name is saved with it. An empty
         name goes back to the file's."""
         name = name.strip()
-        if name == self.workflow.settings.get("name", ""):
-            return
-        if name:
-            self.workflow.settings["name"] = name
+        if name != self.workflow.settings.get("name", ""):
+            self._save_setting("name", name)
+
+    def _save_setting(self, key: str, value: Any) -> None:
+        """Save ``value`` with the workflow under ``key``; an empty value
+        removes the key."""
+        if value:
+            self.workflow.settings[key] = value
         else:
-            self.workflow.settings.pop("name", None)
+            self.workflow.settings.pop(key, None)
         self._on_workflow_changed()
 
     def rename_dialog(self) -> None:
@@ -466,11 +470,6 @@ class MainWindow(QMainWindow):
         dock = QDockWidget(title, self)
         dock.setObjectName(title)
         dock.setWidget(widget)
-        dock.setFeatures(
-            QDockWidget.DockWidgetFeature.DockWidgetMovable
-            | QDockWidget.DockWidgetFeature.DockWidgetFloatable
-            | QDockWidget.DockWidgetFeature.DockWidgetClosable
-        )
         self.addDockWidget(area, dock)
         self.docks[title] = dock
         return dock
@@ -482,11 +481,9 @@ class MainWindow(QMainWindow):
             "Selected step", self.inspector, Qt.DockWidgetArea.RightDockWidgetArea
         )
 
-        mono = QFont("monospace")
-        mono.setStyleHint(QFont.StyleHint.Monospace)
         self.script_view = QPlainTextEdit()
         self.script_view.setReadOnly(True)
-        self.script_view.setFont(mono)
+        self.script_view.setFont(_mono())
         self.script_view.setPlaceholderText(
             "The ChatterLang script for this workflow appears here."
         )
@@ -498,7 +495,7 @@ class MainWindow(QMainWindow):
         run_layout = QVBoxLayout(run_panel)
         run_layout.setContentsMargins(4, 4, 4, 4)
         self.prompt_line = QLineEdit()
-        self.prompt_line.setFont(mono)
+        self.prompt_line.setFont(_mono())
         self.prompt_line.returnPressed.connect(self.send_prompt_line)
         self.prompt_send = QPushButton("Send")
         self.prompt_send.clicked.connect(self.send_prompt_line)
@@ -548,11 +545,9 @@ class MainWindow(QMainWindow):
         return action
 
     def _build_actions(self) -> None:
+        Std = QKeySequence.StandardKey
         self.new_action = self._action(
-            "New",
-            self.new_tab,
-            QKeySequence.StandardKey.New,
-            "Start a workflow in a new tab",
+            "New", self.new_tab, Std.New, "Start a workflow in a new tab"
         )
         self.close_tab_action = self._action("Close Tab", self.close_tab, "Ctrl+W")
         self.rename_action = self._action(
@@ -565,15 +560,9 @@ class MainWindow(QMainWindow):
             self.save_group_dialog,
             tip="Save the list of open workflows, to open them together again",
         )
-        self.open_action = self._action(
-            "Open…", self.open_dialog, QKeySequence.StandardKey.Open
-        )
-        self.save_action = self._action(
-            "Save", self.save, QKeySequence.StandardKey.Save
-        )
-        self.save_as_action = self._action(
-            "Save As…", self.save_as_dialog, QKeySequence.StandardKey.SaveAs
-        )
+        self.open_action = self._action("Open…", self.open_dialog, Std.Open)
+        self.save_action = self._action("Save", self.save, Std.Save)
+        self.save_as_action = self._action("Save As…", self.save_as_dialog, Std.SaveAs)
         self.export_action = self._action(
             "Export Script…",
             self.export_dialog,
@@ -593,17 +582,14 @@ class MainWindow(QMainWindow):
         self.delete_action = self._action(
             "Delete",
             lambda: self.scene.delete_selection(),
-            QKeySequence.StandardKey.Delete,
+            Std.Delete,
             "Remove the selected steps and links",
         )
         self.undo_action = self._action(
-            "Undo",
-            self.undo,
-            QKeySequence.StandardKey.Undo,
-            "Take back the last change",
+            "Undo", self.undo, Std.Undo, "Take back the last change"
         )
         self.redo_action = self._action(
-            "Redo", self.redo, QKeySequence.StandardKey.Redo, "Redo what was undone"
+            "Redo", self.redo, Std.Redo, "Redo what was undone"
         )
         self.tidy_action = self._action(
             "Tidy",
@@ -655,11 +641,9 @@ class MainWindow(QMainWindow):
         self.settings_action = self._action(
             "Settings…",
             self.settings_dialog,
-            QKeySequence.StandardKey.Preferences,
+            Std.Preferences,
             "talkpipe's configuration, and extra modules for every workflow",
         )
-        self.stop_action.setEnabled(False)
-        self.browser_action.setEnabled(False)
 
         self.port = QSpinBox()
         self.port.setRange(1024, 65535)
@@ -678,12 +662,12 @@ class MainWindow(QMainWindow):
         )
         # Ctrl+= as well: on most keyboards + needs Shift
         self.zoom_in_action.setShortcuts(
-            [QKeySequence(QKeySequence.StandardKey.ZoomIn), QKeySequence("Ctrl+=")]
+            [QKeySequence(Std.ZoomIn), QKeySequence("Ctrl+=")]
         )
         self.zoom_out_action = self._action(
             "Zoom Out",
             lambda: self.view.zoom_out(),
-            QKeySequence.StandardKey.ZoomOut,
+            Std.ZoomOut,
             "Draw the canvas smaller (Ctrl+-)",
         )
         self.reset_zoom_action = self._action(
@@ -699,9 +683,9 @@ class MainWindow(QMainWindow):
         bar.setObjectName("Main")
         bar.setMovable(False)
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        for action in (self.new_action, self.open_action, self.save_action):
-            bar.addAction(action)
-        bar.addAction(self.paste_action)
+        bar.addActions(
+            [self.new_action, self.open_action, self.save_action, self.paste_action]
+        )
         bar.addSeparator()
         self.run_button = self._menu_button(self.run_action, self.run_config_action)
         self.serve_button = self._menu_button(
@@ -715,8 +699,7 @@ class MainWindow(QMainWindow):
         self.addToolBar(bar)
 
         file_menu = self.menuBar().addMenu("&File")
-        file_menu.addAction(self.new_action)
-        file_menu.addAction(self.open_action)
+        file_menu.addActions([self.new_action, self.open_action])
         #: Workflows and tab groups opened or saved lately, filled as it opens.
         self.recent_menu = file_menu.addMenu("Open Recent")
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
@@ -731,16 +714,11 @@ class MainWindow(QMainWindow):
         ):
             file_menu.addAction(action)
         file_menu.addSeparator()
-        file_menu.addAction(
-            self._action("Quit", self.close, QKeySequence.StandardKey.Quit)
-        )
+        file_menu.addAction(self._action("Quit", self.close, Std.Quit))
         edit_menu = self.menuBar().addMenu("&Edit")
-        edit_menu.addAction(self.undo_action)
-        edit_menu.addAction(self.redo_action)
+        edit_menu.addActions([self.undo_action, self.redo_action])
         edit_menu.addSeparator()
-        edit_menu.addAction(self.paste_action)
-        edit_menu.addAction(self.delete_action)
-        edit_menu.addAction(self.tidy_action)
+        edit_menu.addActions([self.paste_action, self.delete_action, self.tidy_action])
         edit_menu.addSeparator()
         edit_menu.addAction(self.settings_action)
         view_menu = self.view_menu = self.menuBar().addMenu("&View")
@@ -768,13 +746,12 @@ class MainWindow(QMainWindow):
         ):
             run_menu.addAction(action)
         run_menu.addSeparator()
-        run_menu.addAction(self.test_step_action)
-        run_menu.addAction(self.test_all_action)
+        run_menu.addActions([self.test_step_action, self.test_all_action])
         help_menu = self.help_menu = self.menuBar().addMenu("&Help")
         self.help_action = self._action(
             "Composer Help",
             self.show_help,
-            QKeySequence.StandardKey.HelpContents,
+            Std.HelpContents,
             "How to use the composer, and talkpipe in brief",
         )
         help_menu.addAction(self.help_action)
@@ -801,8 +778,7 @@ class MainWindow(QMainWindow):
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         menu = QMenu(button)
-        menu.addAction(action)
-        menu.addAction(extra)
+        menu.addActions([action, extra])
         button.setMenu(menu)
         return button
 
@@ -875,11 +851,7 @@ class MainWindow(QMainWindow):
     def set_workflow_modules(self, modules: list[str]) -> None:
         """The module files saved with this workflow."""
         if modules != self.workflow.modules:
-            if modules:
-                self.workflow.settings["modules"] = list(modules)
-            else:
-                self.workflow.settings.pop("modules", None)
-            self._on_workflow_changed()
+            self._save_setting("modules", list(modules))
         self.modules_allowed = True
         self.reload_library()
 
@@ -938,23 +910,12 @@ class MainWindow(QMainWindow):
             {"name": name, "type": "text", "label": name.title(), "required": True}
             for name in self.suggested_form_fields()
         ]
-        if not fields and not chosen.get("title"):
-            return None
-        config: dict[str, Any] = {}
-        if chosen.get("title"):
-            config["title"] = chosen["title"]
-        if fields:
-            config["fields"] = fields
-        return config
+        config = {"title": chosen.get("title"), "fields": fields}
+        return {key: value for key, value in config.items() if value} or None
 
     def set_serve_settings(self, chosen: dict[str, Any]) -> None:
-        if chosen == self.workflow.serve_settings:
-            return
-        if chosen:
-            self.workflow.settings["serve"] = chosen
-        else:
-            self.workflow.settings.pop("serve", None)
-        self._on_workflow_changed()
+        if chosen != self.workflow.serve_settings:
+            self._save_setting("serve", chosen)
 
     def serve_settings_dialog(self) -> None:
         self.inspector.commit()
@@ -1201,13 +1162,12 @@ class MainWindow(QMainWindow):
             )
             # a component that takes **kwargs accepts any parameter name
             if not component.accepts_extra:
-                for name in node.params:
-                    if component.param(name) is not None or name in HIDDEN_PARAMS:
-                        continue
-                    notes.append(
-                        f"'{name}' is not a parameter of {node.name}. Clear "
-                        "it in the step's parameters."
-                    )
+                notes.extend(
+                    f"'{name}' is not a parameter of {node.name}. Clear it in the "
+                    "step's parameters."
+                    for name in node.params
+                    if component.param(name) is None and name not in HIDDEN_PARAMS
+                )
         if node.kind == "fork" and not self.workflow.outputs_of(node.id):
             notes.append(
                 "this fork has no branches yet, so it is left out of the "
@@ -1330,13 +1290,7 @@ class MainWindow(QMainWindow):
             self.suggestion_for(node),
         )
 
-    def _on_workflow_changed(self) -> None:
-        self._changed(None)
-
-    def _on_inspector_changed(self) -> None:
-        self._changed(self.inspector.typing)
-
-    def _changed(self, typing: tuple[str, str] | None) -> None:
+    def _on_workflow_changed(self, typing: tuple[str, str] | None = None) -> None:
         self.dirty = True
         self._update_title()
         self._record(typing)
@@ -1374,11 +1328,16 @@ class MainWindow(QMainWindow):
         self._redo.clear()
         self._record()
 
-    def _restore(self, text: str) -> None:
+    def _restore(self, back: list[str], forth: list[str]) -> None:
+        """Go back to the workflow last put on ``back``, putting the one
+        now on the canvas on ``forth``."""
+        if not back:
+            return
+        forth.append(self._snapshot)
         selected = self.scene.selected_node()
         self._restoring = True
         try:
-            self.scene.set_workflow(Workflow.from_dict(json.loads(text)))
+            self.scene.set_workflow(Workflow.from_dict(json.loads(back.pop())))
         finally:
             self._restoring = False
         if selected is not None:
@@ -1387,16 +1346,10 @@ class MainWindow(QMainWindow):
     def undo(self) -> None:
         """Take back the last change to the workflow."""
         self.inspector.commit()
-        if self._undo:
-            previous = self._undo.pop()
-            self._redo.append(self._snapshot)
-            self._restore(previous)
+        self._restore(self._undo, self._redo)
 
     def redo(self) -> None:
-        if self._redo:
-            following = self._redo.pop()
-            self._undo.append(self._snapshot)
-            self._restore(following)
+        self._restore(self._redo, self._undo)
 
     def _on_selection_changed(self) -> None:
         self._update_selection()
@@ -1412,12 +1365,9 @@ class MainWindow(QMainWindow):
 
     def _on_node_added(self, node_id: str) -> None:
         """Point a newly attached segment at the right part of its input."""
-        if node_id in self.scene.frames:
-            self.view.reveal(self.scene.frames[node_id])
-        node = self.workflow.nodes.get(node_id)
-        if node is None:
-            return
-        self.view.reveal(self.scene.items_by_id[node_id])
+        shown = self.scene.items_by_id.get(node_id) or self.scene.frames.get(node_id)
+        if shown is not None:
+            self.view.reveal(shown)
         self._fill_parameters(node_id)
 
     def _fill_parameters(self, node_id: str) -> None:
@@ -1446,12 +1396,10 @@ class MainWindow(QMainWindow):
         if isinstance(selected, Loop):
             anchor = selected  # into the frame
         chosen: Kind = cast("Kind", kind) if kind in theme.KIND_COLOURS else "segment"
-        if anchor is not None and before:
-            node = self.scene.add_component(chosen, name, None, before=anchor.id)
-        else:
-            node = self.scene.add_component(
-                chosen, name, None, anchor.id if anchor is not None else None
-            )
+        at = anchor.id if anchor is not None else None
+        node = self.scene.add_component(
+            chosen, name, after=None if before else at, before=at if before else None
+        )
         # the new step is selected: show its form, as a click on it does
         self._on_node_clicked(node.id)
 
@@ -1471,13 +1419,11 @@ class MainWindow(QMainWindow):
     def _update_title(self) -> None:
         """Name the tab in front on its tab and on the window."""
         tab = self.tab
-        name = f"{tab.name}{' *' if tab.dirty else ''}"
         index = self.canvases.indexOf(tab.view)
-        self.canvases.setTabText(index, RUN_MARKS.get(tab.mode, "") + name)
         self.canvases.setTabToolTip(index, str(tab.path) if tab.path else "")
+        name = f"{tab.name}{' *' if tab.dirty else ''}"
         self.setWindowTitle(f"{name} — talkpipe composer")
-        if tab.mode:
-            self._show_running()  # it is named in the status bar too
+        self._show_running()  # which names every tab
 
     # -- files -------------------------------------------------------------
 
@@ -1530,13 +1476,15 @@ class MainWindow(QMainWindow):
                 "ChatterLang script on the canvas, use File ▸ Import Script."
             ) from e
 
+    def _read_workflow(self, target: Path) -> Workflow:
+        return Workflow.from_dict(self._read_json(target, "saved workflow (.tpflow)"))
+
     def load(self, path: str | Path) -> None:
         """Open a saved workflow in the tab in front, in place of what is
         there; raises ``WorkflowError`` if it is not one. :meth:`open_file`
         opens it in a tab of its own."""
         target = Path(path)
-        data = self._read_json(target, "saved workflow (.tpflow)")
-        self._show_loaded(Workflow.from_dict(data), target)
+        self._show_loaded(self._read_workflow(target), target)
 
     def _show_loaded(self, workflow: Workflow, target: Path) -> None:
         self.scene.set_workflow(workflow)
@@ -1581,8 +1529,7 @@ class MainWindow(QMainWindow):
             if tab.path is not None and tab.path.resolve() == target.resolve():
                 self.show_tab(tab)
                 return
-        data = self._read_json(target, "saved workflow (.tpflow)")
-        workflow = Workflow.from_dict(data)
+        workflow = self._read_workflow(target)
         if not self._pristine():
             self.new_tab()
         self._show_loaded(workflow, target)
@@ -1605,8 +1552,9 @@ class MainWindow(QMainWindow):
         menu.addAction("Clear Menu", lambda: settings.set_recent_files([]))
 
     def open_recent(self, name: str) -> None:
-        """Open a file from File ▸ Open Recent; one that can no longer be
-        opened is reported and taken off the list."""
+        """Open a file, from File ▸ Open Recent or the Open dialog, telling
+        the user when it cannot be opened; one that is gone is taken off
+        File ▸ Open Recent."""
         try:
             self.open_file(name)
         except WorkflowError as e:
@@ -1669,10 +1617,7 @@ class MainWindow(QMainWindow):
             self, "Open workflows", "", OPEN_FILTER
         )
         for name in chosen:
-            try:
-                self.open_file(name)
-            except WorkflowError as e:
-                QMessageBox.warning(self, "Could not open", str(e))
+            self.open_recent(name)
 
     def save_to(self, path: str | Path) -> None:
         self.inspector.commit()
@@ -1763,9 +1708,7 @@ class MainWindow(QMainWindow):
             )
         )
         editor = QPlainTextEdit()
-        mono = QFont("monospace")
-        mono.setStyleHint(QFont.StyleHint.Monospace)
-        editor.setFont(mono)
+        editor.setFont(_mono())
         editor.setPlaceholderText(
             'INPUT FROM echo[data="report.pdf"]\n| readFile\n| llmPrompt[field="content"]\n| print'
         )
@@ -1778,10 +1721,9 @@ class MainWindow(QMainWindow):
         replace = QRadioButton("Replace what is on the canvas")
         add = QRadioButton("Add to what is on the canvas")
         (add if self.workflow.nodes else replace).setChecked(True)
-        replace.setEnabled(bool(self.workflow.nodes))
-        add.setEnabled(bool(self.workflow.nodes))
-        layout.addWidget(replace)
-        layout.addWidget(add)
+        for choice in (replace, add):
+            choice.setEnabled(bool(self.workflow.nodes))
+            layout.addWidget(choice)
         problem = QLabel()
         problem.setObjectName("issue")
         problem.setWordWrap(True)
@@ -1856,9 +1798,8 @@ class MainWindow(QMainWindow):
                     props: dict[str, Any] = {
                         "label": f"{self.workflow.label(node.id)}: {name}",
                         "default": self.tab.answers.get(key),
+                        "format": "url" if kind == "url" else None,
                     }
-                    if kind == "url":
-                        props["format"] = "url"
                     answered, answer = interaction.answer(
                         self, self.tab.name, interaction.ASK_WIDGETS[kind], props
                     )
@@ -1988,10 +1929,7 @@ class MainWindow(QMainWindow):
             # an empty box is no items, not one empty item
             stdin = typed + "\n" if typed.strip() else ""
         self.runner.run(
-            self.script.text,
-            stdin,
-            modules=self.all_modules(),
-            environment=answers,
+            self.script.text, stdin, modules=self.all_modules(), environment=answers
         )
         if stdin == "":
             self.tab.printed = True  # the silence is explained here

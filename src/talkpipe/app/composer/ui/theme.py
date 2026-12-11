@@ -45,10 +45,7 @@ FIT_HELP: dict[str, str] = {
     "no": "It cannot work with the items the selected step emits.",
 }
 #: The two greens when the list is about what can come *before* a step.
-BEFORE_LABELS: dict[str, str] = {
-    "yes": "Emits this",
-    "any": "Any will do",
-}
+BEFORE_LABELS: dict[str, str] = {"yes": "Emits this", "any": "Any will do"}
 BEFORE_HELP: dict[str, str] = {
     "yes": "It emits the kind of item the step asks for.",
     "any": "The step takes any item, so what this emits will do.",
@@ -64,14 +61,12 @@ FIT_ORDER: dict[str, int] = {"yes": 0, "any": 1, "possible": 2, "unknown": 3, "n
 
 SOURCE_COLOUR = "#0f7b8a"
 SEGMENT_COLOUR = "#4453b8"
-VARIABLE_COLOUR = "#9a3f8c"
-FORK_COLOUR = "#b0561a"
 LOOP_COLOUR = "#2f7d5b"
 KIND_COLOURS: dict[str, str] = {
     "source": SOURCE_COLOUR,
     "segment": SEGMENT_COLOUR,
-    "variable": VARIABLE_COLOUR,
-    "fork": FORK_COLOUR,
+    "variable": "#9a3f8c",
+    "fork": "#b0561a",
     "loop": LOOP_COLOUR,
 }
 SELECTION_COLOUR = "#1a73e8"
@@ -83,9 +78,6 @@ GRID_COLOUR = "#e4e7ec"
 TEXT_COLOUR = "#1f2430"
 MUTED_COLOUR = "#6b7280"
 
-DISABLED_COLOUR = "#9aa1ad"
-PANEL_COLOUR = "#eef0f3"
-
 
 def light_palette() -> QPalette:
     """The colours the composer is drawn in, whatever the desktop's theme.
@@ -96,7 +88,7 @@ def light_palette() -> QPalette:
     palette = QPalette()
     Role = QPalette.ColorRole
     for role, colour in (
-        (Role.Window, PANEL_COLOUR),
+        (Role.Window, "#eef0f3"),
         (Role.WindowText, TEXT_COLOUR),
         (Role.Base, "#ffffff"),
         (Role.AlternateBase, CANVAS_COLOUR),
@@ -113,7 +105,7 @@ def light_palette() -> QPalette:
     ):
         palette.setColor(role, QColor(colour))
     for role in (Role.WindowText, Role.Text, Role.ButtonText):
-        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(DISABLED_COLOUR))
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor("#9aa1ad"))
     return palette
 
 

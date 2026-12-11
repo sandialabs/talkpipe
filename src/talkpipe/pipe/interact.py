@@ -159,10 +159,8 @@ def widget_of(name: str, kind: WidgetKind = "ask") -> Widget:
     """The question (or, with ``kind="show"``, the display) registered as
     ``name``. One nobody registered is asked as a line of text, or shown as
     its properties."""
-    found = _widgets.get((kind, name))
-    if found is not None:
-        return found
-    return Widget(name, kind, _question if kind == "ask" else _props_text)
+    fallback = _question if kind == "ask" else _props_text
+    return _widgets.get((kind, name)) or Widget(name, kind, fallback)
 
 
 def _props_text(props: dict[str, Any]) -> str:
@@ -559,11 +557,9 @@ class SocketHost(InteractionHost):
             self._send(message)
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(OSError):
             self._file.close()
             self._socket.close()
-        except OSError:
-            pass
 
 
 _host: InteractionHost | None = None
@@ -576,8 +572,7 @@ def get_host() -> InteractionHost:
     global _host
     with _host_lock:
         if _host is None:
-            address = os.environ.get(CHANNEL_VARIABLE, "")
-            if address:
+            if address := os.environ.get(CHANNEL_VARIABLE, ""):
                 try:
                     _host = SocketHost(address)
                 except (OSError, EOFError, ValueError) as e:
@@ -625,13 +620,11 @@ def ask(
     if widget == "choice" and isinstance(props.get("options"), str):
         # as askChoice takes them
         props["options"] = [o.strip() for o in props["options"].split(",") if o.strip()]
-    if key:
-        preset = get_config().get(key)
-        if preset not in (None, ""):
-            try:
-                return read_answer(widget, str(preset), props)
-            except ValueError as e:
-                raise ValueError(f"The configuration key {key}: {e}") from None
+    if key and (preset := get_config().get(key)) not in (None, ""):
+        try:
+            return read_answer(widget, str(preset), props)
+        except ValueError as e:
+            raise ValueError(f"The configuration key {key}: {e}") from None
     if default is not None:
         props["default"] = default
     host = get_host()

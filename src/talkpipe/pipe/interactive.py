@@ -139,10 +139,8 @@ def showProgress(
 ) -> Iterator[Any]:
     """Show how many items have passed, of ``total`` when that is known, and
     pass each item on."""
-    done = 0
-    show(title, "progress", done=done, total=total)
-    for item in items:
-        done += 1
+    show(title, "progress", done=0, total=total)
+    for done, item in enumerate(items, 1):
         show(title, "progress", done=done, total=total)
         yield item
 

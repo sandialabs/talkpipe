@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import itertools
 import json
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 #: ``variable`` (``@name``) and ``fork`` are steps; ``loop`` is a frame.
@@ -77,9 +78,8 @@ class Loop(Node):
     def times(self) -> int | None:
         """The count, or None when what is set is not a whole number."""
         value = self.params.get("times")
-        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-            return value
-        return None
+        whole = isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        return value if whole else None
 
     def contains(self, x: float, y: float) -> bool:
         return (
@@ -96,6 +96,11 @@ def branches_at(run: Run, index: int) -> list[Run]:
     """The branches of the fork at ``run[index]``."""
     following = run[index + 1] if index + 1 < len(run) else []
     return following if isinstance(following, list) else []
+
+
+def _free_id(prefix: str, taken: dict[str, Any]) -> str:
+    """The first of ``prefix1``, ``prefix2``, ... not in ``taken``."""
+    return next(i for n in itertools.count(1) if (i := f"{prefix}{n}") not in taken)
 
 
 def flatten(run: Run) -> list[Node]:
@@ -140,19 +145,15 @@ class Workflow:
         y: float = 0.0,
         params: dict[str, Any] | None = None,
     ) -> Node:
-        node_id = next(
-            i for n in itertools.count(1) if (i := f"n{n}") not in self.nodes
-        )
-        node = Node(node_id, name, kind, dict(params or {}), x, y)
-        self.nodes[node_id] = node
+        node = Node(_free_id("n", self.nodes), name, kind, dict(params or {}), x, y)
+        self.nodes[node.id] = node
         return node
 
     def add_loop(self, x: float = 0.0, y: float = 0.0, times: int = 3) -> Loop:
-        loop_id = next(
-            i for n in itertools.count(1) if (i := f"loop{n}") not in self.loops
+        loop = Loop(
+            _free_id("loop", self.loops), "LOOP", "loop", {"times": times}, x, y
         )
-        loop = Loop(loop_id, "LOOP", "loop", {"times": times}, x, y)
-        self.loops[loop_id] = loop
+        self.loops[loop.id] = loop
         return loop
 
     def remove(self, node_id: str) -> None:
@@ -291,10 +292,8 @@ class Workflow:
         self.links = trial
         try:
             existing = self.inputs_of(downstream)
-            rejoins = bool(existing) and (
-                self._common_fork([*existing, upstream]) is not None
-            )
-            if existing and not rejoins:
+            # not one more branch of a fork rejoining here
+            if existing and self._common_fork([*existing, upstream]) is None:
                 if len(existing) > 1:
                     if self.nodes[upstream].kind == "fork":
                         return (
@@ -422,9 +421,7 @@ class Workflow:
             current: str | None = first
             rejoined = not branch
             seen: set[str] = set()
-            while current is not None and current in self.nodes:
-                if current in seen:
-                    break
+            while current is not None and current in self.nodes and current not in seen:
                 seen.add(current)
                 if not rejoined and len(self.inputs_of(current)) > 1:
                     break  # where branches rejoin: it follows the fork
@@ -442,16 +439,20 @@ class Workflow:
 
         return walk(start, False)
 
+    @staticmethod
+    def _follow(start: str, step: Callable[[str], str | None]) -> Iterator[str]:
+        """``start``, ``step(start)``, and so on, until there is no next step
+        or it is one already reached."""
+        seen: set[str] = set()
+        current: str | None = start
+        while current is not None and current not in seen:
+            seen.add(current)
+            yield current
+            current = step(current)
+
     def path_to(self, node_id: str) -> list[str]:
         """Ids from the head of ``node_id``'s pipeline down to it, inclusive."""
-        path = [node_id]
-        seen = {node_id}
-        current = self.upstream_of(node_id)
-        while current is not None and current not in seen:
-            path.append(current)
-            seen.add(current)
-            current = self.upstream_of(current)
-        return path[::-1]
+        return list(self._follow(node_id, self.upstream_of))[::-1]
 
     def chain_from(self, head: str, joins: dict[str, str] | None = None) -> list[Node]:
         """``head`` and every step after it, in the order they are written."""
@@ -494,11 +495,10 @@ class Workflow:
         joins = self.joins() if joins is None else joins
         found: list[Node] = []
         for item in self.outline(loop_id):
-            found.append(item)
             if isinstance(item, Loop):
-                found.extend(self.contents(item.id, joins))
+                found += [item, *self.contents(item.id, joins)]
             else:
-                found.extend(self.chain_from(item.id, joins)[1:])
+                found += self.chain_from(item.id, joins)  # starts with item
         return found
 
     def chains(
@@ -517,12 +517,7 @@ class Workflow:
 
     def tail_of(self, node_id: str) -> str:
         """The last node of the chain ``node_id`` is in."""
-        seen = {node_id}
-        current = node_id
-        while (following := self.downstream_of(current)) and following not in seen:
-            seen.add(following)
-            current = following
-        return current
+        return list(self._follow(node_id, self.downstream_of))[-1]
 
     # -- layout ------------------------------------------------------------
 
@@ -614,39 +609,27 @@ class Workflow:
             and all(n.kind in ("source", "segment") for n in self.nodes.values())
             and len({up for up, _ in self.links}) == len(self.links)
         )
-        return {
+        saved: dict[str, Any] = {
             "format": 1 if straight else FORMAT_VERSION,
-            "nodes": [
-                {
-                    "id": n.id,
-                    "name": n.name,
-                    "kind": n.kind,
-                    "params": n.params,
-                    "x": n.x,
-                    "y": n.y,
-                }
-                for n in self.nodes.values()
-            ],
+            # a step's fields are the ones saved, in the same order
+            "nodes": [asdict(n) for n in self.nodes.values()],
             "links": [[up, down] for up, down in self.links],
-            **(
-                {
-                    "loops": [
-                        {
-                            "id": loop.id,
-                            "times": loop.params.get("times"),
-                            "x": loop.x,
-                            "y": loop.y,
-                            "width": loop.width,
-                            "height": loop.height,
-                        }
-                        for loop in self.loops.values()
-                    ]
-                }
-                if self.loops
-                else {}
-            ),
-            **({"settings": self.settings} if self.settings else {}),
         }
+        if self.loops:
+            saved["loops"] = [
+                {
+                    "id": loop.id,
+                    "times": loop.params.get("times"),
+                    "x": loop.x,
+                    "y": loop.y,
+                    "width": loop.width,
+                    "height": loop.height,
+                }
+                for loop in self.loops.values()
+            ]
+        if self.settings:
+            saved["settings"] = self.settings
+        return saved
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Workflow:

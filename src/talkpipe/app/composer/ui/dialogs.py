@@ -51,11 +51,22 @@ def _buttons(dialog: QDialog, ok_text: str = "") -> QDialogButtonBox:
     return box
 
 
-def _note(text: str) -> QLabel:
+def _note(text: str, style: str = "muted") -> QLabel:
     label = QLabel(text)
     label.setWordWrap(True)
-    label.setObjectName("muted")
+    label.setObjectName(style)
     return label
+
+
+def _button(text: str, slot: Callable[[], object]) -> QPushButton:
+    button = QPushButton(text)
+    button.clicked.connect(slot)
+    return button
+
+
+def _non_empty(values: dict[str, Any]) -> dict[str, Any]:
+    """``values`` without the empty ones."""
+    return {key: value for key, value in values.items() if value}
 
 
 class ModuleList(QWidget):
@@ -69,17 +80,11 @@ class ModuleList(QWidget):
             "Path to a module file, e.g. ~/my_segments.py"
         )
         self.path_edit.returnPressed.connect(self.add_typed)
-        add = QPushButton("Add")
-        add.clicked.connect(self.add_typed)
-        browse = QPushButton("Browse…")
-        browse.clicked.connect(self.browse)
-        remove = QPushButton("Remove")
-        remove.clicked.connect(self.remove_selected)
         row = QHBoxLayout()
         row.addWidget(self.path_edit, 1)
-        row.addWidget(add)
-        row.addWidget(browse)
-        row.addWidget(remove)
+        row.addWidget(_button("Add", self.add_typed))
+        row.addWidget(_button("Browse…", self.browse))
+        row.addWidget(_button("Remove", self.remove_selected))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.list, 1)
@@ -115,7 +120,18 @@ class ModuleList(QWidget):
             self.list.takeItem(self.list.row(item))
 
 
-class SettingsDialog(QDialog):
+class _ModulesDialog(QDialog):
+    """A dialog with a module list, where a path typed but not yet added
+    counts."""
+
+    modules: ModuleList
+
+    def accept(self) -> None:
+        self.modules.add_typed()
+        super().accept()
+
+
+class SettingsDialog(_ModulesDialog):
     """Settings that apply to every workflow: talkpipe's configuration, and
     the extra modules the composer loads."""
 
@@ -162,19 +178,12 @@ class SettingsDialog(QDialog):
         self.pages.addTab(extra, "Extra modules")
         layout.addWidget(_buttons(self))
 
-    def accept(self) -> None:
-        self.modules.add_typed()  # a path typed but not yet added counts
-        super().accept()
 
-
-class RunConfigDialog(QDialog):
+class RunConfigDialog(_ModulesDialog):
     """Run with config: the extra modules this workflow needs."""
 
     def __init__(
-        self,
-        modules: list[str],
-        everywhere: list[str],
-        parent: QWidget | None = None,
+        self, modules: list[str], everywhere: list[str], parent: QWidget | None = None
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Run with Config")
@@ -197,10 +206,6 @@ class RunConfigDialog(QDialog):
                 )
             )
         layout.addWidget(_buttons(self, "Run"))
-
-    def accept(self) -> None:
-        self.modules.add_typed()
-        super().accept()
 
 
 class ServeSettingsDialog(QDialog):
@@ -241,35 +246,27 @@ class ServeSettingsDialog(QDialog):
         self.table.setHorizontalHeaderLabels(list(_COLUMNS))
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
-        self.table.setColumnWidth(0, 120)
-        self.table.setColumnWidth(1, 140)
-        self.table.setColumnWidth(4, 160)
+        for column, width in ((0, 120), (1, 140), (4, 160)):
+            self.table.setColumnWidth(column, width)
         layout.addWidget(self.table, 1)
         for raw in settings.get("fields", []):
             if isinstance(raw, dict):
                 self.add_field(raw)
 
         row = QHBoxLayout()
-        add = QPushButton("Add field")
-        add.clicked.connect(lambda: self.add_field({}))
-        remove = QPushButton("Remove field")
-        remove.clicked.connect(self.remove_field)
-        self.suggest = QPushButton("Use the fields the workflow reads")
+        row.addWidget(_button("Add field", lambda: self.add_field({})))
+        row.addWidget(_button("Remove field", self.remove_field))
+        self.suggest = _button("Use the fields the workflow reads", self.use_suggested)
         self.suggest.setEnabled(bool(suggested_fields))
         self.suggest.setToolTip(
             ", ".join(suggested_fields)
             if suggested_fields
             else "The first step does not name a field to read"
         )
-        self.suggest.clicked.connect(self.use_suggested)
-        row.addWidget(add)
-        row.addWidget(remove)
         row.addWidget(self.suggest)
         row.addStretch(1)
         layout.addLayout(row)
-        self.problem = QLabel()
-        self.problem.setObjectName("issue")
-        self.problem.setWordWrap(True)
+        self.problem = _note("", "issue")
         self.problem.setVisible(False)
         layout.addWidget(self.problem)
         layout.addWidget(_buttons(self))
@@ -309,41 +306,33 @@ class ServeSettingsDialog(QDialog):
         out: list[dict[str, Any]] = []
         for row in range(self.table.rowCount()):
             cells = [self.table.cellWidget(row, c) for c in range(len(_COLUMNS))]
-            name, label, kind, required, placeholder, options = cells
-            assert isinstance(name, QLineEdit)  # nosec B101
-            assert isinstance(label, QLineEdit)  # nosec B101
-            assert isinstance(kind, QComboBox)  # nosec B101
-            assert isinstance(required, QCheckBox)  # nosec B101
-            assert isinstance(placeholder, QLineEdit)  # nosec B101
-            assert isinstance(options, QLineEdit)  # nosec B101
-            if not name.text().strip():
+            kind, required = cells[2], cells[3]
+            assert isinstance(kind, QComboBox) and isinstance(required, QCheckBox)  # nosec B101
+            # the texts of the other columns, in order
+            name, label, placeholder, options = (
+                cell.text().strip() for cell in cells if isinstance(cell, QLineEdit)
+            )
+            if not name:
                 continue
-            field: dict[str, Any] = {
-                "name": name.text().strip(),
+            choices = [o.strip() for o in options.split(",") if o.strip()]
+            extras = {"label": label, "placeholder": placeholder, "options": choices}
+            field = {
+                "name": name,
                 "type": kind.currentText(),
                 "required": required.isChecked(),
             }
-            if label.text().strip():
-                field["label"] = label.text().strip()
-            if placeholder.text().strip():
-                field["placeholder"] = placeholder.text().strip()
-            choices = [o.strip() for o in options.text().split(",") if o.strip()]
-            if choices:
-                field["options"] = choices
-            out.append(field)
+            out.append(field | _non_empty(extras))
         return out
 
     def settings(self) -> dict[str, Any]:
         """What was entered, with nothing for what was left empty."""
-        out: dict[str, Any] = {}
-        if self.title.text().strip():
-            out["title"] = self.title.text().strip()
-        if self.display.text().strip():
-            out["display_property"] = self.display.text().strip()
-        fields = self.fields()
-        if fields:
-            out["fields"] = fields
-        return out
+        return _non_empty(
+            {
+                "title": self.title.text().strip(),
+                "display_property": self.display.text().strip(),
+                "fields": self.fields(),
+            }
+        )
 
     def accept(self) -> None:
         fields = self.fields()

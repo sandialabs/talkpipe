@@ -48,10 +48,7 @@ _SERVE = "from talkpipe.app.chatterlang_serve import go; go()"
 
 
 def _module_arguments(modules: Sequence[str]) -> list[str]:
-    arguments: list[str] = []
-    for module in modules:
-        arguments += ["--load-module", module]
-    return arguments
+    return [argument for module in modules for argument in ("--load-module", module)]
 
 
 def run_command(
@@ -74,16 +71,8 @@ def serve_command(
     display_property: str = "",
 ) -> list[str]:
     """Arguments (after the interpreter) that serve a script file."""
-    arguments = [
-        "-c",
-        _SERVE,
-        "--script",
-        script_path,
-        "--host",
-        host,
-        "--port",
-        str(port),
-    ]
+    arguments = ["-c", _SERVE, "--script", script_path]
+    arguments += ["--host", host, "--port", str(port)]
     if form_config_path:
         arguments += ["--form-config", form_config_path]
     if title:
@@ -358,9 +347,7 @@ class Runner(QObject):
     def _failed(self, error: QProcess.ProcessError) -> None:
         if error == QProcess.ProcessError.FailedToStart:
             self.output.emit("Could not start Python to run the workflow.\n")
-            self._discard_script()
-            self._hang_up()
-            self.finished.emit(self.mode, -1)
+            self._done(-1, QProcess.ExitStatus.CrashExit)
 
 
 _CHECK = "from talkpipe.app.composer.child import check; check()"

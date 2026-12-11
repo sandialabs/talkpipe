@@ -91,15 +91,11 @@ def discover() -> list[tuple[PluginInfo, Plugin | None]]:
         info = PluginInfo(entry.name, origin)
         try:
             loaded = entry.load()
+            if not callable(loaded):
+                info.error = f"{entry.value} is not callable"
         except Exception as e:  # whatever the plugin's import raises
             info.error = f"could not be imported: {type(e).__name__}: {e}"
-            found.append((info, None))
-            continue
-        if not callable(loaded):
-            info.error = f"{entry.value} is not callable"
-            found.append((info, None))
-            continue
-        found.append((info, loaded))
+        found.append((info, None if info.error else loaded))
     taken = {info.name for info, _ in found}
     for name, plugin in _registered.items():
         if name not in taken:
