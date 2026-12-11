@@ -83,6 +83,29 @@ _ARROWS = {
     Qt.Key.Key_Up: (0, -1),
     Qt.Key.Key_Down: (0, 1),
 }
+#: Where a step's input and output ports are, on the step.
+_IN_PORT = QPointF(0, NODE_HEIGHT / 2)
+_OUT_PORT = QPointF(NODE_WIDTH, NODE_HEIGHT / 2)
+#: Steps and loop frames are dragged and selected, and follow their moves.
+_DRAGGABLE = (
+    QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+    | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
+    | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
+)
+
+
+def _polygon(points: Iterable[tuple[float, float]]) -> QPolygonF:
+    return QPolygonF([QPointF(x, y) for x, y in points])
+
+
+def _draw_elided(painter: QPainter, rect: QRectF, text: str) -> None:
+    """Draw ``text`` in ``rect``, left-aligned and cut short to fit."""
+    elided = QFontMetricsF(painter.font()).elidedText(
+        text, Qt.TextElideMode.ElideRight, rect.width()
+    )
+    painter.drawText(
+        rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, elided
+    )
 
 
 class NodeItem(QGraphicsObject):
@@ -100,29 +123,23 @@ class NodeItem(QGraphicsObject):
         self.check: CheckState | None = None
         self.drop_hint: FitStatus | None = None
         self.setPos(node.x, node.y)
-        self.setFlags(
-            QGraphicsItem.GraphicsItemFlag.ItemIsMovable
-            | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
-            | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
-        )
+        self.setFlags(_DRAGGABLE)
         self.setZValue(1)
 
     # -- geometry ----------------------------------------------------------
 
     def boundingRect(self) -> QRectF:
         margin = PORT_RADIUS + 4
-        return QRectF(
-            -margin, -margin, NODE_WIDTH + 2 * margin, NODE_HEIGHT + 2 * margin
-        )
+        return self.body().adjusted(-margin, -margin, margin, margin)
 
     def body(self) -> QRectF:
         return QRectF(0, 0, NODE_WIDTH, NODE_HEIGHT)
 
     def in_port(self) -> QPointF:
-        return self.mapToScene(QPointF(0, NODE_HEIGHT / 2))
+        return self.mapToScene(_IN_PORT)
 
     def out_port(self) -> QPointF:
-        return self.mapToScene(QPointF(NODE_WIDTH, NODE_HEIGHT / 2))
+        return self.mapToScene(_OUT_PORT)
 
     def badge(self) -> QRectF:
         """The mark on the step's corner."""
@@ -214,8 +231,7 @@ class NodeItem(QGraphicsObject):
         wide = NODE_WIDTH - 2 * inset
 
         if self.drop_hint is not None:
-            glow = theme.fit_colour(self.drop_hint)
-            painter.setPen(QPen(glow, 5))
+            painter.setPen(QPen(theme.fit_colour(self.drop_hint), 5))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(body.adjusted(-4, -4, 4, 4), 11, 11)
 
@@ -237,7 +253,7 @@ class NodeItem(QGraphicsObject):
             cut, w, h = 16.0, NODE_WIDTH, NODE_HEIGHT
             corners = [(cut, 0), (w - cut, 0), (w, cut), (w, h - cut)]
             corners += [(w - cut, h), (cut, h), (0, h - cut), (0, cut)]
-            shape.addPolygon(QPolygonF([QPointF(x, y) for x, y in corners]))
+            shape.addPolygon(_polygon(corners))
             shape.closeSubpath()
         else:
             shape.addRoundedRect(body, 8, 8)
@@ -253,27 +269,17 @@ class NodeItem(QGraphicsObject):
         title.setBold(True)
         painter.setFont(title)
         painter.setPen(QColor("#ffffff"))
-        metrics = QFontMetricsF(title)
-        painter.drawText(
-            QRectF(inset, 0, wide, HEADER_HEIGHT),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            metrics.elidedText(self.title(), Qt.TextElideMode.ElideRight, wide),
-        )
+        _draw_elided(painter, QRectF(inset, 0, wide, HEADER_HEIGHT), self.title())
 
         small = QFont()
         small.setPointSizeF(max(small.pointSizeF() - 1.0, 7.0))
         painter.setFont(small)
-        metrics = QFontMetricsF(small)
         params = ", ".join(
             f"{k}={v}" for k, v in self.node.params.items() if v is not None
         )
         painter.setPen(QColor(theme.TEXT_COLOUR if params else theme.MUTED_COLOUR))
-        painter.drawText(
-            QRectF(inset, HEADER_HEIGHT + 3, wide, 20),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            metrics.elidedText(
-                params or self.detail(), Qt.TextElideMode.ElideRight, wide
-            ),
+        _draw_elided(
+            painter, QRectF(inset, HEADER_HEIGHT + 3, wide, 20), params or self.detail()
         )
         emits = f"→ {self.emits}" if self.emits else "→ not known"
         tone = theme.MUTED_COLOUR
@@ -284,17 +290,15 @@ class NodeItem(QGraphicsObject):
         elif self.missing:
             emits, tone = f"! needs {', '.join(self.missing)}", theme.FIT_COLOURS["no"]
         painter.setPen(QColor(tone))
-        painter.drawText(
-            QRectF(inset, HEADER_HEIGHT + 24, wide, 20),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            metrics.elidedText(emits, Qt.TextElideMode.ElideRight, wide),
-        )
+        _draw_elided(painter, QRectF(inset, HEADER_HEIGHT + 24, wide, 20), emits)
         # a mark on the corner, seen even when the step is selected: red for
         # a step that cannot run (or whose test failed), amber for one whose
         # outside service is untested, green for one whose test passed
         mark_state = "failed" if self.missing else self.check
         if mark_state is not None:
             badge = self.badge()
+            left, right = badge.left(), badge.right()
+            top, bottom = badge.top(), badge.bottom()
             centre = badge.center().x()
             mark = QPen(QColor("#ffffff"), 2.2)
             mark.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -304,53 +308,33 @@ class NodeItem(QGraphicsObject):
             if mark_state == "untested":
                 # a caution sign: a triangle, so it differs in shape too
                 painter.drawPolygon(
-                    QPolygonF(
-                        [
-                            QPointF(centre, badge.top() - 1),
-                            QPointF(badge.right() + 1.5, badge.bottom()),
-                            QPointF(badge.left() - 1.5, badge.bottom()),
-                        ]
+                    _polygon(
+                        [(centre, top - 1), (right + 1.5, bottom), (left - 1.5, bottom)]
                     )
                 )
                 mark.setColor(QColor(theme.TEXT_COLOUR))
                 mark.setWidthF(1.9)
-                painter.setPen(mark)
-                painter.drawLine(
-                    QPointF(centre, badge.top() + 6), QPointF(centre, badge.top() + 10)
-                )
-                painter.drawPoint(QPointF(centre, badge.top() + 13))
             else:
                 painter.drawEllipse(badge)
-                painter.setPen(mark)
-                if mark_state == "failed":
-                    # an exclamation mark, not a cross: a cross reads as "close"
-                    painter.drawLine(
-                        QPointF(centre, badge.top() + 4),
-                        QPointF(centre, badge.top() + 9),
-                    )
-                    painter.drawPoint(QPointF(centre, badge.top() + 12.2))
-                elif mark_state == "passed":
-                    painter.drawPolyline(
-                        QPolygonF(
-                            [
-                                QPointF(badge.left() + 4.2, badge.top() + 8.4),
-                                QPointF(badge.left() + 7.0, badge.top() + 11.2),
-                                QPointF(badge.left() + 11.8, badge.top() + 5.2),
-                            ]
-                        )
-                    )
-                else:  # testing
-                    for dx in (-3.5, 0.0, 3.5):
-                        painter.drawPoint(QPointF(centre + dx, badge.center().y()))
+            painter.setPen(mark)
+            if mark_state in ("untested", "failed"):
+                # an exclamation mark, not a cross: a cross reads as "close"
+                y0, y1, dot = (6, 10, 13) if mark_state == "untested" else (4, 9, 12.2)
+                painter.drawLine(QPointF(centre, top + y0), QPointF(centre, top + y1))
+                painter.drawPoint(QPointF(centre, top + dot))
+            elif mark_state == "passed":
+                tick = [(4.2, 8.4), (7.0, 11.2), (11.8, 5.2)]
+                painter.drawPolyline(_polygon(tick).translated(badge.topLeft()))
+            else:  # testing
+                for dx in (-3.5, 0.0, 3.5):
+                    painter.drawPoint(QPointF(centre + dx, badge.center().y()))
 
         painter.setPen(QPen(accent, 1.5))
         painter.setBrush(QColor("#ffffff"))
         if self.node.kind != "source":
-            painter.drawEllipse(QPointF(0, NODE_HEIGHT / 2), PORT_RADIUS, PORT_RADIUS)
+            painter.drawEllipse(_IN_PORT, PORT_RADIUS, PORT_RADIUS)
         painter.setBrush(accent)
-        painter.drawEllipse(
-            QPointF(NODE_WIDTH, NODE_HEIGHT / 2), PORT_RADIUS, PORT_RADIUS
-        )
+        painter.drawEllipse(_OUT_PORT, PORT_RADIUS, PORT_RADIUS)
 
 
 class LinkItem(QGraphicsPathItem):
@@ -368,11 +352,7 @@ class LinkItem(QGraphicsPathItem):
         start, end = self.upstream.out_port(), self.downstream.in_port()
         reach = max(abs(end.x() - start.x()) / 2, 40.0)
         path = QPainterPath(start)
-        path.cubicTo(
-            QPointF(start.x() + reach, start.y()),
-            QPointF(end.x() - reach, end.y()),
-            end,
-        )
+        path.cubicTo(start + QPointF(reach, 0), end - QPointF(reach, 0), end)
         self.setPath(path)
         colour = QColor("#7b8494")
         if self.downstream.severity in ("mismatch", "error"):
@@ -413,11 +393,7 @@ class FrameItem(QGraphicsObject):
         self.carried: list[QGraphicsItem] = []
         self._resizing = False
         self.setPos(loop.x, loop.y)
-        self.setFlags(
-            QGraphicsItem.GraphicsItemFlag.ItemIsMovable
-            | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
-            | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
-        )
+        self.setFlags(_DRAGGABLE)
         self.setToolTip(
             "A loop: the pipelines whose first step is inside this frame run "
             "the number of times set in the Selected step panel. Drag the "
@@ -521,20 +497,15 @@ class FrameItem(QGraphicsObject):
         title.setBold(True)
         painter.setFont(title)
         painter.setPen(QColor("#ffffff"))
-        painter.drawText(
+        _draw_elided(
+            painter,
             QRectF(10, 0, self.node.width - 20, FRAME_TITLE),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            QFontMetricsF(title).elidedText(
-                f"⟳ {self.title()}", Qt.TextElideMode.ElideRight, self.node.width - 20
-            ),
+            f"⟳ {self.title()}",
         )
         painter.setPen(QPen(border, 1.6))
         corner = body.bottomRight()
         for inset in (5.0, 10.0, 15.0):
-            painter.drawLine(
-                QPointF(corner.x() - inset, corner.y() - 2),
-                QPointF(corner.x() - 2, corner.y() - inset),
-            )
+            painter.drawLine(corner - QPointF(inset, 2), corner - QPointF(2, inset))
 
 
 class CanvasScene(QGraphicsScene):
@@ -580,34 +551,25 @@ class CanvasScene(QGraphicsScene):
 
     def rebuild(self) -> None:
         self.clear()
-        self.items_by_id = {}
-        self.frames = {}
         self.links = {}
         self._pending = None
         self._hinted = self._hint_key = None
-        for loop in self.workflow.loops.values():
-            self._add_frame(loop)
-        for node in self.workflow.nodes.values():
-            item = NodeItem(node)
+        self.frames = {
+            loop.id: FrameItem(loop) for loop in self.workflow.loops.values()
+        }
+        self.items_by_id = {n.id: NodeItem(n) for n in self.workflow.nodes.values()}
+        for item in [*self.frames.values(), *self.items_by_id.values()]:
             self.addItem(item)
-            self.items_by_id[node.id] = item
         self._rebuild_links()
-
-    def _add_frame(self, loop: Loop) -> FrameItem:
-        frame = FrameItem(loop)
-        self.addItem(frame)
-        self.frames[loop.id] = frame
-        return frame
 
     def _rebuild_links(self) -> None:
         for link in self.links.values():
             self.removeItem(link)
         self.links = {}
+        items = self.items_by_id
         for upstream, downstream in self.workflow.links:
-            if upstream in self.items_by_id and downstream in self.items_by_id:
-                link = LinkItem(
-                    self.items_by_id[upstream], self.items_by_id[downstream]
-                )
+            if upstream in items and downstream in items:
+                link = LinkItem(items[upstream], items[downstream])
                 self.addItem(link)
                 self.links[(upstream, downstream)] = link
 
@@ -635,12 +597,8 @@ class CanvasScene(QGraphicsScene):
 
     def carried_by(self, loop_id: str) -> list[QGraphicsItem]:
         """The items of everything inside a loop frame."""
-        found: list[QGraphicsItem] = []
-        for inside in self.workflow.contents(loop_id):
-            item = self.frames.get(inside.id) or self.items_by_id.get(inside.id)
-            if item is not None:
-                found.append(item)
-        return found
+        items = {**self.items_by_id, **self.frames}
+        return [items[i.id] for i in self.workflow.contents(loop_id) if i.id in items]
 
     def move_frame(self, loop_id: str, dx: float, dy: float) -> None:
         """Move a loop frame, and what is inside it, as dragging its title does."""
@@ -707,12 +665,12 @@ class CanvasScene(QGraphicsScene):
         if kind in ("source", "loop") or after not in self.workflow.nodes:
             after = None
         if kind == "loop":
-            if pos is None:
-                pos = self._free_spot()
+            pos = self._free_spot() if pos is None else pos
             loop = self.workflow.add_loop(pos.x(), pos.y())
             if after_frame:  # a loop in a loop starts small enough to fit
                 loop.width, loop.height = 320.0, 130.0
-            self._add_frame(loop)
+            self.frames[loop.id] = FrameItem(loop)
+            self.addItem(self.frames[loop.id])
             self.select(loop.id)
             self.node_added.emit(loop.id)
             self.workflow_changed.emit()
@@ -737,12 +695,10 @@ class CanvasScene(QGraphicsScene):
         if before is not None and pos is None:
             ahead = self.workflow.nodes[before]
             pos = QPointF(ahead.x, ahead.y)
-        if pos is None:
-            pos = self._free_spot()
+        pos = self._free_spot() if pos is None else pos
         node = self.workflow.add(name, kind, pos.x(), pos.y())
-        item = NodeItem(node)
-        self.addItem(item)
-        self.items_by_id[node.id] = item
+        self.items_by_id[node.id] = NodeItem(node)
+        self.addItem(self.items_by_id[node.id])
         if after is not None:
             following = None
             if self.workflow.nodes[after].kind != "fork":
@@ -811,17 +767,14 @@ class CanvasScene(QGraphicsScene):
         step after it. A fork with several branches leaves them as pipelines
         of their own. A loop frame goes alone; what was in it stays.
         """
-        changed = False
         selected = self.selectedItems()
         for item in selected:
             if isinstance(item, LinkItem):
                 self.workflow.disconnect(item.upstream.node.id, item.downstream.node.id)
-                changed = True
             elif isinstance(item, FrameItem):
                 self.workflow.remove(item.node.id)
                 self.frames.pop(item.node.id, None)
                 self.removeItem(item)
-                changed = True
         steps = [item for item in selected if isinstance(item, NodeItem)]
         doomed = {item.node.id for item in steps}
         rejoin: list[tuple[str, str]] = []
@@ -844,11 +797,10 @@ class CanvasScene(QGraphicsScene):
             self.workflow.remove(item.node.id)
             self.items_by_id.pop(item.node.id, None)
             self.removeItem(item)
-            changed = True
         for before, after in rejoin:
             if self.workflow.can_connect(before, after) is None:
                 self.workflow.connect(before, after)
-        if changed:
+        if selected:  # only steps, links and loop frames can be selected
             self._rebuild_links()
             self.workflow_changed.emit()
 
@@ -930,44 +882,41 @@ class CanvasScene(QGraphicsScene):
         return node
 
     def dragMoveEvent(self, event: QGraphicsSceneDragDropEvent) -> None:
-        dragged = self._dragged(event)
-        if not dragged:
+        if dragged := self._dragged(event):
+            self.drag_over(*dragged, event.scenePos())
+            event.acceptProposedAction()
+        else:
             super().dragMoveEvent(event)
-            return
-        self.drag_over(dragged[0], dragged[1], event.scenePos())
-        event.acceptProposedAction()
 
     def dragLeaveEvent(self, event: QGraphicsSceneDragDropEvent) -> None:
         self._clear_hint()
         super().dragLeaveEvent(event)
 
     def dropEvent(self, event: QGraphicsSceneDragDropEvent) -> None:
-        dragged = self._dragged(event)
-        if not dragged:
+        if dragged := self._dragged(event):
+            self.drop_component(*dragged, event.scenePos())
+            event.acceptProposedAction()
+        else:
             self._clear_hint()
             super().dropEvent(event)
-            return
-        self.drop_component(dragged[0], dragged[1], event.scenePos())
-        event.acceptProposedAction()
 
     # -- drawing a link by hand --------------------------------------------
 
     def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:
         self._geometry_before = self._geometry()
+        pos = event.scenePos()
         if event.button() == Qt.MouseButton.LeftButton:
             zoom = self.views()[0].transform().m11() if self.views() else 1.0
             for item in self.items_by_id.values():
                 # the mark tests the step; anywhere else on it selects it
-                if item.on_test_mark(event.scenePos()):
+                if item.on_test_mark(pos):
                     self.check_requested.emit(item.node.id)
                     event.accept()
                     return
             for item in self.items_by_id.values():
-                if item.on_out_port(event.scenePos(), zoom):
+                if item.on_out_port(pos, zoom):
                     self._pending_from = item
-                    self._pending = QGraphicsLineItem(
-                        QLineF(item.out_port(), event.scenePos())
-                    )
+                    self._pending = QGraphicsLineItem(QLineF(item.out_port(), pos))
                     self._pending.setPen(
                         QPen(QColor(theme.SELECTION_COLOUR), 2, Qt.PenStyle.DashLine)
                     )
@@ -977,23 +926,20 @@ class CanvasScene(QGraphicsScene):
         super().mousePressEvent(event)
         if event.button() == Qt.MouseButton.LeftButton:
             clicked = [
-                item
-                for item in self.items(event.scenePos())
-                if isinstance(item, NodeItem | FrameItem)
+                i for i in self.items(pos) if isinstance(i, NodeItem | FrameItem)
             ]
             if clicked and clicked[0].isSelected():
                 self.node_clicked.emit(clicked[0].node.id)
 
     def mouseMoveEvent(self, event: QGraphicsSceneMouseEvent) -> None:
         if self._pending is not None and self._pending_from is not None:
-            self._pending.setLine(
-                QLineF(self._pending_from.out_port(), event.scenePos())
-            )
-            under = self._node_at(event.scenePos())
-            if under is None or under is self._pending_from:
+            origin, pos = self._pending_from, event.scenePos()
+            self._pending.setLine(QLineF(origin.out_port(), pos))
+            under = self._node_at(pos)
+            if under is None or under is origin:
                 self._hint(None)
             else:  # outline the step being linked to in the colour of its fit
-                self._hint(under, self._pending_from.node.id, under.node.name)
+                self._hint(under, origin.node.id, under.node.name)
             event.accept()
             return
         super().mouseMoveEvent(event)
@@ -1016,10 +962,7 @@ class CanvasScene(QGraphicsScene):
         self._geometry_before = None
 
     def _node_at(self, pos: QPointF) -> NodeItem | None:
-        for item in self.items(pos):
-            if isinstance(item, NodeItem):
-                return item
-        return None
+        return next((i for i in self.items(pos) if isinstance(i, NodeItem)), None)
 
     def select_neighbour(self, along: int, across: int) -> None:
         """Move the selection ``along`` its pipeline (-1 back, 1 on; through

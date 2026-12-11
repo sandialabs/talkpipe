@@ -9,6 +9,7 @@ it fits after that step: fits, may fit, cannot tell, does not fit.
 from __future__ import annotations
 
 import html
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -151,7 +152,7 @@ class Palette(QWidget):
         self.tree.setDragEnabled(True)
         self.tree.setRootIsDecorated(True)
         self.tree.setUniformRowHeights(True)
-        self.tree.itemDoubleClicked.connect(self._on_double_click)
+        self.tree.itemDoubleClicked.connect(self._activate)
         self.tree.entered.connect(self.add_current)
         self.tree.currentItemChanged.connect(lambda *_: self._show_help())
 
@@ -239,14 +240,12 @@ class Palette(QWidget):
         says the step was not selected but taken from the pipeline's end.
         ``message`` replaces the line above the list.
         """
-        normalised = (
-            None
-            if fits is None
-            else {
-                (key if isinstance(key, tuple) else ("segment", key)): fit
+        normalised: dict[tuple[str, str], Fit] | None = None
+        if fits is not None:
+            normalised = {
+                key if isinstance(key, tuple) else ("segment", key): fit
                 for key, fit in fits.items()
             }
-        )
         # the window asks again after every change: mark ~200 entries only
         # when what they would show has changed
         context = (normalised, after, before, inferred, message)
@@ -256,11 +255,9 @@ class Palette(QWidget):
         self._fits = normalised
         self._after = after
         self._before = before and after is not None
-        counts = dict.fromkeys(theme.FIT_ORDER, 0)
-        for component in self._components:
-            fit = self._decorate(component)
-            if fit is not None:
-                counts[fit.shade] += 1
+        # _decorate marks each entry and returns its fit
+        fits_found = (self._decorate(component) for component in self._components)
+        counts = Counter(fit.shade for fit in fits_found if fit is not None)
         side = "Before" if self._before else "After"
         where = ""
         if after is not None:
@@ -269,37 +266,29 @@ class Palette(QWidget):
                 end = "first" if self._before else "last"
                 where += f" (the {end} step, as none is selected)"
         if message:
-            self.context.setText(message)
+            text = message
         elif after is None:
-            self.context.setText(
+            text = (
                 "Drag a source onto the canvas to start a pipeline, then "
                 "select a step to see what can follow it."
             )
         elif self._fits is None:
-            self.context.setText(where)
+            text = where
+        elif sum(counts[s] for s in ("yes", "any", "possible", "no")) == 0:
+            known = "needs" if self._before else "emits"
+            text = (
+                f"{where}: what it {known} is not known, so nothing can be ruled "
+                "in or out."
+            )
         else:
-            if sum(counts[s] for s in ("yes", "any", "possible", "no")) == 0:
-                self.context.setText(
-                    f"{where}: "
-                    + (
-                        "what it needs is not known"
-                        if self._before
-                        else "what it emits is not known"
-                    )
-                    + ", so nothing can be ruled in or out."
-                )
-            elif self._before:
-                self.context.setText(
-                    f"{where}: {counts['yes']} emit what it asks for, "
-                    f"{counts['any']} emit something it takes, "
-                    f"{counts['possible']} may fit, {counts['no']} do not"
-                )
-            else:
-                self.context.setText(
-                    f"{where}: {counts['yes']} made "
-                    f"for it, {counts['any']} take anything, "
-                    f"{counts['possible']} may fit, {counts['no']} do not"
-                )
+            yes, anything = "made for it", "take anything"
+            if self._before:
+                yes, anything = "emit what it asks for", "emit something it takes"
+            text = (
+                f"{where}: {counts['yes']} {yes}, {counts['any']} {anything}, "
+                f"{counts['possible']} may fit, {counts['no']} do not"
+            )
+        self.context.setText(text)
         self.only_fitting.setEnabled(self._fits is not None)
         self.legend.setVisible(self._fits is not None)
         for status, entry in self._legend.items():
@@ -413,31 +402,18 @@ class Palette(QWidget):
         if component.params:
             rows = []
             for param in component.params:
-                meta = " · ".join(
-                    part
-                    for part in (
-                        "required" if param.required else "",
-                        html.escape(param.annotation),
-                        f"default {html.escape(param.default)}"
-                        if param.default not in ("", "None")
-                        else "",
-                    )
-                    if part
-                )
-                rows.append(
-                    f"<li><b>{html.escape(param.name)}</b>"
-                    + (
-                        f' <span style="color:{theme.MUTED_COLOUR}">{meta}</span>'
-                        if meta
-                        else ""
-                    )
-                    + (
-                        f"<br>{html.escape(param.description)}"
-                        if param.description
-                        else ""
-                    )
-                    + "</li>"
-                )
+                meta = ["required"] if param.required else []
+                if param.annotation:
+                    meta.append(html.escape(param.annotation))
+                if param.default not in ("", "None"):
+                    meta.append(f"default {html.escape(param.default)}")
+                row = f"<li><b>{html.escape(param.name)}</b>"
+                if meta:
+                    row += f' <span style="color:{theme.MUTED_COLOUR}">'
+                    row += " · ".join(meta) + "</span>"
+                if param.description:
+                    row += f"<br>{html.escape(param.description)}"
+                rows.append(row + "</li>")
             parts.append("<p><b>Parameters</b></p><ul>" + "".join(rows) + "</ul>")
         else:
             parts.append("<p>No parameters.</p>")
@@ -459,38 +435,31 @@ class Palette(QWidget):
         hide_unfit = self.only_fitting.isChecked() and self._fits is not None
         for component in self._components:
             item = self._items[(component.kind, component.name)]
+            # an empty needle is in every name
             matches = (
-                not needle
-                or needle in component.name.lower()
-                or needle in component.summary.lower()
+                needle in component.name.lower() or needle in component.summary.lower()
             )
             fit = self.fit_of(component)
             unfit = hide_unfit and fit is not None and fit.status == "no"
             item.setHidden(not matches or unfit)
 
-    def _on_double_click(self, item: QTreeWidgetItem) -> None:
-        component = item.data(0, _COMPONENT_ROLE)
+    def _activate(self, item: QTreeWidgetItem | None) -> None:
+        component = item.data(0, _COMPONENT_ROLE) if item is not None else None
         if isinstance(component, Component):
             self.activated.emit(component.kind, component.name)
 
     def add_current(self) -> None:
         """Add the highlighted component, as a double click on it does."""
-        component = self.current_component()
-        if component is not None:
-            self.activated.emit(component.kind, component.name)
+        self._activate(self.tree.currentItem())
 
     def focus_first_match(self) -> None:
         """Move from the search box to the list, onto the first component
         shown (or the highlighted one, if it is still shown)."""
         current = self.tree.currentItem()
         if self.current_component() is None or current is None or current.isHidden():
-            for group in (self._groups[k] for k in ("loop", "source", "segment")):
-                shown = [
-                    child
-                    for i in range(group.childCount())
-                    if (child := group.child(i)) is not None and not child.isHidden()
-                ]
-                if shown and group.isExpanded():
+            for kind in ("loop", "source", "segment"):
+                shown = self._shown(kind)
+                if shown and self._groups[kind].isExpanded():
                     self.tree.setCurrentItem(shown[0])
                     break
         self.tree.setFocus()
@@ -508,6 +477,10 @@ class Palette(QWidget):
 
     def visible_names(self, kind: str) -> list[str]:
         """Names currently shown under one group, in display order."""
+        return [child.text(0) for child in self._shown(kind)]
+
+    def _shown(self, kind: str) -> list[QTreeWidgetItem]:
+        """The entries shown under one group, in display order."""
         group = self._groups[kind]
         children = [group.child(i) for i in range(group.childCount())]
-        return [c.text(0) for c in children if c is not None and not c.isHidden()]
+        return [c for c in children if c is not None and not c.isHidden()]
