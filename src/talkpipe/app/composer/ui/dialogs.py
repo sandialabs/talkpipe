@@ -3,6 +3,7 @@ served form."""
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
@@ -345,12 +346,11 @@ class ServeSettingsDialog(QDialog):
         return out
 
     def accept(self) -> None:
-        names = [f["name"] for f in self.fields()]
-        repeated = sorted({n for n in names if names.count(n) > 1})
+        fields = self.fields()
+        counts = Counter(f["name"] for f in fields)
+        repeated = sorted(n for n, count in counts.items() if count > 1)
         missing = [
-            f["name"]
-            for f in self.fields()
-            if f["type"] == "select" and not f.get("options")
+            f["name"] for f in fields if f["type"] == "select" and not f.get("options")
         ]
         if repeated:
             self.problem.setText(f"Two fields share the name {repeated[0]}.")

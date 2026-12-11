@@ -418,6 +418,7 @@ def test_every_recipe_exports_in_every_format(recipe):
 def test_the_pane_follows_the_workflow_and_saves(window, tmp_path):
     composer = window.composer
     pane = ex.ExportPane(composer)
+    pane.show()
     assert pane.text.toPlainText() == ex.EMPTY
     composer.import_script(LINEAR, replace=True)
     assert pane.text.toPlainText() == composer.script() + "\n"
@@ -443,6 +444,16 @@ def test_the_pane_follows_the_workflow_and_saves(window, tmp_path):
     assert (tmp_path / "out.py").read_text() == pane.text.toPlainText()
     pane.copy()
     assert QApplication.clipboard().text() == pane.text.toPlainText()
+    pane.close()
+
+
+def test_a_hidden_pane_catches_up_when_shown(window):
+    pane = ex.ExportPane(window.composer)
+    window.composer.import_script(LINEAR, replace=True)
+    assert pane.text.toPlainText() == ex.EMPTY  # not written while unseen
+    pane.show()
+    assert pane.text.toPlainText() == window.composer.script() + "\n"
+    pane.close()
 
 
 def test_the_export_loads_the_modules_from_settings_too(window, tmp_path):

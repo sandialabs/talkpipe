@@ -68,15 +68,13 @@ def answer(
     label = str(props.get("label") or title)
     default = props.get("default")
     start = "" if default is None else str(default)
-    if widget == "open_file":
-        path, _ = QFileDialog.getOpenFileName(
-            parent, label, start, _filters(props.get("patterns"))
+    if widget in ("open_file", "save_file"):
+        dialog = (
+            QFileDialog.getOpenFileName
+            if widget == "open_file"
+            else QFileDialog.getSaveFileName
         )
-        return bool(path), path
-    if widget == "save_file":
-        path, _ = QFileDialog.getSaveFileName(
-            parent, label, start, _filters(props.get("patterns"))
-        )
+        path, _ = dialog(parent, label, start, _filters(props.get("patterns")))
         return bool(path), path
     if widget == "directory":
         path = QFileDialog.getExistingDirectory(parent, label, start)
@@ -92,12 +90,15 @@ def answer(
         pressed = QMessageBox.question(parent, title, label)
         return True, pressed == QMessageBox.StandardButton.Yes
     if widget == "text":
+        url = props.get("format") == "url"
         while True:
             text, accepted = QInputDialog.getText(parent, title, label, text=start)
             if not accepted:
                 return False, None
-            if props.get("format") != "url" or is_url(text):
-                return True, text.strip() if props.get("format") == "url" else text
+            if not url:
+                return True, text
+            if is_url(text):
+                return True, text.strip()
             start = text
             QMessageBox.information(
                 parent, title, f"{text!r} is not a web address (https://…)."
@@ -179,14 +180,17 @@ class TableDisplay(QTableWidget):
         if columns and not self.columnCount():
             self.setColumnCount(len(columns))
             self.setHorizontalHeaderLabels([str(c) for c in columns])
-        for cells in props.get("add", ()):
-            row = self.rowCount()
-            self.insertRow(row)
-            self.setColumnCount(max(self.columnCount(), len(cells)))
-            for column, cell in enumerate(cells):
-                self.setItem(row, column, QTableWidgetItem(str(cell)))
-        while self.rowCount() > TABLE_ROWS:
-            self.removeRow(0)
+        # a redraw may bring many rows: only the last TABLE_ROWS can stay
+        rows = list(props.get("add", ()))[-TABLE_ROWS:]
+        if rows:
+            start = self.rowCount()
+            self.setColumnCount(max(self.columnCount(), *map(len, rows)))
+            self.setRowCount(start + len(rows))
+            for row, cells in enumerate(rows, start):
+                for column, cell in enumerate(cells):
+                    self.setItem(row, column, QTableWidgetItem(str(cell)))
+        if self.rowCount() > TABLE_ROWS:
+            self.model().removeRows(0, self.rowCount() - TABLE_ROWS)
         self.scrollToBottom()
 
 
@@ -259,13 +263,19 @@ class Dashboard(QScrollArea):
 
     def show_update(self, key: str, widget: str, props: dict[str, Any]) -> None:
         """Take an update; it is drawn at the next redraw."""
+        props = dict(props)
+        if "add" in props:
+            props["add"] = list(props["add"])  # ours to extend
         waiting = self._pending.get(key)
         if waiting is not None and waiting[0] == widget:
-            added = [*waiting[1].get("add", ()), *props.get("add", ())]
-            props = {**waiting[1], **props}
+            kept = waiting[1]
+            added = kept.get("add", [])
+            added.extend(props.pop("add", ()))
+            kept.update(props)
             if added:
-                props["add"] = added
-        self._pending[key] = (widget, dict(props))
+                kept["add"] = added
+        else:
+            self._pending[key] = (widget, props)
         if not self._timer.isActive():
             self._timer.start(self.INTERVAL)
 

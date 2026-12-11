@@ -78,6 +78,11 @@ class HelpWindow(QDialog):
         layout = QHBoxLayout(self)
         layout.addWidget(split)
 
+        #: Every page in lower case, read once rather than at each keystroke.
+        self._searched = {
+            name: f"{title}\n{pages.text(name)}".lower()
+            for _group, name, title in pages.TOPICS
+        }
         self.name = ""
         self.show_topic(pages.TOPICS[0][1])
 
@@ -109,9 +114,7 @@ class HelpWindow(QDialog):
         """The pages that contain every word of ``words``, in reading order."""
         wanted = words.lower().split()
         return [
-            name
-            for _group, name, title in pages.TOPICS
-            if all(w in f"{title}\n{pages.text(name)}".lower() for w in wanted)
+            n for n, page in self._searched.items() if all(w in page for w in wanted)
         ]
 
     def _filter(self, words: str) -> None:

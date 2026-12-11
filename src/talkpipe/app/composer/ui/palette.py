@@ -190,11 +190,7 @@ class Palette(QWidget):
         legend.setHorizontalSpacing(10)
         legend.setVerticalSpacing(2)
         for at, status in enumerate(("yes", "any", "possible", "unknown", "no")):
-            entry = QLabel(
-                f'<span style="color:{theme.FIT_COLOURS[status]}">&#9679;</span> '
-                f"{theme.FIT_LABELS[status]}"
-            )
-            entry.setToolTip(theme.FIT_HELP[status])
+            entry = QLabel()  # its text: set_context
             self._legend[status] = entry
             legend.addWidget(entry, at // 3, at % 3)
         legend.setColumnStretch(3, 1)
@@ -215,6 +211,7 @@ class Palette(QWidget):
         layout.addWidget(split, 1)
         layout.addWidget(self.only_fitting)
         layout.addWidget(self.legend)
+        self._context: tuple[Any, ...] | None = None
         self.set_context(None, None)
 
     # -- fit context -------------------------------------------------------
@@ -242,7 +239,7 @@ class Palette(QWidget):
         says the step was not selected but taken from the pipeline's end.
         ``message`` replaces the line above the list.
         """
-        self._fits = (
+        normalised = (
             None
             if fits is None
             else {
@@ -250,8 +247,20 @@ class Palette(QWidget):
                 for key, fit in fits.items()
             }
         )
+        # the window asks again after every change: mark ~200 entries only
+        # when what they would show has changed
+        context = (normalised, after, before, inferred, message)
+        if context == self._context:
+            return
+        self._context = context
+        self._fits = normalised
         self._after = after
         self._before = before and after is not None
+        counts = dict.fromkeys(theme.FIT_ORDER, 0)
+        for component in self._components:
+            fit = self._decorate(component)
+            if fit is not None:
+                counts[fit.shade] += 1
         side = "Before" if self._before else "After"
         where = ""
         if after is not None:
@@ -269,11 +278,6 @@ class Palette(QWidget):
         elif self._fits is None:
             self.context.setText(where)
         else:
-            counts = dict.fromkeys(theme.FIT_ORDER, 0)
-            for component in self._components:
-                fit = self.fit_of(component)
-                if fit is not None:
-                    counts[fit.shade] += 1
             if sum(counts[s] for s in ("yes", "any", "possible", "no")) == 0:
                 self.context.setText(
                     f"{where}: "
@@ -306,8 +310,6 @@ class Palette(QWidget):
             entry.setToolTip(
                 (theme.BEFORE_HELP if self._before else theme.FIT_HELP)[status]
             )
-        for component in self._components:
-            self._decorate(component)
         for kind in ("source", "segment"):
             self._groups[kind].sortChildren(0, Qt.SortOrder.AscendingOrder)
         # after a step only segments can follow: fold the sources away
@@ -325,7 +327,8 @@ class Palette(QWidget):
             return None
         return self._fits.get((component.kind, component.name))
 
-    def _decorate(self, component: Component) -> None:
+    def _decorate(self, component: Component) -> Fit | None:
+        """Mark ``component``'s entry for the context; its fit there."""
         item = self._items[(component.kind, component.name)]
         fit = self.fit_of(component)
         font = QFont()
@@ -354,6 +357,7 @@ class Palette(QWidget):
         # sort key: fitting first, then by name
         rank = theme.FIT_ORDER[fit.shade] if fit else 0
         item.setData(0, _SORT_ROLE, f"{rank}{component.name.lower()}")
+        return fit
 
     def _tooltip(self, component: Component, fit: Fit | None) -> str:
         lines = [f"<b>{html.escape(component.name)}</b>"]

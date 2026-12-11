@@ -114,15 +114,13 @@ class Splash(QSplashScreen):
     read."""
 
     def __init__(self, version: str = "") -> None:
-        super().__init__(splash_pixmap(version))
+        super().__init__()
         #: How many of the sources and segments are read (``set_progress``).
         self.progress = (0, 0)
         # in front of whatever else is open, the terminal it was started from
         # included, and of the composer's own window once that shows
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-        ratio = self.devicePixelRatioF()
-        if ratio != 1.0:
-            self.setPixmap(splash_pixmap(version, ratio))
+        self.setPixmap(splash_pixmap(version, self.devicePixelRatioF()))
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

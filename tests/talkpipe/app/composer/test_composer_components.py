@@ -1,6 +1,12 @@
 from talkpipe.app.composer import components
 
 
+def test_what_can_come_before_a_step_is_worked_out_once():
+    first = components.fits_before("print", {})
+    assert first is not None and first[("source", "echo")].status != "no"
+    assert components.fits_before("print") is first
+
+
 def test_components_cover_sources_and_segments():
     found = {(c.kind, c.name): c for c in components.load_components()}
     assert ("source", "echo") in found

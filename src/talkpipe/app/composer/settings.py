@@ -32,9 +32,7 @@ def global_modules() -> list[str]:
 
 
 def set_global_modules(paths: list[str]) -> None:
-    store = _store()
-    store.setValue(_MODULES, list(paths))
-    store.sync()
+    _save(_MODULES, paths)
 
 
 def recent_files() -> list[str]:
@@ -50,6 +48,10 @@ def add_recent_file(path: str) -> None:
 
 
 def set_recent_files(paths: list[str]) -> None:
+    _save(_RECENT, paths)
+
+
+def _save(key: str, paths: list[str]) -> None:
     store = _store()
-    store.setValue(_RECENT, list(paths))
+    store.setValue(key, list(paths))
     store.sync()

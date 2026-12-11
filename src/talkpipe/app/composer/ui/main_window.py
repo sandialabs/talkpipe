@@ -7,6 +7,7 @@ import html
 import json
 import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Generic, TypeVar, cast
 
@@ -252,12 +253,12 @@ class MainWindow(QMainWindow):
         )
 
         self.library: dict[tuple[str, str], Component] = self._load_library()
-        self.typed = components.has_type_information()
 
-        self.picker = Palette(list(self.library.values()))
+        self.picker = self._make_palette()
         self.inspector = Inspector()
         #: What plugins work with; see talkpipe.app.composer.api.
         self.composer = Composer(self)
+        self.plugins: list[PluginInfo] = []
 
         self._build_centre()
         self._build_docks()
@@ -268,11 +269,8 @@ class MainWindow(QMainWindow):
         self.tab = self._add_tab(workflow)
         self.canvases.currentChanged.connect(self._on_tab_changed)
 
-        self.picker.activated.connect(self._on_palette_activated)
-        self.picker.direction_changed.connect(self._on_list_direction)
         self.inspector.params_changed.connect(self._on_inspector_changed)
         self.inspector.editing_finished.connect(self._end_burst)
-        self.plugins: list[PluginInfo] = []
         self._load_plugins = load_plugins
         self._help: HelpWindow | None = None
 
@@ -281,10 +279,6 @@ class MainWindow(QMainWindow):
         # itself makes the whole application light (theme.use_light_colours)
         self.setPalette(theme.light_palette())
         self.setStyleSheet(theme.STYLE)
-        if self.typed:
-            # room for the legend from the start: it appears with the first
-            # selection and must not widen the panel then
-            self.picker.setMinimumWidth(self.picker.legend.sizeHint().width() + 12)
         self.refresh()
         self._snapshot = self._saved_text()
         self._forget_history()
@@ -311,17 +305,6 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(centre)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        self.banner = QLabel(
-            f"talkpipe {components.talkpipe_version()} does not describe its "
-            "components' input and output types, so nothing can be marked as "
-            "fitting or not. That guidance needs a talkpipe release that "
-            "includes talkpipe.catalog; building and running workflows works "
-            "as it is."
-        )
-        self.banner.setObjectName("banner")
-        self.banner.setWordWrap(True)
-        self.banner.setVisible(not self.typed)
-        layout.addWidget(self.banner)
         #: A tab per open workflow, each with a canvas of its own.
         self.canvases = QTabWidget()
         self.canvases.setObjectName("canvases")
@@ -839,17 +822,22 @@ class MainWindow(QMainWindow):
         """What the component list knows about a step or a loop frame."""
         return self.library.get((node.kind, FLOW_NAMES.get(node.kind, node.name)))
 
+    def _make_palette(self) -> Palette:
+        picker = Palette(list(self.library.values()))
+        picker.activated.connect(self._on_palette_activated)
+        picker.direction_changed.connect(self._on_list_direction)
+        # room for the legend from the start: it appears with the first
+        # selection and must not widen the panel then
+        picker.setMinimumWidth(picker.legend.sizeHint().width() + 12)
+        return picker
+
     def reload_library(self) -> None:
         """Load the extra modules and list the components again."""
         self.module_problems = components.load_modules(self.all_modules())
         self.library = self._load_library()
         self._forget_checks()  # a module's test may have changed with its code
         old = self.picker
-        self.picker = Palette(list(self.library.values()))
-        self.picker.activated.connect(self._on_palette_activated)
-        self.picker.direction_changed.connect(self._on_list_direction)
-        if self.typed:
-            self.picker.setMinimumWidth(self.picker.legend.sizeHint().width() + 12)
+        self.picker = self._make_palette()
         self.docks["Components"].setWidget(self.picker)
         old.deleteLater()
         self._shown_node = None  # the form may have gained or lost rows
@@ -985,7 +973,7 @@ class MainWindow(QMainWindow):
 
     def fits_after_node(self, node_id: str) -> dict[str, Fit] | None:
         """How every segment fits after the step ``node_id``."""
-        if not self.typed or node_id not in self.workflow.nodes:
+        if node_id not in self.workflow.nodes:
             return None
         return components.fits_after(script_up_to(self.workflow, node_id))
 
@@ -996,11 +984,7 @@ class MainWindow(QMainWindow):
 
     def suggestion_for(self, node: Node) -> dict[str, Any]:
         """Parameters talkpipe suggests for ``node`` given what precedes it."""
-        if (
-            not self.typed
-            or node.kind != "segment"
-            or not self.workflow.inputs_of(node.id)
-        ):
+        if node.kind != "segment" or not self.workflow.inputs_of(node.id):
             return {}
         fits = components.fits_after(script_into(self.workflow, node.id))
         fit = fits.get(node.name) if fits else None
@@ -1090,7 +1074,8 @@ class MainWindow(QMainWindow):
         """Regenerate the script, re-check the types, and repaint."""
         self.script = workflow_script(self.workflow)
         self.analysis = components.analyse(self.script.text)
-        self.script_view.setPlainText(self.script.text)
+        if self.script_view.toPlainText() != self.script.text:
+            self.script_view.setPlainText(self.script.text)  # keeps the scroll else
 
         # talkpipe lists a stage per step, in an order the script records;
         # a fork and a variable step have no line of their own to go by
@@ -1129,7 +1114,8 @@ class MainWindow(QMainWindow):
                 severity = "mismatch"
             elif issues:
                 severity = "possible"
-            noted = self._step_notes(node, component, loose.get(node_id))
+            missing = missing_params(node, component)
+            noted = self._step_notes(node, component, missing, loose.get(node_id))
             if noted:
                 messages.extend(noted)
                 severity = severity or "possible"
@@ -1144,11 +1130,7 @@ class MainWindow(QMainWindow):
             elif check == "passed":
                 messages.append(f"Tested: {found or 'the service answered'}.")
             item.set_analysis(
-                self.emits_of(node_id),
-                severity,
-                messages,
-                missing_params(node, component),
-                check,
+                self.emits_of(node_id), severity, messages, missing, check
             )
             # in Problems: what is wrong, not what has yet to be looked at
             if check in ("untested", "passed"):
@@ -1158,38 +1140,23 @@ class MainWindow(QMainWindow):
             self._list_problems(loop, self._loop_notes(loop))
         for issue in self.analysis.issues:
             if issue.severity == "error":
-                self.problems.addItem(
-                    QListWidgetItem(
-                        theme.dot_icon(theme.FIT_COLOURS["no"]), issue.message
-                    )
-                )
+                self._problem(issue.message)
         first = next(iter(self.workflow.outline()), None)
         for chain in self.workflow.chains():
             # a variable that starts a pipeline is its source
             if chain[0].kind in ("segment", "fork") and chain[0] is not first:
-                entry = QListWidgetItem(
-                    theme.dot_icon(theme.FIT_COLOURS["possible"]),
+                self._problem(
                     f"{chain[0].name}: this pipeline starts with a segment but is "
                     "not the first one, so it receives nothing when the workflow "
                     "runs. Give it a source, or link it after another step.",
+                    chain[0].id,
+                    "possible",
                 )
-                entry.setData(_NODE_ROLE, chain[0].id)
-                self.problems.addItem(entry)
         for problem in self.module_problems:
-            self.problems.addItem(
-                QListWidgetItem(
-                    theme.dot_icon(theme.FIT_COLOURS["no"]),
-                    f"Extra module not loaded: {problem}",
-                )
-            )
-        for info in getattr(self, "plugins", ()):
+            self._problem(f"Extra module not loaded: {problem}")
+        for info in self.plugins:
             if info.error:
-                self.problems.addItem(
-                    QListWidgetItem(
-                        theme.dot_icon(theme.FIT_COLOURS["no"]),
-                        f"Plugin {info.name} {info.error}",
-                    )
-                )
+                self._problem(f"Plugin {info.name} {info.error}")
         self.input_box.setVisible(self.needs_input())
         self.prompt_row.setVisible(self.has_prompt() or self.runner.interactive)
         count = self.problems.count()
@@ -1197,20 +1164,26 @@ class MainWindow(QMainWindow):
         self.scene.refresh_links()
         self.scene.update()
         self._update_selection()
-        if hasattr(self, "composer"):
-            self.composer.changed.emit()
+        self.composer.changed.emit()
+
+    def _problem(self, text: str, node_id: str = "", shade: str = "no") -> None:
+        """List ``text`` under Problems; clicking it selects ``node_id``."""
+        entry = QListWidgetItem(theme.dot_icon(theme.FIT_COLOURS[shade]), text)
+        if node_id:
+            entry.setData(_NODE_ROLE, node_id)
+        self.problems.addItem(entry)
 
     def _list_problems(self, node: Node, messages: list[str]) -> None:
         label = f"@{node.name}" if node.kind == "variable" else node.name
         for message in messages:
-            entry = QListWidgetItem(
-                theme.dot_icon(theme.FIT_COLOURS["no"]), f"{label}: {message}"
-            )
-            entry.setData(_NODE_ROLE, node.id)
-            self.problems.addItem(entry)
+            self._problem(f"{label}: {message}", node.id)
 
     def _step_notes(
-        self, node: Node, component: Component | None, rejoins_at: str | None
+        self,
+        node: Node,
+        component: Component | None,
+        missing: Iterable[str],
+        rejoins_at: str | None,
     ) -> list[str]:
         """What is wrong with a step that the types do not say."""
         notes = []
@@ -1224,7 +1197,7 @@ class MainWindow(QMainWindow):
             notes.extend(
                 f"{node.name} needs a value for '{name}'. Set it in the "
                 "step's parameters."
-                for name in missing_params(node, component)
+                for name in missing
             )
             # a component that takes **kwargs accepts any parameter name
             if not component.accepts_extra:
@@ -1329,11 +1302,7 @@ class MainWindow(QMainWindow):
                 ),
             )
         else:
-            fits = (
-                components.fits_before(node.name, dict(node.params))
-                if self.typed
-                else None
-            )
+            fits = components.fits_before(node.name, dict(node.params))
             self.picker.set_context(fits, label, before=True, inferred=inferred)
 
     def _on_list_direction(self, before: bool) -> None:
@@ -1691,14 +1660,9 @@ class MainWindow(QMainWindow):
                 + ", then save the group.",
             )
             return
-        chosen, _ = QFileDialog.getSaveFileName(
-            self, "Save tab group", "workflows.tpgroup", GROUP_FILTER
-        )
+        chosen = self._save_path("Save tab group", "workflows.tpgroup", GROUP_FILTER)
         if chosen:
-            self._write(
-                self.save_group,
-                chosen if "." in Path(chosen).name else chosen + ".tpgroup",
-            )
+            self._write(self.save_group, chosen)
 
     def open_dialog(self) -> None:
         chosen, _ = QFileDialog.getOpenFileNames(
@@ -1739,15 +1703,18 @@ class MainWindow(QMainWindow):
         else:
             self._write(self.save_to, self.path)
 
+    def _save_path(self, title: str, default: str, file_filter: str) -> str:
+        """Where the user chooses to save; a name typed without an extension
+        gets ``default``'s. Empty when they cancel."""
+        chosen, _ = QFileDialog.getSaveFileName(self, title, default, file_filter)
+        if chosen and "." not in Path(chosen).name:
+            chosen += Path(default).suffix
+        return chosen
+
     def save_as_dialog(self) -> None:
-        chosen, _ = QFileDialog.getSaveFileName(
-            self, "Save workflow", "workflow.tpflow", FILE_FILTER
-        )
+        chosen = self._save_path("Save workflow", "workflow.tpflow", FILE_FILTER)
         if chosen:
-            self._write(
-                self.save_to,
-                chosen if "." in Path(chosen).name else chosen + ".tpflow",
-            )
+            self._write(self.save_to, chosen)
 
     def export_script(self, path: str | Path) -> None:
         self.inspector.commit()
@@ -1929,7 +1896,7 @@ class MainWindow(QMainWindow):
 
     def _on_shown(self, key: str, widget: str, props: Any, tab: Tab) -> None:
         """A run shows the user something."""
-        tab.dashboard.show_update(key, widget, dict(props))
+        tab.dashboard.show_update(key, widget, props)
         if not tab.displayed:
             tab.displayed = True
             # where to look, unless a line is being waited for under the output
@@ -2235,14 +2202,13 @@ class MainWindow(QMainWindow):
         self._help.activateWindow()
 
     def about(self) -> None:
-        typed = "available" if self.typed else "not available in this talkpipe"
         QMessageBox.about(
             self,
             "About talkpipe composer",
             f"<b>talkpipe composer {__version__}</b><br>"
             "Build talkpipe workflows by drag and drop.<br><br>"
             f"talkpipe {components.talkpipe_version()}<br>"
-            f"Type guidance: {typed}<br>Plugins: {self._plugin_summary()}",
+            f"Plugins: {self._plugin_summary()}",
         )
 
     def _plugin_summary(self) -> str:

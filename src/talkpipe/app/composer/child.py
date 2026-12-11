@@ -1,22 +1,13 @@
-"""What the Run button starts: ``chatterlang_script`` without a terminal.
+"""The process behind testing a step (``check``).
 
-The composer has no terminal. A run reaches the user through the composer
-instead (``talkpipe.pipe.interact``): the composer names itself in the run's
-environment, and whatever the workflow asks or shows, the ``prompt``
-source's lines included, goes to its window.
+The Run button starts ``chatterlang_script`` directly; what a run asks or
+shows reaches the composer's window through ``talkpipe.pipe.interact``.
 """
 
 from __future__ import annotations
 
 import json
 import sys
-
-
-def main() -> None:
-    from talkpipe.app.chatterlang_script import main as run_script
-
-    run_script()
-
 
 #: What starts a line of ``check``'s output that carries a result, to tell
 #: it from anything a module or a provider's library prints.
@@ -46,7 +37,3 @@ def check() -> None:
             ok, message = False, f"{type(e).__name__}: {e}"
         answer = {"id": asked["id"], "ok": ok, "message": message}
         print(RESULT_MARK + json.dumps(answer), flush=True)
-
-
-if __name__ == "__main__":
-    main()

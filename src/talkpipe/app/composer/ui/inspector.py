@@ -67,12 +67,12 @@ def configured_value(param: Param) -> str | None:
 
 def configured_note(params: Iterable[Param]) -> str:
     """One line on the parameters the configuration fills in, or lacks."""
-    params = list(params)
-    filled = [p.name for p in params if configured_value(p) is not None]
+    values = [(p, configured_value(p)) for p in params]
+    filled = [p.name for p, value in values if value is not None]
     empty = [
         f"{p.name} ({p.configured_by})"
-        for p in params
-        if p.configured_by and configured_value(p) is None and not p.configured_default
+        for p, value in values
+        if p.configured_by and value is None and not p.configured_default
     ]
     parts = []
     if filled:

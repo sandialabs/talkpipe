@@ -1,15 +1,13 @@
 """What talkpipe offers: its components, their types, and what fits where.
 
-This is the only module that imports talkpipe. The type information
-(``talkpipe.catalog`` and the ChatterLang type inference) arrived in talkpipe
-after 1.4; on a release without it everything here still works and simply
-reports that nothing is known, so the app degrades to an untyped editor.
+The type information comes from ``talkpipe.catalog`` and the ChatterLang
+type inference.
 """
 
 from __future__ import annotations
 
 import contextlib
-import importlib
+import json
 import logging
 import warnings
 from collections.abc import Callable, Iterable
@@ -18,12 +16,20 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
+import talkpipe
+from talkpipe import catalog
 from talkpipe.app.composer.model import Kind
 from talkpipe.app.composer.script import protect_config_keys
+from talkpipe.chatterlang.compiler import remove_comments
+from talkpipe.chatterlang.inference import infer_script
+from talkpipe.chatterlang.parsers import script_parser
+from talkpipe.pipe.signature import describe
 
 logger = logging.getLogger(__name__)
 
 FitStatus = Literal["yes", "possible", "unknown", "no"]
+#: What talkpipe registers: the other kinds are ChatterLang's own constructs.
+Registered = Literal["source", "segment"]
 #: Where the test of the outside service a step relies on stands.
 CheckState = Literal["untested", "testing", "passed", "failed"]
 
@@ -131,48 +137,21 @@ class Analysis:
         return next((s.emits for s in self.stages if s.line == line), "")
 
 
-def _catalog() -> Any | None:
-    # by name: these modules are absent from older talkpipe releases
-    try:
-        return importlib.import_module("talkpipe.catalog")
-    except ImportError:
-        return None
-
-
-def has_type_information() -> bool:
-    """True when the installed talkpipe can say what fits where."""
-    return _catalog() is not None
-
-
 def talkpipe_version() -> str:
-    import talkpipe
-
-    return str(getattr(talkpipe, "__version__", "unknown"))
-
-
-def _first_line(text: str) -> str:
-    for line in (text or "").strip().splitlines():
-        if line.strip():
-            return line.strip()
-    return ""
+    return str(talkpipe.__version__)
 
 
 def _signature_text(
-    name: str, kind: Kind, required: Iterable[str] = ()
+    name: str, kind: Registered, required: Iterable[str] = ()
 ) -> tuple[str, str, bool, str]:
     """What the component requires and emits, whether it declares that, and
     how it interacts with the user."""
-    catalog = _catalog()
-    if catalog is None:
-        return "", "", False, ""
     try:
         signature = catalog.signature_of(name, kind)
     except Exception as e:
         logger.debug(f"No signature for {kind} {name}: {e}")
         return "", "", False, ""
-    described = _described(signature, kind, required)
-    # by name: older talkpipe releases say nothing about interaction
-    return (*described, getattr(signature, "interacts", ""))
+    return (*_described(signature, kind, required), signature.interacts)
 
 
 def _described(
@@ -181,7 +160,7 @@ def _described(
     if not signature.declared:
         # declared, but as a function of a required parameter not given yet
         # (cast's cast_type): say so rather than "does not declare"
-        shape = [p for p in getattr(signature, "shape_params", ()) if p in required]
+        shape = [p for p in signature.shape_params if p in required]
         if not shape:
             return "", "", False
         depends = "depends on " + ", ".join(shape)
@@ -190,13 +169,9 @@ def _described(
     return requires, signature.emits_text(), True
 
 
-def _check_params(name: str, kind: Kind) -> tuple[str, ...] | None:
-    # by name: checks arrived in talkpipe after the type information did
-    declared = getattr(_catalog(), "check_params", None)
-    if declared is None:
-        return None
+def _check_params(name: str, kind: Registered) -> tuple[str, ...] | None:
     try:
-        found = declared(name, kind)
+        found = catalog.check_params(name, kind)
     except Exception as e:
         logger.debug(f"No check for {kind} {name}: {e}")
         return None
@@ -212,48 +187,46 @@ def load_components() -> tuple[Component, ...]:
     from talkpipe.app import chatterlang_reference_generator as reference
     from talkpipe.chatterlang import registry
 
-    deprecated = set(getattr(registry, "DEPRECATED_ALIASES", {}))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
         items = reference.analyze_registered_items()
         found: dict[tuple[str, str], Component] = {}
         for item in items:
-            kind: Kind = "source" if item.is_source else "segment"
+            kind: Registered = "source" if item.is_source else "segment"
             params = tuple(
                 Param(
                     p.name,
                     p.annotation or "",
                     p.default or "",
                     p.description or "",
-                    bool(getattr(p, "required", False)),
-                    getattr(p, "configured_by", "") or "",
-                    getattr(p, "configured_default", "") or "",
-                    getattr(p, "format", "") or "",
+                    p.required,
+                    p.configured_by or "",
+                    p.configured_default or "",
+                    p.format or "",
                 )
                 for p in item.parameters
-                # older talkpipe lists **kwargs as a parameter
-                if p.name not in HIDDEN_PARAMS and p.name != "kwargs"
+                if p.name not in HIDDEN_PARAMS
             )
-            accepts_extra = bool(getattr(item, "accepts_extra", False)) or any(
-                p.name == "kwargs" for p in item.parameters
-            )
+            required = [p.name for p in params if p.required]
+            doc = (item.docstring or "").strip()
+            summary = doc.partition("\n")[0].strip()
             names = [n.strip() for n in (item.chatterlang_name or item.name).split(",")]
             for name in names:
-                if not name or name in deprecated:
+                if not name or name in registry.DEPRECATED_ALIASES:
                     continue
                 requires, emits, declared, interacts = _signature_text(
-                    name, kind, [p.name for p in params if p.required]
+                    name, kind, required
                 )
                 found[(kind, name)] = Component(
                     name,
                     kind,
-                    _first_line(item.docstring),
-                    (item.docstring or "").strip(),
+                    summary,
+                    doc,
                     params,
                     requires,
                     emits,
                     declared,
-                    accepts_extra,
+                    item.accepts_extra,
                     _check_params(name, kind),
                     interacts,
                 )
@@ -368,38 +341,26 @@ def find_component(name: str, kind: Kind) -> Component | None:
 def fits_after(script: str) -> dict[str, Fit] | None:
     """How each segment fits after the pipeline ``script``.
 
-    ``None`` when the installed talkpipe has no type information. Otherwise
-    every registered segment has an entry: the ones talkpipe leaves out as
-    definitely unable to take the items are ``"no"``.
+    Every registered segment has an entry: the ones talkpipe leaves out as
+    definitely unable to take the items are ``"no"``. ``None`` when talkpipe
+    cannot work it out.
     """
-    catalog = _catalog()
-    if catalog is None:
-        return None
     try:
         candidates = catalog.can_follow(protect_config_keys(script))
     except Exception as e:
         logger.warning(f"Could not work out what fits: {e}")
         return None
-    describe = _describe()
     fits: dict[str, Fit] = {}
     for candidate in candidates:
-        fit = Fit(
-            candidate.fit,
-            dict(candidate.params),
-            describe(candidate.emits),
-            candidate.note,
-            getattr(candidate, "specific", False),
-        )
+        fit = _fit(candidate, dict(candidate.params))
         if candidate.name in ALWAYS_FITS and fit.status != "no":
             fit = replace(fit, status="yes", specific=True)
         for name in (candidate.name, *candidate.aliases):
             fits[name] = fit
+    no = Fit("no", note="cannot work with the items it would receive here")
     for component in load_components():
         if component.kind == "segment":
-            fits.setdefault(
-                component.name,
-                Fit("no", note="cannot work with the items it would receive here"),
-            )
+            fits.setdefault(component.name, no)
     return fits
 
 
@@ -408,41 +369,40 @@ def fits_before(
 ) -> dict[tuple[str, str], Fit] | None:
     """How each source and segment fits in front of the segment ``name``.
 
-    Keyed by ``(kind, name)``. ``None`` when the installed talkpipe has no
-    type information or cannot answer for what comes before a step.
+    Keyed by ``(kind, name)``. ``None`` when talkpipe cannot work it out.
     """
-    catalog = _catalog()
-    can_precede = getattr(catalog, "can_precede", None)
-    if can_precede is None:
-        return None
+    # the window asks after every change: the parameters, as text, make it
+    # a cache key whatever their values are
+    return _fits_before(name, json.dumps(params or {}, sort_keys=True, default=str))
+
+
+@lru_cache(maxsize=256)
+def _fits_before(name: str, params: str) -> dict[tuple[str, str], Fit] | None:
     try:
-        candidates = can_precede(name, **(params or {}))
+        candidates = catalog.can_precede(name, **json.loads(params))
     except Exception as e:
         logger.warning(f"Could not work out what can come before {name}: {e}")
         return None
-    describe = _describe()
     fits: dict[tuple[str, str], Fit] = {}
     for candidate in candidates:
-        fit = Fit(
-            candidate.fit,
-            {},
-            describe(candidate.emits),
-            candidate.note,
-            candidate.specific,
-        )
+        fit = _fit(candidate, {})
         for alias in (candidate.name, *candidate.aliases):
             fits[(candidate.kind, alias)] = fit
+    no = Fit("no", note=f"{name} cannot work with the items it emits")
     for component in load_components():
         if component.kind in ("source", "segment"):
-            fits.setdefault(
-                (component.kind, component.name),
-                Fit("no", note=f"{name} cannot work with the items it emits"),
-            )
+            fits.setdefault((component.kind, component.name), no)
     return fits
 
 
-def _describe() -> Any:
-    return importlib.import_module("talkpipe.pipe.signature").describe
+def _fit(candidate: Any, params: dict[str, Any]) -> Fit:
+    return Fit(
+        candidate.fit,
+        params,
+        describe(candidate.emits),
+        candidate.note,
+        candidate.specific,
+    )
 
 
 @lru_cache(maxsize=64)
@@ -450,15 +410,10 @@ def analyse(script: str) -> Analysis:
     """What each line of ``script`` emits and where the types do not fit.
 
     A script that does not parse gives one ``"error"`` issue, on line 0
-    because it belongs to no step. Without type
-    information the result is empty.
+    because it belongs to no step. When the inference fails the result is
+    empty.
     """
     if not script.strip():
-        return Analysis()
-    try:
-        from talkpipe.chatterlang.compiler import remove_comments
-        from talkpipe.chatterlang.parsers import script_parser
-    except ImportError:  # pragma: no cover - talkpipe always has these
         return Analysis()
     try:
         # a $key is checked as the text it stands for: its value belongs to
@@ -468,29 +423,21 @@ def analyse(script: str) -> Analysis:
         # line 0: about the script as a whole, not about its first step
         return Analysis(issues=(Issue(0, f"The script does not parse: {e}", "error"),))
     try:
-        infer_script = importlib.import_module(
-            "talkpipe.chatterlang.inference"
-        ).infer_script
-    except ImportError:
-        return Analysis()
-    try:
         inferred = infer_script(parsed)
     except Exception as e:
         logger.warning(f"Type inference failed: {e}")
         return Analysis()
-    describe = _describe()
+    emitted = tuple(describe(stage.emits) for stage in inferred.stages)
     stages = tuple(
-        Stage(stage.line, describe(stage.emits))
-        for stage in inferred.stages
+        Stage(stage.line, emits)
+        for stage, emits in zip(inferred.stages, emitted, strict=True)
         if stage.line is not None
     )
     issues = tuple(
         Issue(issue.line or 1, issue.message, issue.severity)
         for issue in inferred.issues
     )
-    return Analysis(
-        stages, issues, tuple(describe(stage.emits) for stage in inferred.stages)
-    )
+    return Analysis(stages, issues, emitted)
 
 
 _loaded_modules: dict[str, float] = {}
@@ -532,4 +479,5 @@ def load_modules(paths: list[str]) -> list[str]:
 def clear_caches() -> None:
     load_components.cache_clear()
     fits_after.cache_clear()
+    _fits_before.cache_clear()
     analyse.cache_clear()

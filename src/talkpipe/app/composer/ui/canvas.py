@@ -172,7 +172,7 @@ class NodeItem(QGraphicsObject):
             self.node.x, self.node.y = self.pos().x(), self.pos().y()
             scene = self.scene()
             if isinstance(scene, CanvasScene):
-                scene.refresh_links()
+                scene.refresh_links(self)
         return super().itemChange(change, value)
 
     # -- painting ----------------------------------------------------------
@@ -383,13 +383,17 @@ class LinkItem(QGraphicsPathItem):
             colour = QColor(theme.SELECTION_COLOUR)
         self.setPen(QPen(colour, 2.4))
 
+    def itemChange(self, change: QGraphicsItem.GraphicsItemChange, value: Any) -> Any:
+        if change == QGraphicsItem.GraphicsItemChange.ItemSelectedHasChanged:
+            self.refresh()  # the selection colour
+        return super().itemChange(change, value)
+
     def paint(
         self,
         painter: QPainter,
         option: QStyleOptionGraphicsItem,
         widget: QWidget | None = None,
     ) -> None:
-        self.refresh()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(self.pen())
         painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -562,6 +566,8 @@ class CanvasScene(QGraphicsScene):
         self._pending: QGraphicsLineItem | None = None
         self._pending_from: NodeItem | None = None
         self._hinted: NodeItem | None = None
+        #: What the outline shows, so a drag that stays put looks nothing up.
+        self._hint_key: tuple[Any, ...] | None = None
         self.setBackgroundBrush(QColor(theme.CANVAS_COLOUR))
         self.rebuild()
 
@@ -578,7 +584,7 @@ class CanvasScene(QGraphicsScene):
         self.frames = {}
         self.links = {}
         self._pending = None
-        self._hinted = None
+        self._hinted = self._hint_key = None
         for loop in self.workflow.loops.values():
             self._add_frame(loop)
         for node in self.workflow.nodes.values():
@@ -605,9 +611,11 @@ class CanvasScene(QGraphicsScene):
                 self.addItem(link)
                 self.links[(upstream, downstream)] = link
 
-    def refresh_links(self) -> None:
+    def refresh_links(self, moved: NodeItem | None = None) -> None:
+        """Redraw the links, or only those of the step that ``moved``."""
         for link in self.links.values():
-            link.refresh()
+            if moved is None or moved in (link.upstream, link.downstream):
+                link.refresh()
 
     def selected_node(self) -> Node | None:
         """The one selected step or loop frame (a ``Loop``), if there is one."""
@@ -804,7 +812,8 @@ class CanvasScene(QGraphicsScene):
         of their own. A loop frame goes alone; what was in it stays.
         """
         changed = False
-        for item in self.selectedItems():
+        selected = self.selectedItems()
+        for item in selected:
             if isinstance(item, LinkItem):
                 self.workflow.disconnect(item.upstream.node.id, item.downstream.node.id)
                 changed = True
@@ -813,9 +822,8 @@ class CanvasScene(QGraphicsScene):
                 self.frames.pop(item.node.id, None)
                 self.removeItem(item)
                 changed = True
-        doomed = {
-            item.node.id for item in self.selectedItems() if isinstance(item, NodeItem)
-        }
+        steps = [item for item in selected if isinstance(item, NodeItem)]
+        doomed = {item.node.id for item in steps}
         rejoin: list[tuple[str, str]] = []
         for node_id in doomed:
             following = self.workflow.outputs_of(node_id)
@@ -832,12 +840,11 @@ class CanvasScene(QGraphicsScene):
                 empty = self.workflow.nodes[before].kind == "fork" and others
                 if before not in doomed and not empty:
                     rejoin.append((before, following[0]))
-        for item in self.selectedItems():
-            if isinstance(item, NodeItem):
-                self.workflow.remove(item.node.id)
-                self.items_by_id.pop(item.node.id, None)
-                self.removeItem(item)
-                changed = True
+        for item in steps:
+            self.workflow.remove(item.node.id)
+            self.items_by_id.pop(item.node.id, None)
+            self.removeItem(item)
+            changed = True
         for before, after in rejoin:
             if self.workflow.can_connect(before, after) is None:
                 self.workflow.connect(before, after)
@@ -853,8 +860,7 @@ class CanvasScene(QGraphicsScene):
             frame.setPos(frame.node.x, frame.node.y)
             frame.set_size(frame.node.width, frame.node.height)
         for item in self.items_by_id.values():
-            item.setPos(item.node.x, item.node.y)
-        self.refresh_links()
+            item.setPos(item.node.x, item.node.y)  # which redraws its links
         self.workflow_changed.emit()
 
     # -- where a drop would attach -----------------------------------------
@@ -874,18 +880,21 @@ class CanvasScene(QGraphicsScene):
                 best = (distance, node_id)
         return best[1] if best else None
 
-    def _hint(self, target: str | None, name: str) -> None:
-        item = self.items_by_id.get(target) if target else None
+    def _hint(self, item: NodeItem | None, after: str = "", name: str = "") -> None:
+        """Outline ``item`` in the colour of how ``name`` fits after the step
+        ``after``; no item clears the outline."""
+        if (item, after, name) == self._hint_key:
+            return
+        self._hint_key = (item, after, name)
         if self._hinted is not None and self._hinted is not item:
             self._hinted.set_drop_hint(None)
         self._hinted = item
-        if item is not None and target is not None:
-            item.set_drop_hint(self.fit_lookup(target, name) or "unknown")
+        if item is not None:
+            item.set_drop_hint(self.fit_lookup(after, name) or "unknown")
 
     def _clear_hint(self) -> None:
-        if self._hinted is not None:
-            self._hinted.set_drop_hint(None)
-            self._hinted = None
+        self._hint(None)
+        self._hint_key = None  # the workflow may change before the next drag
 
     # -- drag and drop from the palette ------------------------------------
 
@@ -904,7 +913,8 @@ class CanvasScene(QGraphicsScene):
     def drag_over(self, kind: str, name: str, pos: QPointF) -> None:
         """A component is being dragged over ``pos``: outline the step it
         would attach to in the colour of its fit there."""
-        self._hint(self.attach_target(pos, kind), name)
+        target = self.attach_target(pos, kind)
+        self._hint(self.items_by_id.get(target) if target else None, target or "", name)
 
     def drop_component(self, kind: str, name: str, pos: QPointF) -> Node:
         """A component was dropped with its centre at ``pos``."""
@@ -980,12 +990,10 @@ class CanvasScene(QGraphicsScene):
                 QLineF(self._pending_from.out_port(), event.scenePos())
             )
             under = self._node_at(event.scenePos())
-            self._clear_hint()
-            if under is not None and under is not self._pending_from:
-                # outline the step being linked to in the colour of its fit
-                status = self.fit_lookup(self._pending_from.node.id, under.node.name)
-                self._hinted = under
-                under.set_drop_hint(status or "unknown")
+            if under is None or under is self._pending_from:
+                self._hint(None)
+            else:  # outline the step being linked to in the colour of its fit
+                self._hint(under, self._pending_from.node.id, under.node.name)
             event.accept()
             return
         super().mouseMoveEvent(event)

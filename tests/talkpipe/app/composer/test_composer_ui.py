@@ -439,6 +439,43 @@ def test_the_dashboard_keeps_the_latest_value_and_every_row(window):
     assert board.shown == {}
 
 
+def test_a_table_keeps_its_last_rows_and_leaves_the_rows_sent_alone(window):
+    from talkpipe.app.composer.ui.interaction import TABLE_ROWS
+
+    board = window.tab.dashboard
+    first = [[0], [1], [2]]
+    board.show_update("T", "table", {"columns": ["n"], "add": first})
+    board.show_update("T", "table", {"add": [[n] for n in range(3, TABLE_ROWS + 5)]})
+    assert first == [[0], [1], [2]]
+    board.flush()
+    table = board.shown["T"][1]
+    assert table.rowCount() == TABLE_ROWS
+    assert table.item(0, 0).text() == "5"
+    assert table.item(TABLE_ROWS - 1, 0).text() == str(TABLE_ROWS + 4)
+    board.show_update("T", "table", {"add": [["last"]]})
+    board.flush()
+    assert table.rowCount() == TABLE_ROWS
+    assert table.item(TABLE_ROWS - 1, 0).text() == "last"
+
+
+def test_a_link_follows_its_steps_and_shows_its_selection(window):
+    from talkpipe.app.composer.ui import theme
+
+    source, out = chain(window, "echo", "print")
+    link = window.scene.links[(source.id, out.id)]
+    step = window.scene.items_by_id[out.id]
+    step.setPos(step.pos() + QPointF(200, 80))
+    end = link.path().pointAtPercent(1)
+    assert (round(end.x()), round(end.y())) == (
+        round(step.in_port().x()),
+        round(step.in_port().y()),
+    )
+    link.setSelected(True)
+    assert link.pen().color() == QColor(theme.SELECTION_COLOUR)
+    link.setSelected(False)
+    assert link.pen().color() != QColor(theme.SELECTION_COLOUR)
+
+
 def test_a_path_parameter_is_chosen_or_asked_at_each_run(window, monkeypatch, tmp_path):
     source, write = chain(window, "echo", "writeString")
     source.params["data"] = "kept"
@@ -531,28 +568,6 @@ def test_a_plugin_draws_a_widget_its_own_way(window):
     window.runner.reply = lambda asked, value: answered.append((asked, value))
     window._on_asked("7", "year", {"label": "When"}, window.tab)
     assert answered == [("7", 2031)]
-
-
-def test_without_type_information_everything_still_works(app, monkeypatch):
-    """An older talkpipe: no fit marks, a notice, and a usable editor."""
-    from talkpipe.app.composer import components
-
-    monkeypatch.setattr(components, "_catalog", lambda: None)
-    components.clear_caches()
-    try:
-        window = MainWindow()
-        window.confirm_discard = False
-        _, out = chain(window, "echo", "print")
-        assert not window.typed
-        assert window.banner.isVisibleTo(window)
-        assert window.fits_after_node(out.id) is None
-        assert window.fit_status(out.id, "scale") is None
-        assert window.picker.fit_of(window.library[("segment", "scale")]) is None
-        assert "| print" in window.script.text
-        window.close()
-    finally:
-        monkeypatch.undo()
-        components.clear_caches()
 
 
 def test_a_configuration_key_in_a_script_is_not_reported_as_a_problem(window):

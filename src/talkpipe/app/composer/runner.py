@@ -20,32 +20,30 @@ import secrets
 import sys
 import tempfile
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 from PySide6.QtNetwork import QHostAddress, QTcpServer, QTcpSocket
 
 from talkpipe.app.composer.child import RESULT_MARK
+from talkpipe.pipe.interact import BUILTIN_ASKS, BUILTIN_SHOWS, CHANNEL_VARIABLE
 
-_RUN = "from talkpipe.app.composer.child import main; main()"
-#: Where a run finds the composer (talkpipe.pipe.interact reads it).
-CHANNEL_VARIABLE = "TALKPIPE_INTERACT"
-#: The questions and displays the composer draws itself. A run sends any
-#: other widget in its text form.
-WIDGETS = (
-    "open_file",
-    "save_file",
-    "directory",
-    "text",
-    "line",
-    "choice",
-    "confirm",
-    "gauge",
-    "progress",
-    "value",
-    "table",
-    "image",
-)
+_RUN = "from talkpipe.app.chatterlang_script import main; main()"
+#: The questions and displays the composer draws itself (all of talkpipe's
+#: own). A run sends any other widget in its text form.
+WIDGETS = tuple(dict.fromkeys((*BUILTIN_ASKS, *BUILTIN_SHOWS)))
+
+
+def _environment() -> QProcessEnvironment:
+    """This process's environment, for a child's output to arrive at once."""
+    environment = QProcessEnvironment.systemEnvironment()
+    environment.insert("PYTHONUNBUFFERED", "1")
+    # The pipes carry UTF-8 both ways; Windows would use its code page.
+    environment.insert("PYTHONIOENCODING", "utf-8")
+    return environment
+
+
 _SERVE = "from talkpipe.app.chatterlang_serve import go; go()"
 
 
@@ -151,8 +149,7 @@ class Runner(QObject):
 
     def _discard_script(self) -> None:
         for path in self._temp_files:
-            if os.path.exists(path):
-                os.unlink(path)
+            Path(path).unlink(missing_ok=True)
         self._temp_files = []
 
     @property
@@ -166,10 +163,7 @@ class Runner(QObject):
         arguments: list[str],
         extra_environment: Mapping[str, str] | None = None,
     ) -> None:
-        environment = QProcessEnvironment.systemEnvironment()
-        environment.insert("PYTHONUNBUFFERED", "1")
-        # The pipes carry UTF-8 both ways; Windows would use its code page.
-        environment.insert("PYTHONIOENCODING", "utf-8")
+        environment = _environment()
         for name, value in (extra_environment or {}).items():
             environment.insert(name, value)
         environment.remove(CHANNEL_VARIABLE)
@@ -422,10 +416,7 @@ class Checker(QObject):
             batch.append(self._queue.pop(0)[0])
         self._pending = [asked["id"] for asked in batch]
         self._buffer = ""
-        environment = QProcessEnvironment.systemEnvironment()
-        environment.insert("PYTHONUNBUFFERED", "1")
-        environment.insert("PYTHONIOENCODING", "utf-8")
-        self.process.setProcessEnvironment(environment)
+        self.process.setProcessEnvironment(_environment())
         self.process.start(sys.executable, ["-c", _CHECK, *modules])
         lines = "".join(json.dumps(asked) + "\n" for asked in batch)
         self.process.write(lines.encode("utf-8"))

@@ -546,10 +546,6 @@ class EnvironmentPage(QWidget):
 
     # -- showing -----------------------------------------------------------
 
-    def rows(self) -> list[Row]:
-        values, _problem = read_file(self.path)
-        return rows(values, os.environ, self._used)
-
     def reload(self) -> None:
         """Read the file and the environment again and list what they say."""
         from talkpipe import __version__
@@ -563,9 +559,12 @@ class EnvironmentPage(QWidget):
             f"variables ({PREFIX}…) win over the file."
             + (f"\n{problem}" if problem else "")
         )
+        listed = rows(values, os.environ, self._used)
+        #: What the form shows for a key, as of this reading.
+        self._rows = {row.setting.key.lower(): row for row in listed}
         self.tree.clear()
         group_item: QTreeWidgetItem | None = None
-        for row in rows(values, os.environ, self._used):
+        for row in listed:
             if group_item is None or group_item.text(0) != row.group:
                 group_item = QTreeWidgetItem(self.tree, [row.group])
                 group_item.setFirstColumnSpanned(True)
@@ -595,9 +594,7 @@ class EnvironmentPage(QWidget):
     def _show(self, key: str) -> None:
         """Fill the form for ``key``: what it is, what it could be set to."""
         setting = setting_for(key)
-        row = next(
-            (r for r in self.rows() if r.setting.key.lower() == key.lower()), None
-        )
+        row = self._rows.get(key.lower())
         secret = is_secret(key)
         variable = variable_name(key) if key else ""
         about = setting.about or (

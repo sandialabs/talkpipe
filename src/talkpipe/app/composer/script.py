@@ -152,6 +152,7 @@ class _Writer:
         self.lines: list[str] = []
         self.script = Script()
         self._line = 1
+        self._joins = workflow.joins()
 
     def _emit(self, text: str, depth: int, node: Node | None = None) -> None:
         self.lines.append("  " * depth + text)
@@ -204,7 +205,10 @@ class _Writer:
                 if len(self.lines) > inside:
                     self.lines[inside - 1] = self.lines[inside - 1].removesuffix(";")
                 self._emit("}", depth)
-            elif not self.pipeline(self.workflow.run_from(item.id), depth) and before:
+            elif (
+                not self.pipeline(self.workflow.run_from(item.id, self._joins), depth)
+                and before
+            ):
                 self.lines[-1] = self.lines[-1].removesuffix(";")
 
     def done(self) -> Script:

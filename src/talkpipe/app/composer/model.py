@@ -140,19 +140,17 @@ class Workflow:
         y: float = 0.0,
         params: dict[str, Any] | None = None,
     ) -> Node:
-        for number in itertools.count(1):
-            node_id = f"n{number}"
-            if node_id not in self.nodes:
-                break
+        node_id = next(
+            i for n in itertools.count(1) if (i := f"n{n}") not in self.nodes
+        )
         node = Node(node_id, name, kind, dict(params or {}), x, y)
         self.nodes[node_id] = node
         return node
 
     def add_loop(self, x: float = 0.0, y: float = 0.0, times: int = 3) -> Loop:
-        for number in itertools.count(1):
-            loop_id = f"loop{number}"
-            if loop_id not in self.loops:
-                break
+        loop_id = next(
+            i for n in itertools.count(1) if (i := f"loop{n}") not in self.loops
+        )
         loop = Loop(loop_id, "LOOP", "loop", {"times": times}, x, y)
         self.loops[loop_id] = loop
         return loop
@@ -411,9 +409,13 @@ class Workflow:
 
     # -- pipelines ---------------------------------------------------------
 
-    def run_from(self, start: str) -> Run:
-        """The steps from ``start`` on, as they are written: see ``Run``."""
-        joins = self.joins()
+    def run_from(self, start: str, joins: dict[str, str] | None = None) -> Run:
+        """The steps from ``start`` on, as they are written: see ``Run``.
+
+        ``joins`` is ``self.joins()``, for a caller walking many pipelines
+        to work out once.
+        """
+        joins = self.joins() if joins is None else joins
 
         def walk(first: str, branch: bool) -> Run:
             run: Run = []
@@ -451,9 +453,9 @@ class Workflow:
             current = self.upstream_of(current)
         return path[::-1]
 
-    def chain_from(self, head: str) -> list[Node]:
+    def chain_from(self, head: str, joins: dict[str, str] | None = None) -> list[Node]:
         """``head`` and every step after it, in the order they are written."""
-        return flatten(self.run_from(head)) if head in self.nodes else []
+        return flatten(self.run_from(head, joins))
 
     def container_of(self, item: Node) -> str | None:
         """The loop frame ``item`` lies in: the smallest one holding its
@@ -487,26 +489,30 @@ class Workflow:
         found.sort(key=lambda n: (n.y, n.x, n.id))
         return found
 
-    def contents(self, loop_id: str) -> list[Node]:
+    def contents(self, loop_id: str, joins: dict[str, str] | None = None) -> list[Node]:
         """Every step and frame inside a loop frame, nested ones included."""
+        joins = self.joins() if joins is None else joins
         found: list[Node] = []
         for item in self.outline(loop_id):
             found.append(item)
             if isinstance(item, Loop):
-                found.extend(self.contents(item.id))
+                found.extend(self.contents(item.id, joins))
             else:
-                found.extend(self.chain_from(item.id)[1:])
+                found.extend(self.chain_from(item.id, joins)[1:])
         return found
 
-    def chains(self, container: str | None = None) -> list[list[Node]]:
+    def chains(
+        self, container: str | None = None, joins: dict[str, str] | None = None
+    ) -> list[list[Node]]:
         """Every pipeline in the order it runs, each as its steps in the
         order they are written (a fork's branches one after another)."""
+        joins = self.joins() if joins is None else joins
         found: list[list[Node]] = []
         for item in self.outline(container):
             if isinstance(item, Loop):
-                found.extend(self.chains(item.id))
+                found.extend(self.chains(item.id, joins))
             else:
-                found.append(self.chain_from(item.id))
+                found.append(self.chain_from(item.id, joins))
         return found
 
     def tail_of(self, node_id: str) -> str:
@@ -526,11 +532,13 @@ class Workflow:
         rejoin, a loop's pipelines inside its frame. Returns the bottom."""
 
         # what lies where decides the structure: read it all before moving
+        joins = self.joins()
+
         def gather(container: str | None) -> list[tuple[Node, Any]]:
             return [
                 (item, gather(item.id))
                 if isinstance(item, Loop)
-                else (item, self.run_from(item.id))
+                else (item, self.run_from(item.id, joins))
                 for item in self.outline(container)
             ]
 

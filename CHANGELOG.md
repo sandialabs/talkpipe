@@ -12,6 +12,27 @@
 - `register_widget` can now give a built-in question (`"text"`, `"choice"`,
   …) a `parse` of its own. Before, the built-in check of the answer ran
   instead and the `parse` passed was ignored.
+- **The ChatterLang Composer does much less on each keystroke and
+  selection.** It used to repeat this work on every change; now:
+  - The component list redraws only when what it shows has changed. The
+    status dots are drawn once instead of about 200 times per change.
+  - Links are redrawn when their own steps move or their selection changes,
+    not on every paint.
+  - What can come before a step is worked out once per step and
+    parameters, as what can follow one already was.
+  - The Settings page reads the configuration file once per reload instead
+    of at each keystroke.
+  - The help search reads its pages once.
+  - The Export pane writes the workflow out only while it is in view.
+  - A Dashboard table takes a large batch of rows at once instead of one
+    row at a time.
+  - The Script panel keeps its scroll position while you edit a step.
+- The Composer no longer has a mode for a talkpipe without type
+  information (`components.has_type_information`, the notice above the
+  canvas, `MainWindow.typed`). talkpipe always includes it, so that code
+  could never run.
+- A newline or control character in a module path no longer breaks the
+  Composer's compose-file export: its YAML strings are now fully escaped.
 
 ## 1.5.0a4 (2026-12-10)
 

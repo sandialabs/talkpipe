@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import functools
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
 
@@ -141,8 +143,6 @@ QLabel#title { font-size: 15px; font-weight: 600; }
 QLabel#muted { color: #6b7280; }
 QLabel#issue { color: #9b1c1c; background: #fdecec; border: 1px solid #f5b5b5;
     border-radius: 4px; padding: 6px; }
-QLabel#banner { color: #7a4b00; background: #fff4d6; border-bottom: 1px solid #ecd28a;
-    padding: 6px 10px; }
 QPushButton#suggest { color: #14532d; background: #dcfce7; border: 1px solid #86d9a5;
     border-radius: 4px; padding: 5px 8px; text-align: left; }
 """
@@ -152,8 +152,10 @@ def fit_colour(status: FitStatus | str | None) -> QColor:
     return QColor(FIT_COLOURS.get(status or "", NEUTRAL_COLOUR))
 
 
-def dot_icon(colour: str | QColor, hollow: bool = False, size: int = 14) -> QIcon:
-    """A small filled (or outlined) circle, used as a status marker."""
+@functools.cache
+def dot_icon(colour: str, hollow: bool = False, size: int = 14) -> QIcon:
+    """A small filled (or outlined) circle, used as a status marker. Made
+    once per look: the palette asks for one per component on every change."""
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)

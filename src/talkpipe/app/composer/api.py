@@ -28,7 +28,7 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QDockWidget, QMenu, QWidget
 
 from talkpipe.app.composer.components import Component
-from talkpipe.app.composer.model import Kind, Workflow, WorkflowError
+from talkpipe.app.composer.model import Kind, Node, Workflow, WorkflowError
 from talkpipe.app.composer.script import parse_value
 
 if TYPE_CHECKING:
@@ -86,30 +86,33 @@ class Composer(QObject):
         "variable" or "fork"; ``inputs`` and ``outputs`` are step ids;
         ``receives`` and ``emits`` are type descriptions ("" when unknown).
         """
-        window = self.window
-        flow = window.workflow
         return [
-            {
-                "id": node.id,
-                "name": node.name,
-                "kind": node.kind,
-                "params": dict(node.params),
-                "inputs": list(flow.inputs_of(node.id)),
-                "outputs": list(flow.outputs_of(node.id)),
-                "receives": window.emits_of(flow.feeder_of(node.id)),
-                "emits": window.emits_of(node.id),
-                "problems": window.issues_for(node.id),
-            }
-            for chain in flow.chains()
+            self._describe(node)
+            for chain in self.window.workflow.chains()
             for node in chain
         ]
 
     def step(self, step_id: str) -> dict[str, Any]:
         """One step as :meth:`steps` describes it. Raises ``WorkflowError``."""
-        for step in self.steps():
-            if step["id"] == step_id:
-                return step
-        raise WorkflowError(f"There is no step {step_id!r}.")
+        node = self.window.workflow.nodes.get(step_id)
+        if node is None:
+            raise WorkflowError(f"There is no step {step_id!r}.")
+        return self._describe(node)
+
+    def _describe(self, node: Node) -> dict[str, Any]:
+        window = self.window
+        flow = window.workflow
+        return {
+            "id": node.id,
+            "name": node.name,
+            "kind": node.kind,
+            "params": dict(node.params),
+            "inputs": flow.inputs_of(node.id),
+            "outputs": flow.outputs_of(node.id),
+            "receives": window.emits_of(flow.feeder_of(node.id)),
+            "emits": window.emits_of(node.id),
+            "problems": window.issues_for(node.id),
+        }
 
     def selected(self) -> str | None:
         """The id of the selected step or loop frame, if any."""

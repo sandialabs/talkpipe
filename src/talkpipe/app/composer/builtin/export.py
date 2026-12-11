@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import json
 import keyword
 import re
 import shlex
@@ -16,7 +17,7 @@ from importlib import import_module
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtGui import QFontDatabase, QGuiApplication, QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -74,8 +75,9 @@ class _NoPipeForm(Exception):
 
 def _pipelines(workflow: Workflow) -> list[Run]:
     """The workflow's pipelines, when it is made of nothing else."""
+    joins = workflow.joins()
     return [
-        _writable(workflow.run_from(item.id))
+        _writable(workflow.run_from(item.id, joins))
         for item in workflow.outline()
         if not isinstance(item, Loop)
     ]
@@ -83,9 +85,8 @@ def _pipelines(workflow: Workflow) -> list[Run]:
 
 def takes_input(workflow: Workflow) -> bool:
     """Whether the workflow starts with a segment, so is fed items."""
-    for item in workflow.outline():
-        return isinstance(item, Loop) is False and item.kind == "segment"
-    return False
+    first = next(iter(workflow.outline()), None)
+    return first is not None and not isinstance(first, Loop) and first.kind == "segment"
 
 
 def config_keys(workflow: Workflow) -> list[str]:
@@ -244,24 +245,29 @@ def _script_literal(script: str) -> str:
     return f'"""\\\n{script}\n"""'
 
 
+def _loaders(workflow: Workflow, imports: _Imports) -> list[str]:
+    """A line loading each of the workflow's extra modules."""
+    return [
+        f"{imports.name('talkpipe.util.config', 'load_module_file')}"
+        f"({module!r}, fail_on_missing=True)"
+        for module in workflow.modules
+    ]
+
+
 def _building(workflow: Workflow) -> tuple[list[str], list[str], list[str]]:
     """The import lines, what the file sets up once, and the statements
     that leave the pipeline in ``pipeline``: with the pipe API where the
     workflow allows it, else by compiling its script."""
     imports = _Imports()
-    once: list[str] = []
+    once = _loaders(workflow, imports)
     body: list[str] = []
-    for module in workflow.modules:
-        loader = imports.name("talkpipe.util.config", "load_module_file")
-        once.append(f"{loader}({module!r}, fail_on_missing=True)")
     try:
         expression = _pipe_form(workflow, imports)
     except _NoPipeForm as reason:
         # start again so the classes the pipe form got as far as are not
         # left imported and unused
         imports = _Imports()
-        if workflow.modules:
-            imports.name("talkpipe.util.config", "load_module_file")
+        once = _loaders(workflow, imports)
         compiler = imports.name("talkpipe.chatterlang", "compile")
         script = workflow_script(workflow).text
         once += [
@@ -320,11 +326,7 @@ def python_function(
     ``single_out``: it returns the one item emitted instead of a list.
     """
     imports = _Imports()
-    once = [
-        f"{imports.name('talkpipe.util.config', 'load_module_file')}"
-        f"({module!r}, fail_on_missing=True)"
-        for module in workflow.modules
-    ]
+    once = _loaders(workflow, imports)
     compiler = imports.name("talkpipe.chatterlang", "compile")
     body = [
         f"SCRIPT = {_script_literal(workflow_script(workflow).text)}",
@@ -410,7 +412,7 @@ def shell_command(workflow: Workflow) -> str:
 
 def _yaml(text: str) -> str:
     """``text`` as a double-quoted YAML scalar."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return json.dumps(text, ensure_ascii=False)  # JSON's strings are YAML's too
 
 
 def image_for(version: str) -> str:
@@ -467,12 +469,13 @@ def compose_service(workflow: Workflow, name: str = "workflow") -> str:
         "      # TALKPIPE_DEFAULT_MODEL_SOURCE: ollama",
         "      # TALKPIPE_OLLAMA_SERVER_URL: http://host.containers.internal:11434",
     ]
-    for key in config_keys(workflow):
+    keys = config_keys(workflow)
+    for key in keys:
         variable = f"TALKPIPE_{key.upper()}"
         environment.append(f"      {variable}: ${{{variable}}}")
     lines += (
         ["    environment:", *environment]
-        if config_keys(workflow)
+        if keys
         else [
             "    # environment:",
             *(line.replace("      # ", "    #   ", 1) for line in environment),
@@ -559,7 +562,9 @@ class ExportPane(QWidget):
         self.single_out.toggled.connect(lambda _on: self.refresh())
         self.copy_button.clicked.connect(self.copy)
         self.save_button.clicked.connect(self.save_dialog)
-        composer.changed.connect(self.refresh)
+        #: The workflow changed while the pane was hidden (behind another tab).
+        self._stale = False
+        composer.changed.connect(self._on_changed)
         self.refresh()
 
     def chosen_name(self) -> str:
@@ -570,7 +575,20 @@ class ExportPane(QWidget):
         path = self.composer.path()
         return Path(path).stem if path else "workflow"
 
+    def _on_changed(self) -> None:
+        # the workflow changes at every keystroke: write it out only when seen
+        if self.isVisible():
+            self.refresh()
+        else:
+            self._stale = True
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._stale:
+            self.refresh()
+
     def refresh(self) -> None:
+        self._stale = False
         workflow = Workflow.from_dict(self.composer.workflow())
         # the module files Run and Serve load: Settings' extra modules too,
         # or a workflow that runs in the composer exports without them
