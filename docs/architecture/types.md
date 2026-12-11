@@ -651,7 +651,7 @@ for `can_precede("listFiles")` ends in `-> path`.
 `catalog.segments()` describe single components, each with a one-line
 `description` (the first sentence of its docstring) and `interacts`:
 `"asks"` for a component that asks the user something as it runs (`askFile`,
-`saveAs`, `prompt`), `"shows"` for one that shows them something (`gauge`,
+`saveAs`, `prompt`), `"shows"` for one that shows them something (`showGauge`,
 `showTable`), empty for the rest. A candidate from `can_follow` does not
 carry it, so a tool building a pipeline that will run unattended looks it up
 with `catalog.signature_of(candidate.name).interacts`. Every result has a

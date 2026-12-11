@@ -88,11 +88,11 @@ OFFLINE_RECIPES: tuple[Recipe, ...] = (
         'INPUT FROM askFile[label="Choose a folder of files to index", '
         'directory=True, default="docs"]\n'
         "| listFiles[files_only=True]\n"
-        '| progress[title="Files found"]\n'
+        '| showProgress[title="Files found"]\n'
         "| readFile\n"
         '| indexFTS[index_path="./my_text_index", '
         'field_list="content,source,title,id:doc_id"]\n'
-        '| progress[title="Entries indexed"]\n'
+        '| showProgress[title="Entries indexed"]\n'
         '| print[field_list="source"]',
     ),
     Recipe(
@@ -164,7 +164,7 @@ OFFLINE_RECIPES: tuple[Recipe, ...] = (
         "| readFile\n"
         '| toDict[field_list="source,content"]\n'
         '| lambda[expression="len(content.split())", set_as="words"]\n'
-        '| showTable[fields="source,words", title="Word count"]\n'
+        '| showTable[field_list="source,words", title="Word count"]\n'
         '| print[field_list="source,words"]',
     ),
     Recipe(
@@ -174,9 +174,9 @@ OFFLINE_RECIPES: tuple[Recipe, ...] = (
         "gauge rise with each number's square.",
         "INPUT FROM range[lower=1, upper=21]\n"
         "| sleep[seconds=0.1]\n"
-        '| progress[total=20, title="Numbers done"]\n'
+        '| showProgress[total=20, title="Numbers done"]\n'
         '| lambda[expression="item * item"]\n'
-        '| gauge[low=0, high=400, title="Latest square"]\n'
+        '| showGauge[low=0, high=400, title="Latest square"]\n'
         "| print",
     ),
     Recipe(

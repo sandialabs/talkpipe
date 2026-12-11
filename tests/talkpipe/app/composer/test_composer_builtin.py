@@ -104,8 +104,8 @@ SHOWN_OFFLINE = {
     "askText",
     "askChoice",
     "askFile",
-    "progress",
-    "gauge",
+    "showProgress",
+    "showGauge",
     "showTable",
     "saveAs",
 }

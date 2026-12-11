@@ -5,7 +5,7 @@ Some steps talk to you while the workflow runs.
 - **Questions.** `askFile`, `askUrl`, `askText`, `askChoice` and `saveAs`
   open a dialog when their turn comes. Cancel ends that step's part of the
   run without an error.
-- **Displays.** `gauge`, `progress`, `showTable` and `showImage` draw on the
+- **Displays.** `showGauge`, `showProgress`, `showTable` and `showImage` draw on the
   **Dashboard** tab, beside Output, and pass their items on. Each display
   has a title (the step's `title` parameter) and is updated in place; give
   two gauges different titles to see both. The Dashboard keeps them until

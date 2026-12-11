@@ -345,7 +345,7 @@ is sent back, which `/history` needs.
   asked at the server's terminal: whoever submits the form is the user, so
   it takes the value of its `key` or its `default`, and with neither the
   submission fails naming the key to set. Steps that show something
-  (`gauge`, `showTable`, …) write it as text on the server's standard error.
+  (`showGauge`, `showTable`, …) write it as text on the server's standard error.
   Each submission is a run of its own, so `saveAs` writes its file anew
   every time.
 

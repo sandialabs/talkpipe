@@ -394,7 +394,7 @@ def test_a_run_asks_in_dialogs_and_shows_on_the_dashboard(window, monkeypatch):
     monkeypatch.setattr(QInputDialog, "getItem", pick)
     window.import_script(
         'INPUT FROM askChoice[options="0.25,0.75", label="How full"]'
-        ' | cast[cast_type="float"] | progress[total=1] | gauge | showTable | print'
+        ' | cast[cast_type="float"] | showProgress[total=1] | showGauge | showTable | print'
     )
     assert window.asking_note().startswith("askChoice asks the user")
     window.run()

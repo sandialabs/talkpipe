@@ -192,6 +192,33 @@ def test_a_new_widget_works_in_every_host(host):
     assert piped.getvalue() == "Dial: angle=30\n"
 
 
+def test_a_built_in_question_can_be_given_a_parser_of_ones_own(monkeypatch):
+    monkeypatch.setitem(interact._widgets, ("ask", "text"), interact.widget_of("text"))
+    assert interact.read_answer("text", "quiet", {}) == "quiet"
+    interact.register_widget("text", "ask", lambda props: "> ", parse=str.upper)
+    assert interact.read_answer("text", "quiet", {}) == "QUIET"
+
+
+def test_the_built_in_widgets_are_listed_by_kind():
+    assert interact.BUILTIN_ASKS == (
+        "open_file",
+        "directory",
+        "save_file",
+        "text",
+        "line",
+        "choice",
+        "confirm",
+    )
+    assert interact.BUILTIN_SHOWS == (
+        "gauge",
+        "progress",
+        "value",
+        "text",
+        "table",
+        "image",
+    )
+
+
 class Listener:
     """The other end of a SocketHost: what the Composer is to a run."""
 
@@ -293,7 +320,7 @@ def test_asking_sources_emit_the_answer_or_nothing(host, tmp_path):
 
 def test_showing_segments_pass_items_on(host, tmp_path):
     items = [{"name": "a", "score": 0.2}, {"name": "b", "score": 0.9}]
-    assert list(interactive.gauge(field="score", high=2, title="Score")(items)) == (
+    assert list(interactive.showGauge(field="score", high=2, title="Score")(items)) == (
         items
     )
     assert [(s.key, s.widget, s.props["value"]) for s in host.shown] == [
@@ -302,10 +329,10 @@ def test_showing_segments_pass_items_on(host, tmp_path):
     ]
     assert host.shown[0].props["high"] == 2
     host.shown.clear()
-    assert list(interactive.progress(total=2)(items)) == items
+    assert list(interactive.showProgress(total=2)(items)) == items
     assert [s.props["done"] for s in host.shown] == [0, 1, 2]
     host.shown.clear()
-    assert list(interactive.showTable(fields="name")(items)) == items
+    assert list(interactive.showTable(field_list="name")(items)) == items
     assert list(interactive.showTable()([3])) == [3]
     assert [s.props.get("columns") for s in host.shown] == [
         ["name"],
@@ -343,9 +370,7 @@ def test_save_as_asks_when_the_first_item_arrives(host, tmp_path):
 
 def test_the_components_run_from_chatterlang(host):
     host.answers = ["0.5"]
-    script = (
-        'INPUT FROM askText | cast[cast_type="float"] | progress | gauge[title="G"]'
-    )
+    script = 'INPUT FROM askText | cast[cast_type="float"] | showProgress | showGauge[title="G"]'
     assert list(compiler.compile(script)()) == [0.5]
     assert [s.widget for s in host.shown] == ["progress", "progress", "gauge"]
 
@@ -360,7 +385,7 @@ def test_prompt_asks_its_lines_of_a_host_that_is_not_a_terminal(host):
 
 def test_the_catalog_says_which_components_interact():
     assert catalog.signature_of("askFile", "source").interacts == "asks"
-    assert catalog.signature_of("gauge").to_dict()["interacts"] == "shows"
+    assert catalog.signature_of("showGauge").to_dict()["interacts"] == "shows"
     assert catalog.signature_of("print").interacts == ""
     asking = {s.name for s in catalog.sources() if s.interacts == "asks"}
     assert {"prompt", "askFile", "askUrl", "askText", "askChoice"} <= asking

@@ -115,6 +115,8 @@ class Widget:
     ``parse`` turns a typed answer into the value and raises ``ValueError``,
     saying what is wrong, for one that will not do. ``live`` marks a display
     that changes all the time (a gauge): a terminal redraws it on one line.
+    ``read`` is what the built-in questions use in place of ``parse``: it
+    checks a typed answer against the question's properties too.
     """
 
     name: str
@@ -122,11 +124,10 @@ class Widget:
     to_text: Callable[[dict[str, Any]], str]
     parse: Callable[[str], Any] | None = None
     live: bool = False
+    read: Callable[[str, dict[str, Any]], Any] | None = None
 
 
 _widgets: dict[tuple[str, str], Widget] = {}
-#: The built-in widgets check a typed answer against their properties.
-_readers: dict[str, Callable[[str, dict[str, Any]], Any]] = {}
 
 
 def register_widget(
@@ -172,11 +173,10 @@ def _props_text(props: dict[str, Any]) -> str:
 
 def read_answer(widget: str, text: str, props: dict[str, Any]) -> Any:
     """The value a typed answer stands for; ``ValueError`` when it will not do."""
-    reader = _readers.get(widget)
-    if reader is not None:
-        return reader(text, props)
-    parse = widget_of(widget).parse
-    return parse(text) if parse is not None else text
+    found = widget_of(widget)
+    if found.read is not None:
+        return found.read(text, props)
+    return found.parse(text) if found.parse is not None else text
 
 
 def _question(props: dict[str, Any], hint: str = "") -> str:
@@ -280,9 +280,7 @@ def _builtin(
     reader: Callable[[str, dict[str, Any]], Any] | None = None,
     live: bool = False,
 ) -> None:
-    register_widget(name, kind, to_text, live=live)
-    if reader is not None:  # only questions have one
-        _readers[name] = reader
+    _widgets[kind, name] = Widget(name, kind, to_text, live=live, read=reader)
 
 
 _builtin("open_file", "ask", _question, _read_existing("file"))
@@ -300,16 +298,8 @@ _builtin("table", "show", _table_text)
 _builtin("image", "show", _image_text)
 
 #: The widgets that come with talkpipe, which every host is expected to know.
-BUILTIN_ASKS = (
-    "open_file",
-    "save_file",
-    "directory",
-    "text",
-    "line",
-    "choice",
-    "confirm",
-)
-BUILTIN_SHOWS = ("gauge", "progress", "value", "text", "table", "image")
+BUILTIN_ASKS = tuple(name for kind, name in _widgets if kind == "ask")
+BUILTIN_SHOWS = tuple(name for kind, name in _widgets if kind == "show")
 
 
 # --------------------------------------------------------------------------

@@ -88,7 +88,7 @@ This feature is useful for parameterizing scripts without editing configuration 
 
 ## Steps that ask and show
 
-A step such as `askFile`, `askText`, `askChoice` or `saveAs` asks its question as a typed line, and `gauge`, `progress`, `showTable` and `showImage` show what they show as text. Both use standard error, so standard output stays the pipeline's (a gauge or a progress count is redrawn on one line, and left out when standard error is not a terminal). With no terminal to type in (a scheduled job, a pipe into standard input), a step that asks takes its answer from its `key`, which can be given on the command line like any other configuration value, or uses its `default`; with neither, the run fails naming the key to set:
+A step such as `askFile`, `askText`, `askChoice` or `saveAs` asks its question as a typed line, and `showGauge`, `showProgress`, `showTable` and `showImage` show what they show as text. Both use standard error, so standard output stays the pipeline's (a gauge or a progress count is redrawn on one line, and left out when standard error is not a terminal). With no terminal to type in (a scheduled job, a pipe into standard input), a step that asks takes its answer from its `key`, which can be given on the command line like any other configuration value, or uses its `default`; with neither, the run fails naming the key to set:
 
 ```bash
 chatterlang_script --script 'INPUT FROM askText[label="Your name", key="name"] | print' --name Alice

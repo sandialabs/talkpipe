@@ -6,6 +6,8 @@ terminal, a dialog and a gauge in the ChatterLang Composer. See
 """
 
 import base64
+import contextlib
+import itertools
 import os
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -43,7 +45,7 @@ def askFile(
     A dialog in the ChatterLang Composer, a typed path in a terminal. Emits
     nothing when the user cancels.
     """
-    try:
+    with contextlib.suppress(InteractionCancelled):
         yield ask(
             "directory" if directory else "open_file",
             key=key,
@@ -51,8 +53,6 @@ def askFile(
             label=label,
             patterns=patterns,
         )
-    except InteractionCancelled:
-        return
 
 
 @register_source("askUrl")
@@ -68,10 +68,8 @@ def askUrl(
     Asks again until what is typed is an address. Emits nothing when the user
     cancels.
     """
-    try:
+    with contextlib.suppress(InteractionCancelled):
         yield ask("text", key=key, default=default, label=label, format="url")
-    except InteractionCancelled:
-        return
 
 
 @register_source("askText")
@@ -87,10 +85,8 @@ def askText(
     Emits nothing when the user cancels. For a conversation, where a line is
     asked for again and again, use ``prompt``.
     """
-    try:
+    with contextlib.suppress(InteractionCancelled):
         yield ask("text", key=key, default=default, label=label)
-    except InteractionCancelled:
-        return
 
 
 @register_source("askChoice")
@@ -106,18 +102,15 @@ def askChoice(
 
     Emits nothing when the user cancels.
     """
-    choices = [option.strip() for option in options.split(",") if option.strip()]
-    try:
-        yield ask("choice", key=key, default=default, label=label, options=choices)
-    except InteractionCancelled:
-        return
+    with contextlib.suppress(InteractionCancelled):
+        yield ask("choice", key=key, default=default, label=label, options=options)
 
 
-@register_segment("gauge")
+@register_segment("showGauge")
 @declare_interaction("shows")
 @declare_io(also_reads(same(), "field"))
 @segment()
-def gauge(
+def showGauge(
     items: Iterable[Any],
     field: Annotated[str, "Field holding the number; _ is the item itself"] = "_",
     low: Annotated[float, "The value at the empty end of the gauge"] = 0,
@@ -135,11 +128,11 @@ def gauge(
         yield item
 
 
-@register_segment("progress")
+@register_segment("showProgress")
 @declare_interaction("shows")
 @declare_io(same())
 @segment()
-def progress(
+def showProgress(
     items: Iterable[Any],
     total: Annotated[int | None, "How many items are expected, if known"] = None,
     title: Annotated[str, "The display's title"] = "Progress",
@@ -156,11 +149,11 @@ def progress(
 
 @register_segment("showTable")
 @declare_interaction("shows")
-@declare_io(also_reads(same(), "fields"))
+@declare_io(also_reads(same(), "field_list"))
 @segment()
 def showTable(
     items: Iterable[Any],
-    fields: Annotated[
+    field_list: Annotated[
         str | None,
         "Comma-separated fields to show as columns; all of a dictionary's when not set",
     ] = None,
@@ -169,8 +162,8 @@ def showTable(
     """Show each item as a row of a table and pass the item on."""
     columns: list[str] | None = None
     for item in items:
-        if fields is not None:
-            row = data_manipulation.toDict(item, fields)
+        if field_list is not None:
+            row = data_manipulation.toDict(item, field_list)
         elif isinstance(item, dict):
             row = item
         else:
@@ -230,23 +223,15 @@ def saveAs(
     is written anew by each run: served, every submission is a run of its
     own, so the file holds the latest submission's items.
     """
-    f = None
-    try:
-        for item in items:
-            if f is None:
-                try:
-                    path = ask(
-                        "save_file",
-                        key=key,
-                        default=default,
-                        label=label,
-                        patterns=patterns,
-                    )
-                except InteractionCancelled:
-                    return
-                f = open(os.path.expanduser(path), "w", encoding="utf-8")  # noqa: SIM115 -- opened when the first item arrives, closed in `finally`
-            f.write(f"{item}\n")
-            yield item
-    finally:
-        if f is not None:
-            f.close()
+    iterator = iter(items)
+    for first in iterator:  # only to wait for the first item
+        try:
+            path = ask(
+                "save_file", key=key, default=default, label=label, patterns=patterns
+            )
+        except InteractionCancelled:
+            return
+        with open(os.path.expanduser(path), "w", encoding="utf-8") as f:
+            for item in itertools.chain([first], iterator):
+                f.write(f"{item}\n")
+                yield item

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Renamed: the `gauge` and `progress` segments are now `showGauge` and
+  `showProgress`, and `showTable`'s `fields` is now `field_list`.** The
+  display segments now share the `show` prefix with `showTable` and
+  `showImage`, and `field_list` is what `print`, `toDict` and `formatItem`
+  call a list of fields. The widget names given to `show` (`"gauge"`,
+  `"progress"`) are unchanged. 1.5.0a4 shipped the old names; scripts that
+  use them need the new ones.
+- `register_widget` can now give a built-in question (`"text"`, `"choice"`,
+  …) a `parse` of its own. Before, the built-in check of the answer ran
+  instead and the `parse` passed was ignored.
+
 ## 1.5.0a4 (2026-12-10)
 
 - **Sources and segments can ask the user something and show them

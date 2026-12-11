@@ -581,7 +581,7 @@ a word, index files for word search and search them (`indexFTS` and
 `searchFTS`), a fork, a loop with a variable, and five that
 [ask and show](#what-a-run-asks-and-shows): greet by name (`askText`), pick
 from a list (`askChoice`), count the words of a file you choose (`askFile`,
-`showTable`), watch a gauge and a progress bar (`progress`, `gauge`), fill a
+`showTable`), watch a gauge and a progress bar (`showProgress`, `showGauge`), fill a
 table and save it (`showTable`, `saveAs`). The rest use a language
 model: ask a model, chat, summarize files, score and filter, a news feed
 digest, indexing documents and asking them questions, a fork, a loop with a
@@ -667,8 +667,8 @@ something that changes as items pass.
   or a folder), `askUrl`, `askText`, `askChoice`, and `saveAs`, which asks
   where to save when its first item arrives. Cancel ends that step's part of
   the run without an error.
-- **Displays** are drawn on the **Dashboard** tab beside Output: `gauge`,
-  `progress`, `showTable` and `showImage`, each passing its items on. A
+- **Displays** are drawn on the **Dashboard** tab beside Output: `showGauge`,
+  `showProgress`, `showTable` and `showImage`, each passing its items on. A
   display is known by its title (the step's `title` parameter) and is
   updated in place, a few times a second however fast the items come. The
   Dashboard is emptied when the next run starts.
@@ -688,7 +688,7 @@ something that changes as items pass.
 These are ordinary sources and segments: from `chatterlang_script` the same
 workflow asks with typed lines and shows text, and a `key` parameter lets a
 configuration value answer in place of a person. In Python they are
-`from talkpipe.pipe.interactive import askFile, gauge` (and the rest by the
+`from talkpipe.pipe.interactive import askFile, showGauge` (and the rest by the
 same names). Writing one of your own is
 described under
 [Asking the user and showing them things](../architecture/extending-talkpipe.md#asking-the-user-and-showing-them-things).
