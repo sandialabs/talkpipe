@@ -32,10 +32,7 @@ TOPICS: tuple[tuple[str, str, str], ...] = (
 
 def title(name: str) -> str:
     """The title of the page called ``name``; ``KeyError`` if there is none."""
-    for _group, known, text in TOPICS:
-        if known == name:
-            return text
-    raise KeyError(name)
+    return {known: text for _group, known, text in TOPICS}[name]
 
 
 def text(name: str) -> str:

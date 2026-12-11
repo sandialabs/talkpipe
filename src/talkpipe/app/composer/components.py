@@ -389,9 +389,8 @@ def _fits_before(name: str, params: str) -> dict[tuple[str, str], Fit] | None:
         for alias in (candidate.name, *candidate.aliases):
             fits[(candidate.kind, alias)] = fit
     no = Fit("no", note=f"{name} cannot work with the items it emits")
-    for component in load_components():
-        if component.kind in ("source", "segment"):
-            fits.setdefault((component.kind, component.name), no)
+    for component in load_components():  # every one a source or a segment
+        fits.setdefault((component.kind, component.name), no)
     return fits
 
 

@@ -64,9 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         help="start without the installed composer plugins",
     )
     parser.add_argument(
-        "--no-splash",
-        action="store_true",
-        help="start without the splash screen",
+        "--no-splash", action="store_true", help="start without the splash screen"
     )
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"

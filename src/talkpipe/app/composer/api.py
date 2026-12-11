@@ -38,6 +38,9 @@ Area = Literal["right", "column", "left", "bottom"]
 
 __all__ = ["Area", "Composer", "WorkflowError"]
 
+#: The window's own panel each tabbed area puts a pane beside.
+_BESIDE = {"right": "Selected step", "left": "Components", "bottom": "Workflow"}
+
 
 class Composer(QObject):
     """One composer window, as a plugin sees it."""
@@ -94,10 +97,7 @@ class Composer(QObject):
 
     def step(self, step_id: str) -> dict[str, Any]:
         """One step as :meth:`steps` describes it. Raises ``WorkflowError``."""
-        node = self.window.workflow.nodes.get(step_id)
-        if node is None:
-            raise WorkflowError(f"There is no step {step_id!r}.")
-        return self._describe(node)
+        return self._describe(self._need(step_id))
 
     def _describe(self, node: Node) -> dict[str, Any]:
         window = self.window
@@ -151,9 +151,13 @@ class Composer(QObject):
 
     # -- editing -----------------------------------------------------------
 
-    def _need(self, step_id: str) -> None:
-        if step_id not in self.window.workflow.nodes:
+    def _need(self, step_id: str, loops: bool = False) -> Node:
+        """The step ``step_id`` (or, with ``loops``, the loop frame)."""
+        flow = self.window.workflow
+        node = flow.nodes.get(step_id) or (flow.loops.get(step_id) if loops else None)
+        if node is None:
             raise WorkflowError(f"There is no step {step_id!r}.")
+        return node
 
     def add_step(
         self,
@@ -174,8 +178,8 @@ class Composer(QObject):
             raise WorkflowError(f"There is no {kind} called {name!r}.")
         if kind not in ("source", "segment", "variable", "fork", "loop"):
             raise WorkflowError(f"{kind!r} is not a kind of step.")
-        if after is not None and after not in self.window.workflow.loops:
-            self._need(after)
+        if after is not None:
+            self._need(after, loops=True)
         node = self.window.scene.add_component(cast("Kind", kind), name, None, after)
         if params:
             self.set_params(node.id, params)
@@ -193,9 +197,7 @@ class Composer(QObject):
     def set_params(self, step_id: str, params: dict[str, Any]) -> None:
         """Set several parameters of a step as one change."""
         window = self.window
-        node = window.workflow.nodes.get(step_id) or window.workflow.loops.get(step_id)
-        if node is None:
-            raise WorkflowError(f"There is no step {step_id!r}.")
+        node = self._need(step_id, loops=True)
         component = window.component_for(node)
         for name, value in params.items():
             if isinstance(value, str):
@@ -210,8 +212,7 @@ class Composer(QObject):
 
     def remove_step(self, step_id: str) -> None:
         """Remove a step (or loop frame) as Delete does: neighbours rejoin."""
-        if step_id not in self.window.workflow.loops:
-            self._need(step_id)
+        self._need(step_id, loops=True)
         self.window.scene.select(step_id)
         self.window.scene.delete_selection()
 
@@ -246,8 +247,7 @@ class Composer(QObject):
 
     def clear(self) -> None:
         """Remove every step. The user can undo it."""
-        window = self.window
-        window.scene.set_workflow(Workflow(settings=window.workflow.settings))
+        self.window.scene.set_workflow(Workflow(settings=self.window.workflow.settings))
 
     def tidy(self) -> None:
         self.window.scene.tidy()
@@ -301,17 +301,8 @@ class Composer(QObject):
         window = self.window
         dock = QDockWidget(title, window)
         dock.setObjectName(f"plugin:{title}")
-        dock.setWidget(widget)
-        dock.setFeatures(
-            QDockWidget.DockWidgetFeature.DockWidgetMovable
-            | QDockWidget.DockWidgetFeature.DockWidgetFloatable
-            | QDockWidget.DockWidgetFeature.DockWidgetClosable
-        )
-        beside = {
-            "right": "Selected step",
-            "left": "Components",
-            "bottom": "Workflow",
-        }.get(area)
+        dock.setWidget(widget)  # movable, floatable and closable: Qt's default
+        beside = _BESIDE.get(area)
         if beside is not None:
             window.addDockWidget(window.dockWidgetArea(window.docks[beside]), dock)
             window.tabifyDockWidget(window.docks[beside], dock)

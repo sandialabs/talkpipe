@@ -77,15 +77,13 @@ def parse_value(text: str, annotation: str = "") -> Any:
     if _REFERENCE.fullmatch(stripped):
         return Reference(stripped)
     kinds = {part.strip() for part in annotation.replace("Optional", "").split("|")}
-    takes_text = "str" in kinds
     if "bool" in kinds and stripped.lower() in ("true", "false"):
         return stripped.lower() == "true"
-    if _NUMBER.fullmatch(stripped):
-        wants_number = bool(kinds & {"int", "float"})
-        if wants_number or not takes_text:
-            if "." in stripped or (kinds & {"float"} and "int" not in kinds):
-                return float(stripped)
-            return int(stripped)
+    # a number unless the parameter takes text and not a number
+    if _NUMBER.fullmatch(stripped) and (kinds & {"int", "float"} or "str" not in kinds):
+        if "." in stripped or ("float" in kinds and "int" not in kinds):
+            return float(stripped)
+        return int(stripped)
     return stripped
 
 
