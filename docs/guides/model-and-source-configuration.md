@@ -13,6 +13,7 @@ You can set these on each segment, in `~/.talkpipe.toml`, via `TALKPIPE_*` envir
   - [Choosing a provider](#choosing-a-provider)
   - [Provider notes](#provider-notes)
   - [Adding a provider](#adding-a-provider)
+  - [Listing the available models](#listing-the-available-models)
 - [Day-to-day usage](#day-to-day-usage)
   - [Example: Ollama-first, occasional OpenAI](#example-ollama-first-occasional-openai)
   - [Why this layout](#why-this-layout)
@@ -85,6 +86,34 @@ export ANTHROPIC_API_KEY=...
 ### Adding a provider
 
 Other providers plug in without changes to TalkPipe. Subclass `AbstractLLMPromptAdapter` (implement `execute()` and `is_available()`, plus `execute_turn()` for `llmVisionPrompt`) or `AbstractEmbeddingAdapter` (implement `execute_one()`, and `execute_batch()` if the provider batches), then register the class under a new `source` name with `registerPromptAdapter` or `registerEmbeddingAdapter` from `talkpipe.llm.config`. Chat adapters are constructed with the segment's options as keyword arguments (`model`, `system_prompt`, `multi_turn`, `temperature`, `output_format`, …); embedding adapters with `model`. The built-in adapters in `talkpipe.llm` are the reference implementations. To make the new source available to every script, register it from a module loaded through the `talkpipe.plugins` entry point (see [Extending TalkPipe](../architecture/extending-talkpipe.md#talkpipeplugins-optional)).
+
+An adapter may also say which models its provider offers, by overriding the `list_models` classmethod: it returns one `{"model": name, "capabilities": [...]}` dictionary per model, where `capabilities` holds `"completion"` and/or `"embedding"`, or is `None` when the provider does not say. This is optional. An adapter without it works as before, and its source is simply left out of the listing below.
+
+### Listing the available models
+
+The `listModels` source emits one record per model that the registered sources offer: the `source`, the `model` name to pass to `llmPrompt` or `llmEmbed`, and its `capabilities`.
+
+```chatterlang
+INPUT FROM listModels[source="eliza"] | print
+```
+
+`kind="completion"` keeps the chat models and `kind="embedding"` the embedding models; without `source`, every source is listed. The same listing is available in Python:
+
+```python
+from talkpipe.llm.model_listing import list_models
+
+for m in list_models(source="eliza", kind="completion"):
+    print(m["source"], m["model"], m["capabilities"])
+```
+
+What each provider reports:
+
+- **Ollama** lists the models on the configured server, each with the capabilities the server gives for it (`completion`, `embedding`, `vision`, `tools`, …). That takes one request per model.
+- **OpenAI** lists the models your key can use but does not say what each one does, so their `capabilities` is `None` and they appear under both kinds.
+- **Anthropic** lists its models as `completion`.
+- **model2vec** lists only its default model, and **Eliza** the name used in this documentation: both accept other names.
+
+A model whose capabilities are unknown is kept by a `kind` filter, so filtering never hides a model you could use. A source that cannot be listed (its package is not installed, there is no API key, the server is down) is left out with a logged warning; pass `fail_on_error=True` to have the error raised instead.
 
 ---
 

@@ -13,7 +13,11 @@ from talkpipe.util.constants import (
     TALKPIPE_EMBEDDING_MODEL_NAME,
 )
 
-from ._ollama_common import ollama_connection_error, resolve_ollama_server_url
+from ._ollama_common import (
+    list_ollama_models,
+    ollama_connection_error,
+    resolve_ollama_server_url,
+)
 
 
 def require_embedding_model(model: str | None, source: str) -> str:
@@ -80,6 +84,18 @@ class AbstractEmbeddingAdapter:
     def __repr__(self) -> str:
         return self.__str__()
 
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        """The models this provider offers, for ``talkpipe.llm.list_models``.
+
+        Each is ``{"model": name, "capabilities": [...]}``; ``capabilities``
+        holds ``"completion"`` and/or ``"embedding"`` (and whatever else the
+        provider reports), or is ``None`` when the provider does not say.
+        Optional: an adapter that does not override it is a source whose
+        models cannot be listed.
+        """
+        raise NotImplementedError(f"{cls.__name__} cannot list its models.")
+
     def execute_one(self, text: str) -> list[float]:
         raise NotImplementedError("Subclasses must implement execute_one.")
 
@@ -127,6 +143,10 @@ class OllamaEmbedderAdapter(AbstractEmbeddingAdapter):
         super().__init__(require_embedding_model(model, "ollama"), "ollama")
         self._server_url = server_url
         self._timeout = resolve_timeout(timeout, LLM_TIMEOUT, DEFAULT_LLM_TIMEOUT)
+
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        return list_ollama_models()
 
     def _resolve_server_url(self) -> str | None:
         return resolve_ollama_server_url(self._server_url)

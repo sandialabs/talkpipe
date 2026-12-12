@@ -295,6 +295,18 @@ class AbstractLLMPromptAdapter(PromptAdapterMemoryMixin, ABC):
             f"{self.__class__.__name__} must implement execute_turn() for multimodal prompts."
         )
 
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        """The models this provider offers, for ``talkpipe.llm.list_models``.
+
+        Each is ``{"model": name, "capabilities": [...]}``; ``capabilities``
+        holds ``"completion"`` and/or ``"embedding"`` (and whatever else the
+        provider reports), or is ``None`` when the provider does not say.
+        Optional: an adapter that does not override it is a source whose
+        models cannot be listed.
+        """
+        raise NotImplementedError(f"{cls.__name__} cannot list its models.")
+
     @abstractmethod
     def is_available(self) -> bool:
         """Check if the chat model is available.

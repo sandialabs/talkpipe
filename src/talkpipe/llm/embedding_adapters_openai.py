@@ -17,8 +17,24 @@ def _require_openai() -> Any:
     return openai
 
 
+def list_openai_models() -> list[dict[str, Any]]:
+    """The models the OpenAI account can use, for the adapters' ``list_models``.
+
+    OpenAI does not say which are chat models and which embed, so every
+    ``capabilities`` is ``None``.
+    """
+    client = _require_openai().OpenAI(
+        timeout=resolve_timeout(None, LLM_TIMEOUT, DEFAULT_LLM_TIMEOUT)
+    )
+    return [{"model": m.id, "capabilities": None} for m in client.models.list()]
+
+
 class OpenAIEmbeddingAdapter(AbstractEmbeddingAdapter):
     """Embedding adapter for OpenAI."""
+
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        return list_openai_models()
 
     def __init__(self, model: str, timeout: float | None = None):
         super().__init__(require_embedding_model(model, "openai"), "openai")

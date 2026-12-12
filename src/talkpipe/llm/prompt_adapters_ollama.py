@@ -6,7 +6,11 @@ from pydantic import BaseModel
 from talkpipe.util.config import resolve_timeout
 from talkpipe.util.constants import DEFAULT_LLM_TIMEOUT, LLM_TIMEOUT
 
-from ._ollama_common import ollama_connection_error, resolve_ollama_server_url
+from ._ollama_common import (
+    list_ollama_models,
+    ollama_connection_error,
+    resolve_ollama_server_url,
+)
 from .content import UserTurn
 from .multimodal import to_ollama_user_message
 from .prompt_adapter_base import AbstractLLMPromptAdapter, logger
@@ -67,6 +71,10 @@ class OllamaPromptAdapter(AbstractLLMPromptAdapter):
             self._temperature = 0.5
         self._server_url = server_url
         self._timeout = resolve_timeout(timeout, LLM_TIMEOUT, DEFAULT_LLM_TIMEOUT)
+
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        return list_ollama_models()
 
     def execute(self, prompt: str) -> str | BaseModel:
         """Execute the chat model.

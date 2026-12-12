@@ -67,6 +67,22 @@ class AnthropicPromptAdapter(AbstractLLMPromptAdapter):
         if self._max_tokens is None:
             self._max_tokens = 4096
 
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        try:
+            import anthropic
+        except ImportError as exc:
+            raise ImportError(
+                'Anthropic is not installed. Please install it with: pip install "talkpipe[anthropic]"'
+            ) from exc
+        client = anthropic.Anthropic(
+            timeout=resolve_timeout(None, LLM_TIMEOUT, DEFAULT_LLM_TIMEOUT)
+        )
+        return [
+            {"model": m.id, "capabilities": ["completion"]}
+            for m in client.models.list()
+        ]
+
     def execute(self, prompt: str) -> str | BaseModel:
         """Execute the chat model.
 

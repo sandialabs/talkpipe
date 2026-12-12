@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **New: list the models your LLM sources offer.** The `listModels` source
+  emits one record per model (`source`, `model`, `capabilities`), and
+  `talkpipe.llm.model_listing.list_models()` returns the same list in
+  Python. `source` restricts it to one provider and `kind` to
+  `"completion"` or `"embedding"` models. Ollama reports what each model
+  does; OpenAI does not, so its models are listed under both kinds. A
+  source that cannot be reached is left out with a warning
+  (`fail_on_error=True` raises instead). Adapters gain an optional
+  `list_models` classmethod; an adapter without it keeps working and is
+  left out of the listing.
+
 ## 1.5.0a5 (2026-12-11)
 
 - `chatterlang_composer`, run in an installation without the `composer`

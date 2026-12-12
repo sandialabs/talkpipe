@@ -6,8 +6,10 @@ tried and the environment variable that changes it. Keeping one copy here
 stops the two from drifting apart.
 """
 
-from talkpipe.util.config import get_config
-from talkpipe.util.constants import OLLAMA_SERVER_URL
+from typing import Any
+
+from talkpipe.util.config import get_config, resolve_timeout
+from talkpipe.util.constants import DEFAULT_LLM_TIMEOUT, LLM_TIMEOUT, OLLAMA_SERVER_URL
 
 # What the ollama SDK talks to when no host is configured.
 DEFAULT_OLLAMA_SERVER_URL = "http://localhost:11434"
@@ -35,3 +37,42 @@ def ollama_connection_error(server_url: str | None, exc: Exception) -> Connectio
         "or OLLAMA_SERVER_URL in ~/.talkpipe.toml. "
         f"Original error: {exc}"
     )
+
+
+def list_ollama_models() -> list[dict[str, Any]]:
+    """The models on the configured Ollama server, for the adapters' ``list_models``.
+
+    Each is ``{"model": name, "capabilities": [...]}``. The capabilities
+    (``"completion"``, ``"embedding"``, ``"vision"``, ...) come from one
+    ``show`` request per model, because the listing itself does not carry
+    them; they are ``None`` for a model the server will not describe and on
+    servers too old to report them.
+    """
+    try:
+        import ollama
+    except ImportError as e:
+        raise ImportError(
+            'Ollama is not installed. Please install it with: pip install "talkpipe[ollama]"'
+        ) from e
+    server_url = resolve_ollama_server_url(None)
+    client = ollama.Client(
+        host=server_url or None,
+        timeout=resolve_timeout(None, LLM_TIMEOUT, DEFAULT_LLM_TIMEOUT),
+    )
+    try:
+        names = [m.model for m in client.list().models if m.model]
+    except ConnectionError as exc:
+        raise ollama_connection_error(server_url, exc) from exc
+    models: list[dict[str, Any]] = []
+    for name in names:
+        try:
+            capabilities = client.show(name).capabilities
+        except ollama.ResponseError:
+            capabilities = None
+        models.append(
+            {
+                "model": name,
+                "capabilities": list(capabilities) if capabilities else None,
+            }
+        )
+    return models

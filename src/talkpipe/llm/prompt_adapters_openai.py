@@ -6,6 +6,7 @@ from talkpipe.util.config import resolve_timeout
 from talkpipe.util.constants import DEFAULT_LLM_TIMEOUT, LLM_TIMEOUT
 
 from .content import UserTurn
+from .embedding_adapters_openai import list_openai_models
 from .multimodal import to_openai_user_message
 from .prompt_adapter_base import AbstractLLMPromptAdapter, logger
 
@@ -49,6 +50,10 @@ class OpenAIPromptAdapter(AbstractLLMPromptAdapter):
         self.client = self._build_client(
             lambda: openai.OpenAI(timeout=self._timeout), "OpenAI", "OPENAI_API_KEY"
         )
+
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        return list_openai_models()
 
     def execute(self, prompt: str) -> str | BaseModel:
         """Execute the chat model.

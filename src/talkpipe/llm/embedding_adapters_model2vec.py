@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import Any
 
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import MODEL2VEC_CACHE_DIR, MODEL2VEC_REVISION
@@ -19,6 +20,12 @@ class Model2VecEmbeddingAdapter(AbstractEmbeddingAdapter):
             revision=cfg.get(MODEL2VEC_REVISION),
             cache_folder=cfg.get(MODEL2VEC_CACHE_DIR),
         )
+
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        # Any Hugging Face repository id or local directory is accepted, so
+        # there is nothing to enumerate beyond the default.
+        return [{"model": DEFAULT_MODEL, "capabilities": ["embedding"]}]
 
     def execute_batch(self, texts: Sequence[str]) -> list[list[float]]:
         if not texts:

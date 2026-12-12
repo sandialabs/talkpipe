@@ -121,6 +121,12 @@ class ElizaPromptAdapter(AbstractLLMPromptAdapter):
         self._identity_introduced = False
         self._name_query_count = 0
 
+    @classmethod
+    def list_models(cls) -> list[dict[str, Any]]:
+        # The scripted stand-in answers to any name; this is the one the
+        # documentation uses.
+        return [{"model": "Dr. Eliza", "capabilities": ["completion"]}]
+
     def execute(self, prompt: str) -> str | BaseModel:
         logger.debug(f"Adding user message to chat history: {prompt}")
         self._messages.append({"role": "user", "content": prompt})
