@@ -12,6 +12,14 @@
   (`fail_on_error=True` raises instead). Adapters gain an optional
   `list_models` classmethod; an adapter without it keeps working and is
   left out of the listing.
+- **The ChatterLang Composer lets you pick a provider and a model from a
+  list.** The `source` and `model` fields of a model step (and the
+  embedding ones of the RAG and vector database segments) have a ▾ button
+  that lists the registered providers, or the models of the step's
+  provider. The models are looked up in the background; when a provider
+  cannot list them (no API key, server not running), the list says why.
+  Typing a name works as before, and an empty field still uses your
+  settings.
 
 ## 1.5.0a5 (2026-12-11)
 

@@ -130,6 +130,17 @@ composer answers on screen; see
   value in the empty field, "llama3.2 (from settings)". A line above the
   form says which parameters your settings already cover, so there is
   nothing to enter, and which could be set once in Edit ▸ Settings.
+
+  A model or provider field (`model` and `source`, and the
+  `embedding_model` and `embedding_source` of the RAG and vector database
+  segments) has a **▾** button beside it that opens a list to choose from:
+  the registered providers, or the models of the step's provider (the one
+  set on the step, else the one in your settings; every provider's models
+  when neither is set, and choosing one then sets the provider too). The
+  models are asked of the provider the first time the list is opened, and
+  *Look again* asks once more. When a provider cannot say what it has (no
+  API key, the server is not running, it has no way to list models), the
+  list says why. The field always takes a name you type, listed or not.
 - **Workflow** (bottom): the generated ChatterLang script, the list of
   problems (click one to go to the step), and the output of a run.
 

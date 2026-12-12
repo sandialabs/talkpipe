@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Iterable
+from functools import partial
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
@@ -31,6 +32,7 @@ from talkpipe.app.composer.script import parse_value, value_text
 from talkpipe.app.composer.ui.dialogs import TextDialog
 from talkpipe.app.composer.ui.environment import shown
 from talkpipe.app.composer.ui.interaction import ask_key
+from talkpipe.app.composer.ui.model_choices import MODEL_LISTS, ROLES, sources
 from talkpipe.app.composer.ui.palette import suggestion_text
 from talkpipe.util.config import get_config
 
@@ -173,6 +175,7 @@ class ParamText(QWidget):
         if format in ("path", "url"):
             row.addWidget(self._chooser(format), 0, Qt.AlignmentFlag.AlignTop)
         row.addWidget(self.expand, 0, Qt.AlignmentFlag.AlignTop)
+        self._row = row
         self.setFocusProxy(self.edit)
 
     def _chooser(self, format: str) -> QToolButton:
@@ -205,6 +208,20 @@ class ParamText(QWidget):
             self.choices[f"ask_{kind}"] = action
         button.setMenu(menu)
         return button
+
+    def add_list(self, tip: str) -> QMenu:
+        """A button beside the field that opens a list to choose from; the
+        caller fills the menu returned."""
+        button = QToolButton()
+        button.setText("▾")
+        # the text is the arrow: Qt would draw a second one for the menu
+        button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        button.setToolTip(tip)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(button)
+        button.setMenu(menu)
+        self._row.insertWidget(1, button, 0, Qt.AlignmentFlag.AlignTop)
+        return menu
 
     def _set(self, text: str) -> None:
         if text:
@@ -279,6 +296,9 @@ class Inspector(QWidget):
         self.typing: tuple[str, str] | None = None
         self._annotations: dict[str, str] = {}
         self._suggestion: dict[str, Any] = {}
+        #: The lists of sources and models in the form, by parameter name.
+        self.lists: dict[str, QMenu] = {}
+        MODEL_LISTS.listed.connect(self._fill_lists)
 
         self.title = QLabel()
         self.title.setObjectName("title")
@@ -341,6 +361,7 @@ class Inspector(QWidget):
         while self.form.rowCount():
             self.form.removeRow(0)
         self.editors = {}
+        self.lists = {}
         self._annotations = {}
         for widget in (self.types, self.params_title, self.form_host):
             widget.setVisible(node is not None)
@@ -437,7 +458,83 @@ class Inspector(QWidget):
         field.changed.connect(lambda p=param, f=field: self._typed(p, f))
         field.finished.connect(self.editing_finished)
         field.grow.connect(lambda text, p=param: self._grow(p, text))
+        if param.configured_by in ROLES and not _is_long(param):
+            what = ROLES[param.configured_by][0]
+            menu = field.add_list(f"Choose a {what} from a list")
+            menu.aboutToShow.connect(lambda p=param: self._fill_list(p))
+            self.lists[param.name] = menu
         return field
+
+    # -- choosing a source or a model from a list --------------------------
+
+    def _partner(self, param: Param) -> Param | None:
+        """The source parameter of a model parameter, and the reverse."""
+        key = ROLES[param.configured_by][2]
+        params = self.component.params if self.component is not None else ()
+        return next((p for p in params if p.configured_by == key), None)
+
+    def _source_of(self, param: Param) -> str:
+        """The source a model parameter's step will use: the one set on the
+        step, else the one in the settings, else none."""
+        partner = self._partner(param)
+        if partner is None:
+            return ""
+        value = self._value(partner.name) or get_config().get(partner.configured_by)
+        return str(value) if value else ""
+
+    def _fill_lists(self, *_listed: str) -> None:
+        for name in self.lists:
+            param = self.component.param(name) if self.component else None
+            if param is not None:
+                self._fill_list(param)
+
+    def _fill_list(self, param: Param) -> None:
+        """Fill a parameter's list with what can be chosen now. A list of
+        models that cannot be had says why; the field still takes any name."""
+        menu = self.lists[param.name]
+        menu.clear()
+        what, kind, _partner = ROLES[param.configured_by]
+        if what == "source":
+            for name in sources(kind):
+                menu.addAction(name, partial(self._choose, param, name))
+            return
+        source = self._source_of(param)
+        of = f"of {source}" if source else "of every source"
+        models = MODEL_LISTS.get(source, kind)
+        if models is None:
+            note = f"Looking for the models {of}…"
+        elif isinstance(models, str):
+            note = f"Could not list the models {of}: {models}"
+        elif not models:
+            note = f"No list of the models {of} is available."
+        else:
+            note = ""
+            for owner, model in models:
+                menu.addAction(
+                    model if source else f"{model}  ({owner})",
+                    partial(self._choose, param, model, owner),
+                )
+        if note:
+            if len(note) > 150:
+                note = note[:150] + "…"
+            menu.addAction(note).setEnabled(False)
+            menu.addAction("Type the name in the field instead.").setEnabled(False)
+        if models is not None:
+            menu.addSeparator()
+            menu.addAction("Look again", lambda: self._look_again(param))
+
+    def _look_again(self, param: Param) -> None:
+        # the list is filled afresh the next time it opens: clearing it now
+        # would delete the entry that was just clicked
+        MODEL_LISTS.forget(self._source_of(param), ROLES[param.configured_by][1])
+
+    def _choose(self, param: Param, value: str, source: str = "") -> None:
+        """Set a parameter from its list. A model chosen while no source is
+        set anywhere brings its source with it."""
+        partner = self._partner(param)
+        if source and partner is not None and not self._source_of(param):
+            self.set_value(partner.name, source)
+        self.set_value(param.name, value)
 
     def _typed(self, param: Param, field: ParamText) -> None:
         """Every keystroke is stored, so the script follows what is typed."""

@@ -2,9 +2,10 @@
 
 Steps that call a language model (`llmPrompt`, `llmScore`, `llmEmbed`,
 `ragToText` and others) need to know **which model** and **which provider**.
-Either set `model` and `source` on the step, or set the defaults once and
-leave them empty everywhere. A step's form shows what the settings give an
-empty field, as "llama3.2 (from settings)".
+Set `model` and `source` on the step, or set the defaults once and leave
+them empty. A step's form shows what the settings give an empty field, as
+"llama3.2 (from settings)". The **▾** beside either field lists providers
+or models to choose from; typing a name still works.
 
 ## Setting the defaults
 
@@ -17,19 +18,18 @@ try. The ones that matter first:
 - `default_embedding_model_source` and `default_embedding_model_name`, for
   search and RAG
 
-*Save to file* writes `~/.talkpipe.toml`, for good. *Set for this session*
+*Save to file* writes `~/.talkpipe.toml`. *Set for this session*
 lasts until the composer is closed.
 
 ## What each provider needs
 
 - **Ollama**: Ollama running, and the model pulled (`ollama pull llama3.2`).
-  If it runs on another machine (a remote server), set `OLLAMA_SERVER_URL`
-  in Settings.
+  If it runs on another machine, set `OLLAMA_SERVER_URL` in Settings.
 - **OpenAI** and **Anthropic**: the provider's API key in the environment
   (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) before the composer starts, or
   set for this session in Settings.
 
-Each provider is also an install extra, for example
+Each provider is an install extra, for example
 `pip install "talkpipe[ollama]"`.
 
 ## Is it set up right?
@@ -41,8 +41,8 @@ a green tick, or a red mark with the reason under Problems.
 ## No model yet?
 
 Set a step's `source` to `eliza` and its `model` to `Dr. Eliza`. It is a
-scripted stand-in that needs nothing installed. Its replies are canned, so
-use it to try out a workflow's shape, not to judge answers.
+scripted stand-in that needs nothing installed: use it to try a workflow's
+shape, not to judge answers.
 
 ## Values of your own
 

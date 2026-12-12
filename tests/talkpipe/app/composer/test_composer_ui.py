@@ -2586,3 +2586,75 @@ def test_a_test_that_never_answers_is_given_up(window, tmp_path):
         window.checker.stop()
         registry.segment_registry.all.pop("sleepForTest", None)
         components.clear_caches()
+
+
+def test_a_source_and_a_model_are_chosen_from_a_list(window, monkeypatch):
+    from talkpipe.app.composer.ui import model_choices
+    from talkpipe.llm import model_listing
+
+    lists = model_choices.MODEL_LISTS
+    monkeypatch.setattr(lists, "_found", {})
+    asked = []
+
+    def list_models(source=None, kind=None, fail_on_error=False):
+        asked.append((source, kind))
+        if source == "openai":
+            raise RuntimeError("no API key")
+        names = {"ollama": ["b", "a"], "eliza": ["Dr. Eliza"]}
+        return [
+            {"source": s, "model": m, "capabilities": None}
+            for s, models in names.items()
+            if source in (None, s)
+            for m in models
+        ]
+
+    monkeypatch.setattr(model_listing, "list_models", list_models)
+    _source, step = chain(window, "echo", "llmPrompt")
+    window.scene.select(step.id)
+    inspector = window.inspector
+    assert set(inspector.lists) == {"model", "source"}
+
+    def offered(name):
+        """What a parameter's list shows once it has been looked up."""
+        menu = inspector.lists[name]
+        menu.aboutToShow.emit()
+        wait_until(lambda: not lists.looking)
+        # the answer reaches the form as a queued signal
+        QApplication.processEvents()
+        return {a.text(): a for a in menu.actions() if a.text()}
+
+    # while the provider is asked, the list says so
+    inspector.lists["model"].aboutToShow.emit()
+    looking = [a.text() for a in inspector.lists["model"].actions()]
+    assert looking[0] == "Looking for the models of every source…"
+    # no source anywhere: every source's models, and one brings its source
+    models = offered("model")
+    assert list(models)[:3] == ["Dr. Eliza  (eliza)", "a  (ollama)", "b  (ollama)"]
+    models["a  (ollama)"].trigger()
+    assert step.params == {"source": "ollama", "model": "a"}
+    assert 'model="a"' in window.script_view.toPlainText()
+    # the sources are the registered ones; the models follow the source
+    assert {"ollama", "openai", "eliza"} <= set(offered("source"))
+    assert list(offered("model")) == ["a", "b", "Look again"]
+    # a source that cannot list its models says why, and typing still works
+    offered("source")["openai"].trigger()
+    failed = offered("model")
+    assert "Could not list the models of openai: no API key" in failed
+    assert not failed["Could not list the models of openai: no API key"].isEnabled()
+    inspector.set_value("model", "typed-by-hand")
+    assert step.params == {"source": "openai", "model": "typed-by-hand"}
+    # the answer is kept until asked again
+    before = len(asked)
+    offered("model")["Look again"].trigger()
+    offered("model")
+    assert asked[-1] == ("openai", "completion")
+    assert len(asked) == before + 1
+    # a source set only in the settings is the one whose models are listed
+    inspector.set_value("source", "")
+    monkeypatch.setenv("TALKPIPE_default_model_source", "ollama")
+    from talkpipe.util.config import reset_config
+
+    reset_config()
+    assert list(offered("model")) == ["a", "b", "Look again"]
+    # other text parameters have no list
+    assert "system_prompt" not in inspector.lists
