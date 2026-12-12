@@ -2658,3 +2658,12 @@ def test_a_source_and_a_model_are_chosen_from_a_list(window, monkeypatch):
     assert list(offered("model")) == ["a", "b", "Look again"]
     # other text parameters have no list
     assert "system_prompt" not in inspector.lists
+
+
+def test_the_source_field_comes_before_the_model_field(window):
+    # which models can be chosen depends on the source, so it is set first
+    for name in ("llmPrompt", "llmEmbed"):
+        _source, step = chain(window, "echo", name)
+        window.scene.select(step.id)
+        fields = list(window.inspector.editors)
+        assert fields.index("source") == fields.index("model") - 1, name

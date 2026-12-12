@@ -19,7 +19,8 @@
   provider. The models are looked up in the background; when a provider
   cannot list them (no API key, server not running), the list says why.
   Typing a name works as before, and an empty field still uses your
-  settings.
+  settings. The provider field now comes before the model field, since
+  which models can be chosen depends on the provider.
 
 ## 1.5.0a5 (2026-12-11)
 

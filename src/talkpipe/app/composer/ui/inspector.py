@@ -122,6 +122,21 @@ def param_hint(param: Param, note: str = "") -> str:
     return f"<qt>{hint}</qt>"
 
 
+def source_first(params: Iterable[Param]) -> list[Param]:
+    """``params`` with each source just ahead of its model: which models can
+    be chosen depends on the source, so the source is set first."""
+    ordered = list(params)
+    for source in [
+        p for p in ordered if ROLES.get(p.configured_by, ("",))[0] == "source"
+    ]:
+        key = ROLES[source.configured_by][2]
+        model = next((p for p in ordered if p.configured_by == key), None)
+        if model is not None and ordered.index(model) < ordered.index(source):
+            ordered.remove(source)
+            ordered.insert(ordered.index(model), source)
+    return ordered
+
+
 def _is_long(param: Param) -> bool:
     return any(word in param.name.lower() for word in _LONG_NAMES)
 
@@ -401,7 +416,7 @@ class Inspector(QWidget):
         note = configured_note(p for p in component.params if p.name not in node.params)
         self.configured.setText(note)
         self.configured.setVisible(bool(note))
-        for param in (*component.params, *strays):
+        for param in (*source_first(component.params), *strays):
             editor = self._editor_for(param, self._value(param.name))
             label = QLabel(param.name)
             tip = param_hint(param)
