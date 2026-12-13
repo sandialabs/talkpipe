@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0a6 (2026-12-13)
+
 - **New: list the models your LLM sources offer.** The `listModels` source
   emits one record per model (`source`, `model`, `capabilities`), and
   `talkpipe.llm.model_listing.list_models()` returns the same list in
