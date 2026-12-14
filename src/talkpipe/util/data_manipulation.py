@@ -536,8 +536,16 @@ def compileLambda(expression: str) -> Callable[[Any], Any]:
 
     def lambda_function(item: Any) -> Any:
         """Evaluate the pre-compiled expression on a single item."""
-        # Always make the item available
-        locals_dict = {"item": item}
+        # Create a completely restricted environment with no access to dangerous
+        # globals. ``item`` and the dictionary keys go into the globals, not the
+        # locals: a comprehension, generator expression or nested lambda has its
+        # own scope and sees only globals. They are added after the safe
+        # builtins, so a key named e.g. ``len`` still shadows the builtin.
+        restricted_globals: dict[str, Any] = {
+            "__builtins__": {},
+            **_SAFE_BUILTINS,
+            "item": item,
+        }
 
         # If item is a dictionary, add its keys as variables for convenience
         if isinstance(item, dict):
@@ -549,10 +557,7 @@ def compileLambda(expression: str) -> Callable[[Any], Any]:
                 and not k.startswith("_")
                 and k not in dangerous_patterns
             }
-            locals_dict.update(safe_keys)
-
-        # Create a completely restricted environment with no access to dangerous globals
-        restricted_globals: dict[str, Any] = {"__builtins__": {}, **_SAFE_BUILTINS}
+            restricted_globals.update(safe_keys)
 
         # Evaluate the expression in a heavily restricted environment
         # Note: eval() is used intentionally here with extensive security controls:
@@ -562,7 +567,7 @@ def compileLambda(expression: str) -> Callable[[Any], Any]:
         # - Exception handling for safety
         # ast.literal_eval() cannot be used as this evaluates dynamic expressions, not just literals
         try:
-            return eval(compiled_code, restricted_globals, locals_dict)  # nosec B307
+            return eval(compiled_code, restricted_globals)  # nosec B307
         except Exception as e:
             error_msg = (
                 f"Error evaluating expression '{expression}' on item {item}: {e}"

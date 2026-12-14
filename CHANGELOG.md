@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fixed: `item` and dictionary keys are visible inside comprehensions,
+  generator expressions and nested lambdas** in `lambda`, `lambdaFilter` and
+  the other segments built on `compileLambda`. An expression such as
+  `any(item.endswith(e) for e in ['.txt', '.md'])` used to compile and then
+  fail on every item with `NameError: name 'item' is not defined`. Only
+  expressions that raised before behave differently; a dictionary key still
+  shadows a built-in or `item` of the same name.
+
 ## 1.4.1 (2026-12-09)
 
 This patch release is an exception to the versioning policy: besides fixes
