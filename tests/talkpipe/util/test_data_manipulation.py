@@ -98,6 +98,54 @@ def test_compileLambda_safe_operations_work():
     assert str_lambda("hello") == "HELLO"
 
 
+@pytest.mark.parametrize(
+    ("expression", "item", "expected"),
+    [
+        # Generator expression: has its own scope, sees only globals.
+        ("any(item.lower().endswith(e) for e in ['.txt', '.md'])", "A.TXT", True),
+        ("any(item.lower().endswith(e) for e in ['.txt', '.md'])", "b.png", False),
+        # List comprehension: same scoping rule.
+        ("len([e for e in ['.txt', '.md'] if item.endswith(e)]) > 0", "a.md", True),
+        ("len([e for e in ['.txt', '.md'] if item.endswith(e)]) > 0", "b.png", False),
+        # Nested lambda: same scoping rule.
+        ("sorted([3, 1, 2], key=lambda x: x * item)", -1, [3, 2, 1]),
+    ],
+)
+def test_compileLambda_item_visible_in_nested_scopes(expression, item, expected):
+    """``item`` is visible inside comprehensions, generators and nested lambdas."""
+    assert data_manipulation.compileLambda(expression)(item) == expected
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("any(name.endswith(e) for e in ['.txt', '.md'])", True),
+        ("len([e for e in ['.txt', '.md'] if name.endswith(e)]) > 0", True),
+        ("[n * scale for n in [1, 2]]", [10, 20]),
+        ("sorted([1, 2], key=lambda x: -x * scale)", [2, 1]),
+        ("any(item['name'] == 'a.txt' for _ in [0])", True),
+    ],
+)
+def test_compileLambda_dict_keys_visible_in_nested_scopes(expression, expected):
+    """A dictionary item's keys are visible inside nested scopes too."""
+    item = {"name": "a.txt", "scale": 10}
+    assert data_manipulation.compileLambda(expression)(item) == expected
+
+
+def test_compileLambda_dict_key_still_shadows_builtin_and_item():
+    """Keys keep shadowing safe builtins and ``item``, as they did as locals."""
+    assert data_manipulation.compileLambda("len")({"len": 7}) == 7
+    assert data_manipulation.compileLambda("item")({"item": "inner"}) == "inner"
+
+
+def test_compileLambda_does_not_leak_between_calls():
+    """Each call gets a fresh namespace: keys from one item do not leak."""
+    f = data_manipulation.compileLambda("[v for v in [0] if x]")
+    assert f({"x": 1}) == [0]
+    with pytest.raises(RuntimeError):
+        f({"y": 1})
+
+
 def test_extract_property_underscore_passthrough():
     """Test that '_' acts as a passthrough in dotted paths.
 

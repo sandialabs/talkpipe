@@ -810,6 +810,25 @@ def test_lambdaFilter():
     assert ans == [3, 4]
 
 
+def test_lambda_and_lambdaFilter_comprehension_scope():
+    """``item`` and dictionary keys are visible inside generator expressions."""
+    script = (
+        'INPUT FROM echo[data="a.txt,b.png,c.md"] '
+        "| lambdaFilter[expression=\"any(item.endswith(e) for e in ['.txt','.md'])\"]"
+    )
+    assert compiler.compile(script).as_function()() == ["a.txt", "c.md"]
+
+    f = basic.EvalExpression(
+        "len([e for e in ['.txt', '.md'] if name.endswith(e)]) > 0"
+    ).as_function()
+    assert f([{"name": "a.md"}, {"name": "b.png"}]) == [True, False]
+
+    f = basic.FilterExpression(
+        "any(item.endswith(e) for e in ['.txt', '.md'])", field="name"
+    ).as_function()
+    assert f([{"name": "a.txt"}, {"name": "b.png"}]) == [{"name": "a.txt"}]
+
+
 def test_longestStr():
     f = basic.longestStr(field_list="x,y")
     f = f.as_function(single_in=False, single_out=False)

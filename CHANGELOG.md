@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fixed: `item` and dictionary keys are visible inside comprehensions,
+  generator expressions and nested lambdas** in `lambda`, `lambdaFilter` and
+  the other segments built on `compileLambda`. An expression such as
+  `any(item.endswith(e) for e in ['.txt', '.md'])` used to compile and then
+  fail on every item with `NameError: name 'item' is not defined`. Only
+  expressions that raised before behave differently; a dictionary key still
+  shadows a built-in or `item` of the same name.
+
 ## 1.5.0a6 (2026-12-13)
 
 - **New: list the models your LLM sources offer.** The `listModels` source
