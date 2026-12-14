@@ -18,6 +18,21 @@
   `INPUT FROM askFile[directory=True] | listFiles[recursive=True, files_only=True]`.
   The default is `False`, so existing scripts behave as before, and a
   pattern that already has wildcards is used as written.
+- **New: `writeCsv`, the counterpart of `readcsv`.** It writes each item as a
+  row of a CSV file through Python's `csv` module, so values containing
+  commas, quotes or newlines survive a round trip through `readcsv`, and
+  passes every item through unchanged. `fields` names the columns in order (a
+  comma-separated string in ChatterLang, a list in Python; dotted paths
+  reach nested values, from dictionaries or objects); left out, the columns
+  are the keys of the first item. `header=False` drops the header row,
+  `delimiter="\t"` writes TSV for `readtsv`, and `fail_on_missing=False` with
+  `default` fills in fields an item lacks. Like `writeString`, it opens the
+  file only when there is something to write, so an upstream failure leaves
+  an existing file intact. It declares that it emits the items it receives
+  and reads each of `fields` from them, so the type check, the catalog and
+  the Composer report a column the incoming items lack (a mismatch, or only
+  possible with `fail_on_missing=False`), and `fname` is a path parameter.
+  Example: `| readcsv | writeCsv[fname="names.csv", fields="name,city"]`.
 - **Fixed: `item` and dictionary keys are visible inside comprehensions,
   generator expressions and nested lambdas** in `lambda`, `lambdaFilter` and
   the other segments built on `compileLambda`. An expression such as

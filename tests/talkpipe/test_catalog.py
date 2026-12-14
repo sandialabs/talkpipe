@@ -60,6 +60,10 @@ class TestSignatureOf:
     def test_segments_that_change_what_they_pass_on(self):
         assert catalog.signature_of("writeString").emits_text() == "the input item"
         assert (
+            catalog.signature_of("writeCsv", fields="a,b").emits_text()
+            == "the input item"
+        )
+        assert (
             catalog.signature_of("writeString", field="title").emits_text()
             == "'title' of the input item"
         )

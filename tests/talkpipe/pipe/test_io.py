@@ -1,7 +1,10 @@
+import csv
 import json
 import os
 import pickle
 from unittest.mock import Mock, patch
+
+import pytest
 
 from talkpipe.chatterlang import compiler
 from talkpipe.pipe import io
@@ -438,6 +441,140 @@ def test_writePickle_upstream_failure_preserves_existing_file(tmpdir):
 
     with open(str(temp_file_path), "rb") as file:
         assert pickle.load(file) == {"keep": "me"}
+
+
+AWKWARD_ROWS = [
+    {"path": "/data/a, b.txt", "note": 'say "hi"', "size": 10},
+    {"path": "/data/c.txt", "note": "line one\nline two", "size": 20},
+]
+
+
+def test_writeCsv_quotes_commas_quotes_and_newlines(tmp_path):
+    out = tmp_path / "out.csv"
+    items = list(io.writeCsv(fname=str(out))(iter(AWKWARD_ROWS)))
+
+    assert items == AWKWARD_ROWS  # passthrough, unchanged
+    with open(out, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    assert rows == [
+        ["path", "note", "size"],
+        ["/data/a, b.txt", 'say "hi"', "10"],
+        ["/data/c.txt", "line one\nline two", "20"],
+    ]
+
+
+def test_writeCsv_round_trip_through_readcsv(tmp_path):
+    out = tmp_path / "out.csv"
+    script = f'| writeCsv[fname="{out}", fields="path,note"]'
+    written = compiler.compile(script).as_function(single_in=False, single_out=False)(
+        AWKWARD_ROWS
+    )
+    assert written == AWKWARD_ROWS
+
+    read = compiler.compile("| readcsv").as_function(single_in=True, single_out=False)(
+        str(out)
+    )
+    assert [(r.path, r.note) for r in read] == [
+        (row["path"], row["note"]) for row in AWKWARD_ROWS
+    ]
+
+
+def test_writeCsv_fields_list_order_and_dotted_paths(tmp_path):
+    out = tmp_path / "out.csv"
+    items = [{"name": "Ann", "address": {"city": "Paris"}, "extra": 1}]
+    list(io.writeCsv(fname=str(out), fields=["address.city", "name"])(iter(items)))
+
+    assert out.read_text(encoding="utf-8").splitlines() == [
+        "address.city,name",
+        "Paris,Ann",
+    ]
+
+
+def test_writeCsv_reads_objects_and_pydantic_models(tmp_path):
+    class Plain:
+        def __init__(self, name, size):
+            self.name = name
+            self.size = size
+
+    out = tmp_path / "plain.csv"
+    list(io.writeCsv(fname=str(out))(iter([Plain("a", 1), Plain("b", 2)])))
+    assert out.read_text(encoding="utf-8").splitlines() == [
+        "name,size",
+        "a,1",
+        "b,2",
+    ]
+
+    from talkpipe.data.extraction import ExtractionResult
+
+    result = ExtractionResult(content="c", source="s", id="i", title="t", size=3)
+    out = tmp_path / "model.csv"
+    list(io.writeCsv(fname=str(out))(iter([result])))
+    assert out.read_text(encoding="utf-8").splitlines() == [
+        "content,source,id,title,size",
+        "c,s,i,t,3",
+    ]
+
+
+def test_writeCsv_no_header_and_tsv(tmp_path):
+    out = tmp_path / "out.tsv"
+    script = (
+        f'| writeCsv[fname="{out}", fields="path, size", header=False, delimiter="\\t"]'
+    )
+    compiler.compile(script).as_function(single_in=False, single_out=False)(
+        AWKWARD_ROWS
+    )
+    with open(out, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f, delimiter="\t"))
+    assert rows == [["/data/a, b.txt", "10"], ["/data/c.txt", "20"]]
+
+
+def test_writeCsv_tsv_round_trip_through_readtsv(tmp_path):
+    out = tmp_path / "out.tsv"
+    list(io.writeCsv(fname=str(out), delimiter="\t")(iter(AWKWARD_ROWS)))
+    read = compiler.compile("| readtsv").as_function(single_in=True, single_out=False)(
+        str(out)
+    )
+    assert [(r.path, r.note, r.size) for r in read] == [
+        (row["path"], row["note"], str(row["size"])) for row in AWKWARD_ROWS
+    ]
+
+
+def test_writeCsv_missing_field(tmp_path):
+    out = tmp_path / "out.csv"
+    items = [{"a": 1, "b": 2}, {"a": 3}]
+    with pytest.raises(AttributeError, match="'b'"):
+        list(io.writeCsv(fname=str(out))(iter(items)))
+
+    list(io.writeCsv(fname=str(out), fail_on_missing=False)(iter(items)))
+    assert out.read_text(encoding="utf-8").splitlines() == ["a,b", "1,2", "3,"]
+
+
+def test_writeCsv_bare_values_need_fields(tmp_path):
+    with pytest.raises(ValueError, match="pass fields"):
+        list(io.writeCsv(fname=str(tmp_path / "out.csv"))(iter([42])))
+
+
+def test_writeCsv_empty_input(tmp_path):
+    out = tmp_path / "header_only.csv"
+    assert list(io.writeCsv(fname=str(out), fields="a,b")(iter([]))) == []
+    assert out.read_text(encoding="utf-8") == "a,b\n"
+
+    out = tmp_path / "empty.csv"
+    list(io.writeCsv(fname=str(out))(iter([])))
+    assert out.read_text(encoding="utf-8") == ""
+
+
+def test_writeCsv_upstream_failure_preserves_existing_file(tmp_path):
+    out = tmp_path / "precious.csv"
+    out.write_text("keep,me\n", encoding="utf-8")
+
+    def failing_source():
+        raise RuntimeError("upstream failure before the first item")
+        yield  # makes this a generator
+
+    with pytest.raises(RuntimeError):
+        list(io.writeCsv(fname=str(out), fields="a")(failing_source()))
+    assert out.read_text(encoding="utf-8") == "keep,me\n"
 
 
 def test_prompt_error_handling_continues_after_exception(capsys, caplog):
