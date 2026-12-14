@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **New: `fileInfo` emits a file's metadata without reading it.** Each path
+  it receives (a string or a `Path`, or with `field=` an item holding one)
+  becomes a `FileInfo` with `path`, `name`, `size` in bytes, `modified` (an
+  ISO 8601 timestamp) and `is_dir`, taken from `os.stat` alone, so binary
+  and unreadable files are described too; `set_as=` attaches it to the item
+  instead. A path that does not exist raises `FileNotFoundError`. "List the
+  files in a folder with their sizes" is now
+  `INPUT FROM echo[data="~/Documents"] | listFiles | fileInfo | print`.
+  It declares a path in and a `FileInfo` out, so the catalog and the
+  Composer offer it after `listFiles`.
 - **Fixed: `item` and dictionary keys are visible inside comprehensions,
   generator expressions and nested lambdas** in `lambda`, `lambdaFilter` and
   the other segments built on `compileLambda`. An expression such as
