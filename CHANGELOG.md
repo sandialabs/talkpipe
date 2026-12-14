@@ -12,6 +12,15 @@
   `script` and the components it uses that are `missing` from this
   install; `recipes_changed` is emitted when one is added. The built-in
   recipes and the tab's behaviour are unchanged.
+- **`makeVectorDatabase` no longer needs `embedding_model` and
+  `embedding_source`.** Left out, they fall back to the configured
+  `default_embedding_model_name` and `default_embedding_model_source`, as
+  they already do on `searchVectorDatabase` and `ragToText`, so a script
+  that builds an index follows the setting like the one that searches it.
+  Both are declared as configured by those settings, so the Composer no
+  longer marks them as required and offers its source and model pickers
+  for them. `path` is still required: `MakeVectorDatabaseSegment` keeps its
+  parameter order, and raises `ValueError` when `path` is not given.
 - **The Composer's tab groups are now projects, and module files belong
   to the project instead of to single workflows.** A module that is loaded
   works in every open workflow. It is either global (Settings ▸ Extra

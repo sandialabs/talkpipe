@@ -1085,6 +1085,57 @@ def test_make_vector_database_refuses_append_with_different_model(
     assert vdb.read_embedding_info(db_path, "docs").embedding_model == "other-model"
 
 
+def test_make_vector_database_falls_back_to_configured_embedder(tmp_path, monkeypatch):
+    from talkpipe import catalog
+    from talkpipe.pipelines import vector_databases as vdb
+    from talkpipe.util.config import reset_config
+
+    monkeypatch.setenv("TALKPIPE_default_embedding_model_name", "cfg-model")
+    monkeypatch.setenv("TALKPIPE_default_embedding_model_source", "cfg-source")
+    reset_config()
+    seen = {}
+
+    class RecordingEmbed(_fake_llm_embed()):
+        def __init__(self, model=None, source=None, **kwargs):
+            super().__init__(model=model, source=source, **kwargs)
+            seen.update(model=model, source=source)
+
+    monkeypatch.setattr(vdb, "LLMEmbed", RecordingEmbed)
+    db_path = str(tmp_path / "db")
+    try:
+        # positional path still lands where it did before the two were optional
+        seg = vdb.MakeVectorDatabaseSegment("text", None, None, db_path)
+        assert len(list(seg.transform([{"text": "alpha"}]))) == 1
+        seg = vdb.MakeVectorDatabaseSegment(embedding_field="text", path=db_path)
+        assert len(list(seg.transform([{"text": "beta"}]))) == 1
+    finally:
+        monkeypatch.undo()
+        reset_config()
+
+    # left unset, so LLMEmbed resolves them from the configuration itself
+    assert seen == {"model": None, "source": None}
+    info = vdb.read_embedding_info(db_path, "docs")
+    assert (info.rows, info.embedding_model, info.embedding_source) == (
+        2,
+        "cfg-model",
+        "cfg-source",
+    )
+
+    params = {p["name"]: p for p in catalog.parameters_of("makeVectorDatabase")}
+    assert params["embedding_field"]["required"] is True
+    assert params["embedding_model"]["required"] is False
+    assert params["embedding_source"]["required"] is False
+    assert params["embedding_model"]["configured_by"] == "default_embedding_model_name"
+    assert (
+        params["embedding_source"]["configured_by"] == "default_embedding_model_source"
+    )
+
+
+def test_make_vector_database_requires_path():
+    with pytest.raises(ValueError, match="path"):
+        MakeVectorDatabaseSegment(embedding_field="text")
+
+
 def test_build_rag_database_raises_when_nothing_embeds(
     tmp_path, rag_corpus, monkeypatch
 ):
