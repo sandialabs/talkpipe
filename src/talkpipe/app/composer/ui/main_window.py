@@ -85,8 +85,14 @@ from talkpipe.app.composer.ui.modules import MODULE_TEMPLATE, ModuleRow, Modules
 from talkpipe.app.composer.ui.palette import Palette, suggestion_text
 
 FILE_FILTER = "talkpipe workflows (*.tpflow);;All files (*)"
-OPEN_FILTER = "talkpipe workflows and tab groups (*.tpflow *.tpgroup);;All files (*)"
-GROUP_FILTER = "talkpipe tab groups (*.tpgroup);;All files (*)"
+OPEN_FILTER = (
+    "talkpipe workflows and projects (*.tpflow *.tpproject *.tpgroup);;All files (*)"
+)
+PROJECT_FILTER = "talkpipe projects (*.tpproject);;All files (*)"
+#: A project file, and the tab group (workflows only) it grew out of.
+PROJECT_SUFFIXES = (".tpproject", ".tpgroup")
+#: Who uses a module that Settings loads, in a project file.
+EVERY_WORKFLOW = "every workflow"
 SCRIPT_FILTER = "ChatterLang scripts (*.script);;All files (*)"
 #: What a tab's label starts with while its workflow runs or is served.
 RUN_MARKS = {"run": "▶ ", "serve": "⇄ "}
@@ -98,6 +104,11 @@ OUT_OF_SYNC = (
     "The components listed are from the last time it loaded; Run and Serve "
     "read the file itself, and fail until it loads again."
 )
+
+
+def _resolved(path: str | Path) -> str:
+    """A file's full path, to tell whether two names mean the same file."""
+    return str(Path(path).expanduser().resolve())
 
 
 def _mono() -> QFont:
@@ -577,10 +588,11 @@ class MainWindow(QMainWindow):
             self.rename_dialog,
             tip="Give this workflow a name (or double-click its tab)",
         )
-        self.save_group_action = self._action(
-            "Save Tab Group…",
-            self.save_group_dialog,
-            tip="Save the list of open workflows, to open them together again",
+        self.save_project_action = self._action(
+            "Save Project…",
+            self.save_project_dialog,
+            tip="Save the list of open workflows and of the modules they use, "
+            "to open them together again",
         )
         self.open_action = self._action("Open…", self.open_dialog, Std.Open)
         self.save_action = self._action("Save", self.save, Std.Save)
@@ -727,13 +739,13 @@ class MainWindow(QMainWindow):
 
         file_menu = self.menuBar().addMenu("&File")
         file_menu.addActions([self.new_action, self.open_action])
-        #: Workflows and tab groups opened or saved lately, filled as it opens.
+        #: Workflows and projects opened or saved lately, filled as it opens.
         self.recent_menu = file_menu.addMenu("Open Recent")
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
         for action in (
             self.save_action,
             self.save_as_action,
-            self.save_group_action,
+            self.save_project_action,
             self.import_action,
             self.export_action,
             self.new_module_action,
@@ -1068,25 +1080,39 @@ class MainWindow(QMainWindow):
         self._run_config_dialog = dialog
         dialog.open()
 
-    def _adopt_modules(self) -> None:
-        """An opened workflow names module files: they are code, so ask."""
+    def _may_load(self, what: str, names: list[str]) -> bool:
+        """Module files are code, so ask before loading the ones a file
+        opened names."""
+        if not self.confirm_discard:
+            return True
+        answer = QMessageBox.question(
+            self,
+            f"Load this {what}'s modules?",
+            f"This {what} uses extra module files:\n\n"
+            + "\n".join(names)
+            + "\n\nThey are Python code and will run on this computer, now "
+            f"and whenever the {what} runs. Load them?",
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _adopt_modules(self, answered: dict[str, bool] | None = None) -> None:
+        """An opened workflow names module files: they are code, so ask,
+        unless its project was asked about every one (``answered``)."""
         names = self.workflow.modules
         self.modules_allowed = True
         if not names:
             return
-        if self.confirm_discard:
+        answers = [(answered or {}).get(_resolved(name)) for name in names]
+        if None not in answers:
+            self.modules_allowed = all(answers)
+            if not self.modules_allowed:
+                self.refresh()
+                return
+        elif self.confirm_discard:
             # not while the question is open: coming back from it loads
             # whatever is allowed
             self.modules_allowed = False
-            answer = QMessageBox.question(
-                self,
-                "Load this workflow's modules?",
-                "This workflow uses extra module files:\n\n"
-                + "\n".join(names)
-                + "\n\nThey are Python code and will run on this computer, now "
-                "and whenever the workflow runs. Load them?",
-            )
-            if answer != QMessageBox.StandardButton.Yes:
+            if not self._may_load("workflow", names):
                 self._say("Modules not loaded. The Modules panel loads them later.")
                 self.refresh()
                 return
@@ -1709,14 +1735,19 @@ class MainWindow(QMainWindow):
         target = Path(path)
         self._show_loaded(self._read_workflow(target), target)
 
-    def _show_loaded(self, workflow: Workflow, target: Path) -> None:
+    def _show_loaded(
+        self,
+        workflow: Workflow,
+        target: Path,
+        answered: dict[str, bool] | None = None,
+    ) -> None:
         self.scene.set_workflow(workflow)
         self._clear_output()
         # fitted once the window and the tab are shown: before that the view
         # has no size to fit to
         self.tab.fit_pending = True
         self.fit_opened()
-        self._adopt_modules()
+        self._adopt_modules(answered)
         self._forget_history()
         self.path = target
         self.dirty = False
@@ -1724,21 +1755,22 @@ class MainWindow(QMainWindow):
 
     def open_file(self, path: str | Path) -> None:
         """Open a saved workflow in a tab of its own, or every workflow of a
-        tab group (``.tpgroup``), each in its own.
+        project (``.tpproject``), each in its own.
 
         A workflow that is already open is brought to the front instead, and
         an empty untitled tab in front is used rather than left behind.
         Raises ``WorkflowError`` for what could not be opened, after opening
-        the rest of a group.
+        the rest of a project.
         """
         target = Path(path)
-        if target.suffix == ".tpgroup":
+        if target.suffix in PROJECT_SUFFIXES:
             problems = []
-            names = self._group_files(target)
-            self._remember(target)  # the group, not each of its workflows
+            names, modules = self._project_files(target)
+            self._remember(target)  # the project, not each of its workflows
+            answered = self._adopt_project_modules(modules)
             for name in names:
                 try:
-                    self._open_workflow(name)
+                    self._open_workflow(name, answered)
                 except WorkflowError as e:
                     problems.append(str(e))
             if problems:
@@ -1747,7 +1779,9 @@ class MainWindow(QMainWindow):
         self._open_workflow(target)
         self._remember(target)
 
-    def _open_workflow(self, target: Path) -> None:
+    def _open_workflow(
+        self, target: Path, answered: dict[str, bool] | None = None
+    ) -> None:
         for tab in self.tabs_open():
             if tab.path is not None and tab.path.resolve() == target.resolve():
                 self.show_tab(tab)
@@ -1755,7 +1789,7 @@ class MainWindow(QMainWindow):
         workflow = self._read_workflow(target)
         if not self._pristine():
             self.new_tab()
-        self._show_loaded(workflow, target)
+        self._show_loaded(workflow, target, answered)
 
     def _remember(self, target: Path) -> None:
         """Put a file opened or saved at the top of File ▸ Open Recent."""
@@ -1787,53 +1821,94 @@ class MainWindow(QMainWindow):
                 )
             QMessageBox.warning(self, "Could not open", str(e))
 
-    def _group_files(self, target: Path) -> list[Path]:
-        """The workflow files a tab group names."""
-        data = self._read_json(target, "tab group (.tpgroup)")
+    def _project_files(self, target: Path) -> tuple[list[Path], dict[str, bool]]:
+        """The workflow files a project names, and its module files: whether
+        every workflow uses each."""
+        data = self._read_json(target, "project (.tpproject)")
         names = data.get("workflows") if isinstance(data, dict) else None
         if not isinstance(names, list):
-            raise WorkflowError(f"{target.name} is not a tab group (.tpgroup).")
-        # as written: relative to the group's own folder
-        return [target.parent / str(name) for name in names]
+            raise WorkflowError(f"{target.name} is not a project (.tpproject).")
+        modules = {}
+        for entry in data.get("modules", []):
+            if not (isinstance(entry, dict) and isinstance(entry.get("file"), str)):
+                raise WorkflowError(f"{target.name} is not a project (.tpproject).")
+            # as written: relative to the project's own folder
+            path = str(target.parent / Path(entry["file"]).expanduser())
+            modules[_resolved(path)] = entry.get("used_by") == EVERY_WORKFLOW
+        return [target.parent / str(name) for name in names], modules
 
-    def save_group(self, path: str | Path) -> None:
-        """Write a tab group: the files of the open tabs, left to right, for
-        :meth:`open_file` to open together. Tabs never saved are left out."""
+    def _adopt_project_modules(self, modules: dict[str, bool]) -> dict[str, bool]:
+        """Ask once about the module files an opened project names, and have
+        every workflow use the ones it says every workflow uses. Returns the
+        answer for each file."""
+        shared = settings.global_modules()
+        known = {_resolved(path) for path in shared}
+        new = [path for path in modules if path not in known]
+        allowed = not new or self._may_load("project", new)
+        added = [path for path in new if modules[path]] if allowed else []
+        if added:
+            settings.set_global_modules([*shared, *added])
+            self.reload_library(force=False)
+        elif not allowed:
+            self._say("Modules not loaded. The Modules panel loads them later.")
+        return {path: allowed or path in known for path in modules}
+
+    def save_project(self, path: str | Path) -> None:
+        """Write a project: the files of the open tabs, left to right, for
+        :meth:`open_file` to open together, and the module files in use with
+        who uses each. Tabs never saved are left out."""
         target = Path(path)
+        folder = target.parent.resolve()
+
+        def named(file: str | Path) -> str:
+            full = _resolved(file)
+            try:
+                return os.path.relpath(full, folder)
+            except ValueError:  # on another drive
+                return full
+
         names = []
+        shared = settings.global_modules()
+        users: dict[str, list[str]] = {}
         for tab in self.tabs_open():
             if tab.path is None:
                 continue
-            try:
-                names.append(
-                    os.path.relpath(tab.path.resolve(), target.parent.resolve())
-                )
-            except ValueError:  # on another drive
-                names.append(str(tab.path.resolve()))
+            names.append(named(tab.path))
+            for module in tab.scene.workflow.modules:
+                if module not in shared:
+                    users.setdefault(module, []).append(names[-1])
+        modules: list[dict[str, object]] = [
+            {"file": named(m), "used_by": EVERY_WORKFLOW} for m in shared
+        ]
+        modules += [{"file": named(m), "used_by": by} for m, by in users.items()]
         target.write_text(
-            json.dumps({"format": 1, "workflows": names}, indent=2) + "\n",
+            json.dumps({"format": 2, "workflows": names, "modules": modules}, indent=2)
+            + "\n",
             encoding="utf-8",
         )
         self._remember(target)
-        self._say(f"Saved the tab group {target.name}: {len(names)} workflows")
+        self._say(
+            f"Saved the project {target.name}: {len(names)} workflows, "
+            f"{len(modules)} modules"
+        )
 
-    def save_group_dialog(self) -> None:
+    def save_project_dialog(self) -> None:
         unsaved = [tab.name for tab in self.tabs_open() if tab.path is None]
         if unsaved:
             QMessageBox.information(
                 self,
                 "Save the workflows first",
-                "A tab group lists the files of the open workflows, and "
+                "A project lists the files of the open workflows, and "
                 + ", ".join(unsaved)
                 + (" has" if len(unsaved) == 1 else " have")
                 + " not been saved to one yet. Save or close "
                 + ("it" if len(unsaved) == 1 else "them")
-                + ", then save the group.",
+                + ", then save the project.",
             )
             return
-        chosen = self._save_path("Save tab group", "workflows.tpgroup", GROUP_FILTER)
+        chosen = self._save_path("Save project", "workflows.tpproject", PROJECT_FILTER)
         if chosen:
-            self._write(self.save_group, chosen)
+            self._write(self.save_project, chosen)
 
     def open_dialog(self) -> None:
         chosen, _ = QFileDialog.getOpenFileNames(

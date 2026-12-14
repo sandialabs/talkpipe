@@ -32,12 +32,25 @@ Each function below is a component the composer lists. Change them, add
 more, save the file and go back to the composer: it loads the file again.
 """
 
+from collections.abc import Iterable, Iterator
+from typing import Annotated, Any
+
 from talkpipe import register_segment, register_source, segment, source
+
+# The annotations are read by talkpipe, not only by a type checker:
+# - the items a segment takes (Iterable[...]) and what a component emits
+#   (Iterator[...]) are its declared input and output, which is how the
+#   composer marks where it fits. Any takes, or promises, anything.
+# - a parameter's type decides its field in the step's form, and the text
+#   in Annotated[...] is the hint shown beside it.
 
 
 @register_segment("shout")
 @segment()
-def shout(items, suffix: str = "!"):
+def shout(
+    items: Iterable[Any],
+    suffix: Annotated[str, "Text added to the end of each item"] = "!",
+) -> Iterator[str]:
     """Upper-case each item."""
     for item in items:
         yield str(item).upper() + suffix
@@ -45,7 +58,9 @@ def shout(items, suffix: str = "!"):
 
 @register_source("countTo")
 @source()
-def count_to(limit: int = 3):
+def count_to(
+    limit: Annotated[int, "The last number to emit"] = 3,
+) -> Iterator[int]:
     """Emit the numbers from 1 to limit."""
     yield from range(1, limit + 1)
 '''

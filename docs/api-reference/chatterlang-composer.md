@@ -300,8 +300,8 @@ front.
   (Ctrl+O) opens each file you choose, and you can choose several, in a tab
   of its own. A file that is already open is brought to the front, and an
   empty untitled tab is used rather than left behind. **File ▸ Open
-  Recent** lists the last ten workflows and tab groups opened or saved,
-  the latest first (a group appears once, not each of its workflows);
+  Recent** lists the last ten workflows and projects opened or saved,
+  the latest first (a project appears once, not each of its workflows);
   one that has been moved or deleted is reported and dropped from the
   list, and **Clear Menu** empties it. The × on a tab, or
   **File ▸ Close Tab** (Ctrl+W), closes it, asking first about unsaved
@@ -318,18 +318,38 @@ front.
   front. The Output tab shows the output of the tab in front; a message
   about another tab's run starts with that tab's name. Each tab keeps its
   own port, and Serve refuses a port another tab is serving on.
-- **A tab group opens several workflows together.** **File ▸ Save Tab
-  Group** writes a `.tpgroup` file listing the files of the open tabs in
-  order (so every tab must have been saved to a file first). Opening it,
-  from File ▸ Open or the command line, opens each of those workflows in a
-  tab. The group is a short JSON file, `{"format": 1, "workflows":
-  ["fetch.tpflow", "digest.tpflow"]}`, with paths relative to its own
-  folder, so a folder of workflows and its group can be moved or shared as
-  one. The workflows stay ordinary `.tpflow` files.
+- **A project opens several workflows together, with their modules.**
+  **File ▸ Save Project** writes a `.tpproject` file listing the files of
+  the open tabs in order (so every tab must have been saved to a file
+  first) and the [module files](#components-of-your-own) in use, each with
+  who uses it: every workflow, or the workflows named. Opening it, from
+  File ▸ Open or the command line, opens each of those workflows in a tab.
+  The modules are code, so the composer asks once for the whole project
+  before loading any it does not already load; with a yes, the ones the
+  project marks for every workflow are added to Settings ▸ Extra modules,
+  and the others load with the workflows that name them. The workflows stay
+  ordinary `.tpflow` files and still name their own modules, so each also
+  opens on its own. The project is a short JSON file with paths relative to
+  its own folder, so a folder of workflows and modules can be moved or
+  shared with it as one:
+
+  ```json
+  {
+    "format": 2,
+    "workflows": ["fetch.tpflow", "digest.tpflow"],
+    "modules": [
+      {"file": "my_segments.py", "used_by": "every workflow"},
+      {"file": "feeds.py", "used_by": ["fetch.tpflow"]}
+    ]
+  }
+  ```
+
+  A `.tpgroup` file from an earlier pre-release (workflows only) still
+  opens.
 
 ```bash
 chatterlang_composer fetch.tpflow digest.tpflow   # one tab each
-chatterlang_composer morning.tpgroup              # every workflow of the group
+chatterlang_composer morning.tpproject            # every workflow of the project
 ```
 
 ## Running and serving
@@ -421,7 +441,9 @@ in use, one row each: the file, whether *this workflow* or *every workflow*
 uses it, its status, and the components it registers.
 
 - **New…** (also File ▸ New Module) asks where to save, writes a file with
-  one segment and one source to start from, uses it in this workflow and
+  one segment and one source to start from (fully annotated: the items
+  they take and emit, and a description of each parameter), uses it in this
+  workflow and
   opens it in your computer's editor for Python files.
 - **Attach…** takes module files you already have, several at once.
   Dropping `.py` files on the panel does the same.
@@ -466,7 +488,7 @@ saved as `.tpflow` files (JSON: the steps, their parameters, positions and
 links, and the loop frames). A workflow that uses a fork, a variable step or
 a loop is saved in a newer format that earlier versions of the composer
 decline to open; one of straight pipelines is saved as before. File ▸ Open and the command line take `.tpflow` files and
-[tab groups](#several-workflows-at-once) (`.tpgroup`) only; a
+[projects](#several-workflows-at-once) (`.tpproject`) only; a
 ChatterLang script comes in through Import Script (in a tab of its own) or
 Paste Script.
 

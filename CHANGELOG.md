@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **The Composer's tab groups are now projects, and a project records the
+  modules in use.** File ▸ Save Project (it was Save Tab Group) writes a
+  `.tpproject` file: the open workflows, as before, and the module files in
+  use, each with who uses it (`"used_by": "every workflow"`, or the list of
+  workflows). Opening a project asks once before loading its modules
+  instead of once per workflow, and with a yes adds the ones marked for
+  every workflow to Settings ▸ Extra modules. Paths are relative to the
+  project's folder. `MainWindow.save_group` and `save_group_dialog` are now
+  `save_project` and `save_project_dialog`; a `.tpgroup` file from an
+  earlier pre-release still opens.
+- **The module file that the Composer's New Module writes is fully
+  annotated.** Its segment and source declare the items they take and emit
+  (`Iterable[Any]` in, `Iterator[str]` and `Iterator[int]` out) and describe
+  their parameters with `Annotated[...]`, with a comment saying what
+  talkpipe and the Composer read from each annotation.
 - **The ChatterLang Composer has a Modules panel for components of your
   own, and loads a module file again when you come back from your editor.**
   The panel (a tab beside Workflow, Ctrl+4) lists the module files in use,

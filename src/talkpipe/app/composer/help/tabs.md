@@ -26,14 +26,15 @@ one workflow can be served while you run another.
   with that tab's name.
 - Each tab has its own port; two tabs cannot serve on the same one.
 
-## Tab groups
+## Projects
 
-**File ▸ Save Tab Group** saves the list of open workflows as a `.tpgroup`
-file (save each workflow to a file first). Open it like a workflow, or name
-it on the command line, and every workflow in it opens in a tab.
+**File ▸ Save Project** saves the list of open workflows as a `.tpproject`
+file (save each workflow first), with the module files in use and who uses
+each. Open it like a workflow and every workflow in it opens in a tab; the
+composer asks once before loading the project's modules.
 
-The group only names the files, relative to its own folder, so a folder of
-workflows can be moved or shared with its group.
+The project names the files relative to its own folder, so the folder can
+be moved or shared.
 
 See also [Running and serving](topic:running) and
 [Recipes, saving and export](topic:sharing).

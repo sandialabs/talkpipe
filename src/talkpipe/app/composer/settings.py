@@ -36,7 +36,7 @@ def set_global_modules(paths: list[str]) -> None:
 
 
 def recent_files() -> list[str]:
-    """Workflows and tab groups opened or saved lately, the latest first."""
+    """Workflows and projects opened or saved lately, the latest first."""
     return _paths(_store().value(_RECENT, []))
 
 

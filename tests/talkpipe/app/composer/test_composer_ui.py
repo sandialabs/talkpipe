@@ -2252,7 +2252,7 @@ def test_two_tabs_cannot_serve_on_one_port(window, monkeypatch):
     assert window.running.text() == ""
 
 
-def test_files_open_in_tabs_and_a_tab_group_opens_them_together(
+def test_files_open_in_tabs_and_a_project_opens_them_together(
     window, tmp_path, monkeypatch
 ):
     (tmp_path / "flows").mkdir()
@@ -2267,15 +2267,15 @@ def test_files_open_in_tabs_and_a_tab_group_opens_them_together(
     assert 'data="1"' in window.script.text
     assert not window.dirty
 
-    # a group cannot list a workflow that has no file
+    # a project cannot list a workflow that has no file
     window.new_tab()
     said = []
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: said.append(a[2]))
-    window.save_group_dialog()
+    window.save_project_dialog()
     assert "Untitled has not been saved" in said[0]
     window.close_tab()
-    group = tmp_path / "both.tpgroup"
-    window.save_group(group)
+    group = tmp_path / "both.tpproject"
+    window.save_project(group)
     assert json.loads(group.read_text())["workflows"] == [
         str(Path("flows") / "two.tpflow"),
         str(Path("flows") / "one.tpflow"),
@@ -2300,9 +2300,12 @@ def test_files_open_in_tabs_and_a_tab_group_opens_them_together(
         other.open_file(group)
     assert [t.name for t in other.tabs_open()] == ["one.tpflow"]
     other.close()
-    (tmp_path / "bad.tpgroup").write_text("[]")
-    with pytest.raises(WorkflowError, match="not a tab group"):
-        window.open_file(tmp_path / "bad.tpgroup")
+    (tmp_path / "bad.tpproject").write_text("[]")
+    with pytest.raises(WorkflowError, match="not a project"):
+        window.open_file(tmp_path / "bad.tpproject")
+    # a tab group of an earlier pre-release: the workflows alone
+    (tmp_path / "old.tpgroup").write_text('{"format": 1, "workflows": []}')
+    window.open_file(tmp_path / "old.tpgroup")
 
 
 def test_open_recent_lists_what_was_opened_or_saved_latest_first(
@@ -2326,8 +2329,8 @@ def test_open_recent_lists_what_was_opened_or_saved_latest_first(
     window.new_tab()
     window.import_script('INPUT FROM echo[data="2"] | print')
     window.save_to(two)
-    group = tmp_path / "both.tpgroup"
-    window.save_group(group)
+    group = tmp_path / "both.tpproject"
+    window.save_project(group)
     assert settings.recent_files() == [str(p) for p in (group, two, one)]
 
     # opening again moves a file to the top; a group's workflows stay off
@@ -2903,6 +2906,10 @@ def test_new_module_writes_a_file_to_start_from_and_opens_it(
     # another test may have left a shout of its own registered
     assert window.modules_panel.rows()[0].components.startswith("countTo, shout")
     assert window.modules_panel.selected() == [str(target)]
+    # annotated, so the composer knows what each takes and emits
+    assert window.library["segment", "shout"].emits == "str"
+    assert window.library["source", "countTo"].emits == "int"
+    assert window.library["source", "countTo"].params[0].description
     # what it offers runs as it is
     source = window.scene.add_component("source", "countTo")
     shout = window.scene.add_component("segment", "shout", None, source.id)
@@ -2949,6 +2956,72 @@ def test_modules_declined_on_opening_are_listed_and_can_be_loaded(
     assert ("segment", "declined") in window.library
     assert panel.rows()[0].status == "loaded"
     assert not panel.load_action.isVisible()
+
+
+def test_a_project_records_the_modules_and_who_uses_them(
+    window, tmp_path, monkeypatch, no_global_modules
+):
+    settings = no_global_modules
+    tmp_path = tmp_path.resolve()  # the project compares full, resolved paths
+    shared = module_file(tmp_path, "projectShared")
+    own = module_file(tmp_path, "projectOwn")
+    (tmp_path / "flows").mkdir()
+    window.attach_modules([shared], everywhere=True)
+    window.attach_modules([own])
+    window.save_to(tmp_path / "flows" / "one.tpflow")
+    window.new_tab()
+    window.save_to(tmp_path / "flows" / "two.tpflow")
+    project = tmp_path / "flows" / "both.tpproject"
+    window.save_project(project)
+    data = json.loads(project.read_text())
+    assert data["workflows"] == ["one.tpflow", "two.tpflow"]
+    assert data["modules"] == [
+        {
+            "file": str(Path("..") / "projectShared_module.py"),
+            "used_by": "every workflow",
+        },
+        {"file": str(Path("..") / "projectOwn_module.py"), "used_by": ["one.tpflow"]},
+    ]
+
+    asked = []
+
+    def opened(answer):
+        settings.set_global_modules([])
+        monkeypatch.setattr(
+            QMessageBox, "question", lambda *a, **k: asked.append(a[2]) or answer
+        )
+        other = MainWindow()
+        other.open_file(project)  # asks: confirm_discard is on
+        tabs = {t.name: t.modules_allowed for t in other.tabs_open()}
+        other.confirm_discard = False
+        other.close()
+        return tabs
+
+    # one question for the whole project, naming both files
+    assert opened(QMessageBox.StandardButton.Yes) == {
+        "one.tpflow": True,
+        "two.tpflow": True,
+    }
+    assert len(asked) == 1
+    assert shared in asked[0]
+    assert own in asked[0]
+    # every workflow uses the one the project says every workflow uses
+    assert settings.global_modules() == [shared]
+
+    # declined: nothing is loaded, and the workflow's own can be loaded later
+    del asked[:]
+    assert opened(QMessageBox.StandardButton.No)["one.tpflow"] is False
+    assert len(asked) == 1
+    assert settings.global_modules() == []
+
+    # a module the project does not name is still asked about
+    data["modules"] = []
+    project.write_text(json.dumps(data))
+    del asked[:]
+    opened(QMessageBox.StandardButton.Yes)
+    assert len(asked) == 1
+    assert "workflow" in asked[0]
+    assert own in asked[0]
 
 
 def test_a_tabs_modules_stay_loaded_until_the_tab_closes(

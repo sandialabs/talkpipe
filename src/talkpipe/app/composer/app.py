@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "workflow",
         nargs="*",
-        help="saved workflows (.tpflow) or tab groups (.tpgroup) to open, "
+        help="saved workflows (.tpflow) or projects (.tpproject) to open, "
         "each workflow in a tab",
     )
     parser.add_argument(
