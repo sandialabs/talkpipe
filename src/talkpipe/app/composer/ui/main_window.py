@@ -91,8 +91,6 @@ OPEN_FILTER = (
 PROJECT_FILTER = "talkpipe projects (*.tpproject);;All files (*)"
 #: A project file, and the tab group (workflows only) it grew out of.
 PROJECT_SUFFIXES = (".tpproject", ".tpgroup")
-#: Who uses a module that Settings loads, in a project file.
-EVERY_WORKFLOW = "every workflow"
 SCRIPT_FILTER = "ChatterLang scripts (*.script);;All files (*)"
 #: What a tab's label starts with while its workflow runs or is served.
 RUN_MARKS = {"run": "▶ ", "serve": "⇄ "}
@@ -155,8 +153,6 @@ class Tab:
         self.dirty = False
         #: Which untitled workflow this is, for its name until it has one.
         self.number = 1
-        #: False after declining to load the modules an opened file names.
-        self.modules_allowed = True
         #: "run" or "serve" while this tab's workflow is running, else "".
         self.mode = ""
         self.port = 2025
@@ -232,7 +228,6 @@ class MainWindow(QMainWindow):
     # read and write that tab.
     path = _OfTab[Path | None]()
     dirty = _OfTab[bool]()
-    modules_allowed = _OfTab[bool]()
     scene = _OfTab[CanvasScene]()
     view = _OfTab[CanvasView]()
     runner = _OfTab[Runner]()
@@ -271,9 +266,17 @@ class MainWindow(QMainWindow):
         #: is put, by widget name; plugins add theirs (``Composer.add_widget``).
         self.displays = dict(interaction.DISPLAYS)
         self.questions: dict[str, interaction.Question] = {}
-        self.module_problems = components.load_modules(
-            [*settings.global_modules(), *(workflow.modules if workflow else [])]
-        )
+        #: The project: the open workflows and these module files, which
+        #: every one of them uses. Its file, once it has been saved to one.
+        self.project_path: Path | None = None
+        self.project_modules: list[str] = workflow.modules if workflow else []
+        if workflow is not None:
+            workflow.settings.pop("modules", None)  # the project's from here on
+        #: The project modules declined when the file naming them was opened.
+        self.declined_modules: set[str] = set()
+        #: The project's modules as its file has them.
+        self._saved_modules: list[str] = []
+        self.module_problems = components.load_modules(self.all_modules())
 
         self.library: dict[tuple[str, str], Component] = self._load_library()
 
@@ -448,7 +451,6 @@ class MainWindow(QMainWindow):
         self.dashboards.removeWidget(tab.dashboard)
         for gone in (tab.view, tab.run_page, tab.dashboard, tab.runner):
             gone.deleteLater()
-        self.reload_library(force=False)  # its modules are no longer in use
         return True
 
     def rename_tab(self, name: str) -> None:
@@ -591,8 +593,14 @@ class MainWindow(QMainWindow):
         self.save_project_action = self._action(
             "Save Project…",
             self.save_project_dialog,
-            tip="Save the list of open workflows and of the modules they use, "
+            tip="Save the list of open workflows and of the project's modules, "
             "to open them together again",
+        )
+        self.new_project_action = self._action(
+            "New Project",
+            self.close_project,
+            tip="Close every workflow and the project's modules, and start "
+            "with an empty project",
         )
         self.open_action = self._action("Open…", self.open_dialog, Std.Open)
         self.save_action = self._action("Save", self.save, Std.Save)
@@ -665,7 +673,7 @@ class MainWindow(QMainWindow):
             "Run with Config…",
             self.run_with_config,
             "Ctrl+F5",
-            "Name the extra module files this workflow needs, then run it",
+            "Name the extra module files this project needs, then run",
         )
         self.serve_settings_action = self._action(
             "Serve Settings…",
@@ -681,7 +689,7 @@ class MainWindow(QMainWindow):
             "Settings…",
             self.settings_dialog,
             Std.Preferences,
-            "talkpipe's configuration, and extra modules for every workflow",
+            "talkpipe's configuration, and the global extra modules",
         )
 
         self.port = QSpinBox()
@@ -746,6 +754,7 @@ class MainWindow(QMainWindow):
             self.save_action,
             self.save_as_action,
             self.save_project_action,
+            self.new_project_action,
             self.import_action,
             self.export_action,
             self.new_module_action,
@@ -832,9 +841,9 @@ class MainWindow(QMainWindow):
     # -- extra modules -----------------------------------------------------
 
     def all_modules(self) -> list[str]:
-        """Module files Run and Serve load: the ones from Settings, then the
-        workflow's own."""
-        own = self.workflow.modules if self.modules_allowed else []
+        """Module files loaded, for every open workflow: the global ones
+        from Settings, then the project's."""
+        own = [m for m in self.project_modules if m not in self.declined_modules]
         return list(dict.fromkeys([*settings.global_modules(), *own]))
 
     def _load_library(self) -> dict[tuple[str, str], Component]:
@@ -855,21 +864,10 @@ class MainWindow(QMainWindow):
         picker.setMinimumWidth(picker.legend.sizeHint().width() + 12)
         return picker
 
-    def attached_modules(self) -> list[str]:
-        """Every module file to have loaded: the ones from Settings, then
-        those of the workflow in each tab."""
-        own = [
-            module
-            for tab in self._tabs.values()
-            if tab.modules_allowed
-            for module in tab.scene.workflow.modules
-        ]
-        return list(dict.fromkeys([*settings.global_modules(), *own]))
-
     def reload_library(self, force: bool = True) -> None:
         """Load the extra modules as their files are now and list the
         components again; without ``force``, only if a file has changed."""
-        touched = components.sync_modules(self.attached_modules())
+        touched = components.sync_modules(self.all_modules())
         self.module_problems = components.module_problems()
         if not (touched or force):
             return
@@ -909,16 +907,17 @@ class MainWindow(QMainWindow):
             self.reload_library(force=False)
 
     def _set_modules(self, everywhere: list[str], own: list[str]) -> None:
-        """The module files for every workflow, and this workflow's own."""
+        """The global module files, and the project's."""
         if everywhere != settings.global_modules():
             settings.set_global_modules(everywhere)
-        if own != self.workflow.modules:
-            self._save_setting("modules", own)
+        self.project_modules = own
+        self.declined_modules &= set(own)
         self.reload_library()
 
     def attach_modules(self, paths: list[str], everywhere: bool = False) -> None:
-        """Use module files: in this workflow, or in every one."""
-        shared, own = settings.global_modules(), self.workflow.modules
+        """Use module files: in this project, or whatever project is open."""
+        shared, own = settings.global_modules(), self.project_modules
+        self.declined_modules -= set(paths)
         if everywhere:
             shared = list(dict.fromkeys([*shared, *paths]))
         else:
@@ -929,13 +928,14 @@ class MainWindow(QMainWindow):
         """Stop using module files. The files themselves are left alone."""
         self._set_modules(
             [p for p in settings.global_modules() if p not in paths],
-            [p for p in self.workflow.modules if p not in paths],
+            [p for p in self.project_modules if p not in paths],
         )
 
     def move_modules(self, paths: list[str], everywhere: bool) -> None:
-        """Have every workflow use module files, or this one only."""
+        """Make module files global, or this project's only."""
         shared = [p for p in settings.global_modules() if p not in paths]
-        own = [p for p in self.workflow.modules if p not in paths]
+        own = [p for p in self.project_modules if p not in paths]
+        self.declined_modules -= set(paths)
         if everywhere:
             shared += paths
         else:
@@ -943,12 +943,12 @@ class MainWindow(QMainWindow):
         self._set_modules(shared, own)
 
     def load_declined_modules(self) -> None:
-        """Load the modules declined when this workflow was opened."""
-        self.modules_allowed = True
+        """Load the modules declined when their file was opened."""
+        self.declined_modules.clear()
         self.reload_library()
 
     def new_module(self, path: str | Path) -> None:
-        """Write a module file to start from, use it in this workflow and
+        """Write a module file to start from, use it in this project and
         open it in an editor."""
         target = Path(path)
         if not target.suffix:
@@ -991,16 +991,19 @@ class MainWindow(QMainWindow):
 
     def _module_rows(self) -> list[ModuleRow]:
         shared = settings.global_modules()
+        known = {_resolved(path) for path in shared}
+        # a file the project names that is global too is listed once
+        own = [p for p in self.project_modules if _resolved(p) not in known]
         rows = []
-        for path in dict.fromkeys([*shared, *self.workflow.modules]):
+        for path in [*shared, *own]:
             module = components.module_for(path)
-            declined = path not in shared and not self.modules_allowed
+            declined = path in self.declined_modules and path not in shared
             status, shade, detail = "not loaded", "unknown", ""
             if declined:
                 status = "not loaded (declined)"
                 detail = (
-                    "You chose not to load the modules this workflow came "
-                    "with. Load loads them."
+                    "You chose not to load the modules a file you opened "
+                    "came with. Load loads them."
                 )
             elif module is not None and not module.error:
                 status, shade = "loaded", "yes"
@@ -1060,20 +1063,18 @@ class MainWindow(QMainWindow):
         self._forget_checks()  # a test passed with the settings as they were
         self.refresh()
 
-    def set_workflow_modules(self, modules: list[str]) -> None:
-        """The module files saved with this workflow."""
-        if modules != self.workflow.modules:
-            self._save_setting("modules", list(modules))
-        self.modules_allowed = True
-        self.reload_library()
+    def set_project_modules(self, modules: list[str]) -> None:
+        """The module files of the project, loaded for every open workflow."""
+        self.declined_modules.clear()
+        self._set_modules(settings.global_modules(), list(modules))
 
     def run_with_config(self) -> None:
         if self.runner.is_running():
             return
-        dialog = RunConfigDialog(self.workflow.modules, settings.global_modules(), self)
+        dialog = RunConfigDialog(self.project_modules, settings.global_modules(), self)
 
         def accepted() -> None:
-            self.set_workflow_modules(dialog.modules.paths())
+            self.set_project_modules(dialog.modules.paths())
             self.run()
 
         dialog.accepted.connect(accepted)
@@ -1091,32 +1092,30 @@ class MainWindow(QMainWindow):
             f"This {what} uses extra module files:\n\n"
             + "\n".join(names)
             + "\n\nThey are Python code and will run on this computer, now "
-            f"and whenever the {what} runs. Load them?",
+            "and whenever a workflow of the project runs. Load them?",
         )
         return answer == QMessageBox.StandardButton.Yes
 
-    def _adopt_modules(self, answered: dict[str, bool] | None = None) -> None:
-        """An opened workflow names module files: they are code, so ask,
-        unless its project was asked about every one (``answered``)."""
-        names = self.workflow.modules
-        self.modules_allowed = True
-        if not names:
+    def _adopt_modules(self, what: str, names: list[str]) -> None:
+        """A file opened names module files: they become the project's, for
+        every open workflow. They are code, so ask before loading the ones
+        not in use already."""
+        names = list(dict.fromkeys(names))
+        loaded = {_resolved(path) for path in self.all_modules()}
+        new = [name for name in names if _resolved(name) not in loaded]
+        added = [name for name in names if name not in self.project_modules]
+        self.project_modules = [*self.project_modules, *added]
+        if not (added or new):
             return
-        answers = [(answered or {}).get(_resolved(name)) for name in names]
-        if None not in answers:
-            self.modules_allowed = all(answers)
-            if not self.modules_allowed:
-                self.refresh()
-                return
-        elif self.confirm_discard:
+        if new:
             # not while the question is open: coming back from it loads
             # whatever is allowed
-            self.modules_allowed = False
-            if not self._may_load("workflow", names):
+            self.declined_modules |= set(new)
+            if not self._may_load(what, new):
                 self._say("Modules not loaded. The Modules panel loads them later.")
                 self.refresh()
                 return
-            self.modules_allowed = True
+            self.declined_modules -= set(new)
         self.reload_library()
 
     # -- the served form ---------------------------------------------------
@@ -1590,7 +1589,6 @@ class MainWindow(QMainWindow):
             self._restoring = False
         if selected is not None:
             self.scene.select(selected.id)
-        self.reload_library(force=False)  # the change may have been to its modules
 
     def undo(self) -> None:
         """Take back the last change to the workflow."""
@@ -1671,6 +1669,8 @@ class MainWindow(QMainWindow):
         index = self.canvases.indexOf(tab.view)
         self.canvases.setTabToolTip(index, str(tab.path) if tab.path else "")
         name = f"{tab.name}{' *' if tab.dirty else ''}"
+        if self.project_path is not None:
+            name += f" — {self.project_path.stem}"
         self.setWindowTitle(f"{name} — talkpipe composer")
         self._show_running()  # which names every tab
 
@@ -1699,7 +1699,6 @@ class MainWindow(QMainWindow):
         if not self._may_discard():
             return
         self.path = None
-        self.modules_allowed = True
         self.scene.set_workflow(Workflow())
         self._clear_output()
         self.view.reset_zoom()
@@ -1735,27 +1734,27 @@ class MainWindow(QMainWindow):
         target = Path(path)
         self._show_loaded(self._read_workflow(target), target)
 
-    def _show_loaded(
-        self,
-        workflow: Workflow,
-        target: Path,
-        answered: dict[str, bool] | None = None,
-    ) -> None:
+    def _show_loaded(self, workflow: Workflow, target: Path) -> None:
+        # a workflow saved by an earlier composer names module files of its
+        # own: they are the project's now, and no longer saved with it
+        named = workflow.modules
+        workflow.settings.pop("modules", None)
         self.scene.set_workflow(workflow)
         self._clear_output()
         # fitted once the window and the tab are shown: before that the view
         # has no size to fit to
         self.tab.fit_pending = True
         self.fit_opened()
-        self._adopt_modules(answered)
+        self._adopt_modules("workflow", named)
         self._forget_history()
         self.path = target
         self.dirty = False
         self._update_title()
 
     def open_file(self, path: str | Path) -> None:
-        """Open a saved workflow in a tab of its own, or every workflow of a
-        project (``.tpproject``), each in its own.
+        """Open a saved workflow in a tab of its own, or a project
+        (``.tpproject``): every workflow of it, each in its own tab, in place
+        of what is open, since one project is open at a time.
 
         A workflow that is already open is brought to the front instead, and
         an empty untitled tab in front is used rather than left behind.
@@ -1766,22 +1765,25 @@ class MainWindow(QMainWindow):
         if target.suffix in PROJECT_SUFFIXES:
             problems = []
             names, modules = self._project_files(target)
+            if not self.close_project():
+                return
             self._remember(target)  # the project, not each of its workflows
-            answered = self._adopt_project_modules(modules)
+            self.project_path = target
+            self._adopt_modules("project", modules)
+            self._saved_modules = list(self.project_modules)
             for name in names:
                 try:
-                    self._open_workflow(name, answered)
+                    self._open_workflow(name)
                 except WorkflowError as e:
                     problems.append(str(e))
+            self._update_title()
             if problems:
                 raise WorkflowError("\n".join(problems))
             return
         self._open_workflow(target)
         self._remember(target)
 
-    def _open_workflow(
-        self, target: Path, answered: dict[str, bool] | None = None
-    ) -> None:
+    def _open_workflow(self, target: Path) -> None:
         for tab in self.tabs_open():
             if tab.path is not None and tab.path.resolve() == target.resolve():
                 self.show_tab(tab)
@@ -1789,7 +1791,7 @@ class MainWindow(QMainWindow):
         workflow = self._read_workflow(target)
         if not self._pristine():
             self.new_tab()
-        self._show_loaded(workflow, target, answered)
+        self._show_loaded(workflow, target)
 
     def _remember(self, target: Path) -> None:
         """Put a file opened or saved at the top of File ▸ Open Recent."""
@@ -1821,42 +1823,72 @@ class MainWindow(QMainWindow):
                 )
             QMessageBox.warning(self, "Could not open", str(e))
 
-    def _project_files(self, target: Path) -> tuple[list[Path], dict[str, bool]]:
-        """The workflow files a project names, and its module files: whether
-        every workflow uses each."""
+    def _project_files(self, target: Path) -> tuple[list[Path], list[str]]:
+        """The workflow files a project names, and its module files."""
         data = self._read_json(target, "project (.tpproject)")
         names = data.get("workflows") if isinstance(data, dict) else None
-        if not isinstance(names, list):
+        modules = data.get("modules", []) if isinstance(data, dict) else None
+        if not (
+            isinstance(names, list)
+            and isinstance(modules, list)
+            and all(isinstance(module, str) for module in modules)
+        ):
             raise WorkflowError(f"{target.name} is not a project (.tpproject).")
-        modules = {}
-        for entry in data.get("modules", []):
-            if not (isinstance(entry, dict) and isinstance(entry.get("file"), str)):
-                raise WorkflowError(f"{target.name} is not a project (.tpproject).")
-            # as written: relative to the project's own folder
-            path = str(target.parent / Path(entry["file"]).expanduser())
-            modules[_resolved(path)] = entry.get("used_by") == EVERY_WORKFLOW
-        return [target.parent / str(name) for name in names], modules
+        # as written: relative to the project's own folder
+        return (
+            [target.parent / str(name) for name in names],
+            [
+                _resolved(target.parent / Path(module).expanduser())
+                for module in modules
+            ],
+        )
 
-    def _adopt_project_modules(self, modules: dict[str, bool]) -> dict[str, bool]:
-        """Ask once about the module files an opened project names, and have
-        every workflow use the ones it says every workflow uses. Returns the
-        answer for each file."""
-        shared = settings.global_modules()
-        known = {_resolved(path) for path in shared}
-        new = [path for path in modules if path not in known]
-        allowed = not new or self._may_load("project", new)
-        added = [path for path in new if modules[path]] if allowed else []
-        if added:
-            settings.set_global_modules([*shared, *added])
-            self.reload_library(force=False)
-        elif not allowed:
-            self._say("Modules not loaded. The Modules panel loads them later.")
-        return {path: allowed or path in known for path in modules}
+    def _project_changed(self) -> bool:
+        """The project's modules are not as its file has them."""
+        return self.project_modules != self._saved_modules
+
+    def _may_discard_project(self) -> bool:
+        """Ask before dropping project modules that no project file names."""
+        if not (self._project_changed() and self.confirm_discard):
+            return True
+        answer = QMessageBox.question(
+            self,
+            "Unsaved project",
+            "The project's module files have changed since it was saved, and "
+            "they are saved with the project, not with its workflows. Save "
+            "the project first?",
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            self.save_project_dialog()
+            return not self._project_changed()  # still so: the save was cancelled
+        return answer == QMessageBox.StandardButton.Discard
+
+    def close_project(self) -> bool:
+        """Close every workflow and let go of the project's modules, leaving
+        an empty project; asks first about unsaved changes. False when the
+        user cancels."""
+        tabs = self.tabs_open()
+        if not (all(map(self._may_discard, tabs)) and self._may_discard_project()):
+            return False
+        for tab in tabs:
+            tab.dirty = False  # asked about above
+            self.close_tab(tab)
+        self.project_path = None
+        self.project_modules, self._saved_modules = [], []
+        self.declined_modules.clear()
+        self.reload_library(force=False)
+        self._update_title()
+        return True
 
     def save_project(self, path: str | Path) -> None:
-        """Write a project: the files of the open tabs, left to right, for
-        :meth:`open_file` to open together, and the module files in use with
-        who uses each. Tabs never saved are left out."""
+        """Write the project: the files of the open tabs, left to right, and
+        its module files, for :meth:`open_file` to open together. Tabs never
+        saved are left out, and so are the global modules, which do not
+        belong to a project."""
         target = Path(path)
         folder = target.parent.resolve()
 
@@ -1867,25 +1899,16 @@ class MainWindow(QMainWindow):
             except ValueError:  # on another drive
                 return full
 
-        names = []
-        shared = settings.global_modules()
-        users: dict[str, list[str]] = {}
-        for tab in self.tabs_open():
-            if tab.path is None:
-                continue
-            names.append(named(tab.path))
-            for module in tab.scene.workflow.modules:
-                if module not in shared:
-                    users.setdefault(module, []).append(names[-1])
-        modules: list[dict[str, object]] = [
-            {"file": named(m), "used_by": EVERY_WORKFLOW} for m in shared
-        ]
-        modules += [{"file": named(m), "used_by": by} for m, by in users.items()]
+        names = [named(tab.path) for tab in self.tabs_open() if tab.path is not None]
+        modules = [named(module) for module in self.project_modules]
         target.write_text(
             json.dumps({"format": 2, "workflows": names, "modules": modules}, indent=2)
             + "\n",
             encoding="utf-8",
         )
+        self.project_path = target
+        self._saved_modules = list(self.project_modules)
+        self._update_title()
         self._remember(target)
         self._say(
             f"Saved the project {target.name}: {len(names)} workflows, "
@@ -1893,7 +1916,12 @@ class MainWindow(QMainWindow):
         )
 
     def save_project_dialog(self) -> None:
-        unsaved = [tab.name for tab in self.tabs_open() if tab.path is None]
+        unsaved = [
+            tab.name
+            for tab in self.tabs_open()
+            if tab.path is None
+            and (tab.scene.workflow.nodes or tab.scene.workflow.loops)
+        ]
         if unsaved:
             QMessageBox.information(
                 self,
@@ -1906,7 +1934,11 @@ class MainWindow(QMainWindow):
                 + ", then save the project.",
             )
             return
-        chosen = self._save_path("Save project", "workflows.tpproject", PROJECT_FILTER)
+        chosen = self._save_path(
+            "Save project",
+            str(self.project_path or "workflows.tpproject"),
+            PROJECT_FILTER,
+        )
         if chosen:
             self._write(self.save_project, chosen)
 
@@ -1979,7 +2011,7 @@ class MainWindow(QMainWindow):
         Raises ``WorkflowError``, changing nothing, when the text does not
         parse or uses what the canvas cannot draw.
         """
-        # the form and the modules belong to the workflow, not to its steps
+        # the form belongs to the workflow, not to its steps
         target = Workflow(settings=self.workflow.settings) if replace else self.workflow
         added = add_script(target, text)
         self.scene.set_workflow(target)
@@ -2462,6 +2494,9 @@ class MainWindow(QMainWindow):
             if not self._may_discard(tab):
                 event.ignore()
                 return
+        if not self._may_discard_project():
+            event.ignore()
+            return
         self.checker.stop()
         for tab in self._tabs.values():
             tab.runner.stop()

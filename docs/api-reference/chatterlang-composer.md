@@ -318,38 +318,42 @@ front.
   front. The Output tab shows the output of the tab in front; a message
   about another tab's run starts with that tab's name. Each tab keeps its
   own port, and Serve refuses a port another tab is serving on.
-- **A project opens several workflows together, with their modules.**
-  **File ▸ Save Project** writes a `.tpproject` file listing the files of
-  the open tabs in order (so every tab must have been saved to a file
-  first) and the [module files](#components-of-your-own) in use, each with
-  who uses it: every workflow, or the workflows named. Opening it, from
-  File ▸ Open or the command line, opens each of those workflows in a tab.
-  The modules are code, so the composer asks once for the whole project
-  before loading any it does not already load; with a yes, the ones the
-  project marks for every workflow are added to Settings ▸ Extra modules,
-  and the others load with the workflows that name them. The workflows stay
-  ordinary `.tpflow` files and still name their own modules, so each also
-  opens on its own. The project is a short JSON file with paths relative to
-  its own folder, so a folder of workflows and modules can be moved or
-  shared with it as one:
+- **The window holds one project: the open workflows and the project's
+  modules.** A [module file](#components-of-your-own) is never attached to
+  a single workflow: whatever is loaded works in every open workflow. It is
+  either *global* (Settings ▸ Extra modules: loaded whatever project is
+  open) or the *project's*. **File ▸ Save Project** writes a `.tpproject`
+  file listing the files of the open tabs in order (so every tab holding a
+  workflow must have been saved to a file first) and the project's module
+  files; the global ones belong to your settings and are left out. Opening
+  it, from File ▸ Open or the command line, closes what is open (asking
+  about unsaved changes), since one project is open at a time, and opens
+  each of its workflows in a tab. The modules are code, so the composer
+  asks once before loading any it does not already load. **File ▸ New
+  Project** closes everything and starts empty. The window's title names
+  the project, and closing a project whose module list has changed asks
+  whether to save it first. The workflows stay ordinary `.tpflow` files, so
+  each also opens on its own, into the project that is open; it then needs
+  the modules to be loaded there. The project is a short JSON file with
+  paths relative to its own folder, so a folder of workflows and modules
+  can be moved or shared with it as one:
 
   ```json
   {
     "format": 2,
     "workflows": ["fetch.tpflow", "digest.tpflow"],
-    "modules": [
-      {"file": "my_segments.py", "used_by": "every workflow"},
-      {"file": "feeds.py", "used_by": ["fetch.tpflow"]}
-    ]
+    "modules": ["my_segments.py", "feeds.py"]
   }
   ```
 
   A `.tpgroup` file from an earlier pre-release (workflows only) still
-  opens.
+  opens, and a `.tpflow` file from one that names module files of its own
+  hands them to the open project when it is opened (after the same
+  question); saved again, it no longer names them.
 
 ```bash
 chatterlang_composer fetch.tpflow digest.tpflow   # one tab each
-chatterlang_composer morning.tpproject            # every workflow of the project
+chatterlang_composer morning.tpproject            # the project: its workflows and modules
 ```
 
 ## Running and serving
@@ -437,21 +441,24 @@ own: you write the file in the editor you already use, and the composer
 loads it again each time you come back to its window.
 
 The **Modules** panel (a tab beside Workflow, Ctrl+4) lists the module files
-in use, one row each: the file, whether *this workflow* or *every workflow*
-uses it, its status, and the components it registers.
+in use, one row each: the file, its scope (*global*, or *this project*),
+its status, and the components it registers. Every module listed works in
+every open workflow.
 
 - **New…** (also File ▸ New Module) asks where to save, writes a file with
   one segment and one source to start from (fully annotated: the items
-  they take and emit, and a description of each parameter), uses it in this
-  workflow and
-  opens it in your computer's editor for Python files.
-- **Attach…** takes module files you already have, several at once.
+  they take and emit, and a description of each parameter), adds it to
+  this project and opens it in your computer's editor for Python files.
+- **Attach…** adds module files you already have to this project, several
+  at once.
   Dropping `.py` files on the panel does the same.
 - **Remove** stops using the selected files; the files themselves stay. The
   components they registered go, and one they had replaced comes back.
 - **Edit** opens the selected files in your editor (so does a double-click).
-- **Use in Every Workflow** and **Use in This Workflow Only** move a file
-  between the two lists. A workflow's own list is saved with it.
+- **Make Global** and **Keep with This Project** move a file between the
+  two lists. Global files are kept in your settings and load whatever
+  project is open; the project's are saved by
+  [File ▸ Save Project](#several-workflows-at-once).
 - **Reload** loads changed files now. You rarely need it: coming back to the
   composer's window does the same.
 
@@ -474,13 +481,13 @@ Problems as an unknown component.
   component list, the steps that use them and the status bar all say so.
   Run and Serve read the file itself, so they fail until the file loads
   again.
-- **A module is code and runs on your computer**: opening a saved workflow
-  that names modules asks before loading them. Declined ones are listed as
-  not loaded, and **Load** in the panel loads them later.
+- **A module is code and runs on your computer**: opening a project that
+  names modules asks before loading them. Declined ones are listed as not
+  loaded, and **Load** in the panel loads them later.
 
 Two older ways to name module files remain: **Run with Config** (the
-drop-down beside Run, Ctrl+F5) for this workflow, and **Edit ▸ Settings ▸
-Extra modules** for every workflow. They edit the same two lists.
+drop-down beside Run, Ctrl+F5) for this project, and **Edit ▸ Settings ▸
+Extra modules** for the global ones. They edit the same two lists.
 
 File ▸ Export Script saves the ChatterLang for use outside the app
 (`chatterlang_script --script workflow.script`). Workflows themselves are
@@ -541,7 +548,8 @@ saved to the file.
 A change on this page takes effect at once, whether the window is then
 closed with OK or Cancel.
 
-The **Extra modules** page names module files loaded for every workflow
+The **Extra modules** page names the global module files, loaded whatever
+project is open
 (see [Components of your own](#components-of-your-own)); those take effect
 with OK.
 
@@ -713,8 +721,8 @@ the next.
 
 **Relative paths.** A relative path in a workflow — a file or folder a step
 reads (`echo[data="docs/*.md"] | listFiles`, `path="./kb"`), or a module
-file named under Run with Config — is kept as written, in the saved workflow
-and in every export. Run and Serve resolve it from the directory the
+file named under Run with Config — is kept as written, a step's in the saved
+workflow and both in every export. Run and Serve resolve it from the directory the
 composer was started in, not the folder the `.tpflow` file is in, and an
 exported script, shell command or Python file resolves it from wherever it
 is run. Use full paths in a workflow that will be run from elsewhere. The
@@ -779,7 +787,7 @@ raises `WorkflowError` with the reason and changes nothing.
 
 | | |
 |---|---|
-| **Read** | `script()`, `path()`, `steps()`, `step(id)`, `workflow()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)` |
+| **Read** | `script()`, `path()`, `steps()`, `step(id)`, `workflow()`, `modules()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)` |
 | **Edit** | `add_step(name, kind, after, params)`, `set_param(id, name, value)`, `set_params(id, {...})`, `remove_step(id)`, `link(up, down)`, `unlink(up, down)`, `select(id)`, `import_script(text, replace)`, `clear()`, `tidy()`, `undo()`, `redo()` |
 | **Run** | `run()`, `stop()`, `is_running()`, `output()` |
 | **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `add_widget(name, factory, kind)`, `say(text)` |

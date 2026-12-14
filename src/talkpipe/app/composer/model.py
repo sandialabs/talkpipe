@@ -121,13 +121,16 @@ class Workflow:
     #: (upstream node id, downstream node id)
     links: list[tuple[str, str]] = field(default_factory=list)
     loops: dict[str, Loop] = field(default_factory=dict)
-    #: What belongs to the workflow besides its steps: ``modules`` (extra
-    #: Python files that register components) and ``serve`` (the web form).
+    #: What belongs to the workflow besides its steps: ``serve`` (the web
+    #: form), and for an export ``modules`` (extra Python files that
+    #: register components).
     settings: dict[str, Any] = field(default_factory=dict)
 
     @property
     def modules(self) -> list[str]:
-        """Extra module files this workflow needs, as saved with it."""
+        """Extra module files to load for this workflow: what an export is
+        given, and what a file saved by an earlier composer names. The
+        composer itself keeps module files with the project."""
         return [str(m) for m in self.settings.get("modules", []) if m]
 
     @property

@@ -76,6 +76,11 @@ class Composer(QObject):
         """The whole workflow as saved in a ``.tpflow`` file (a copy)."""
         return self.window.workflow.to_dict()
 
+    def modules(self) -> list[str]:
+        """The extra module files Run and Serve load: the global ones from
+        Settings, then the project's."""
+        return self.window.all_modules()
+
     def path(self) -> str | None:
         """The file the workflow was opened from or last saved to, if any."""
         path = self.window.path

@@ -977,7 +977,7 @@ def module_file(tmp_path, name):
     return str(path)
 
 
-def test_run_with_config_names_modules_for_this_workflow(window, tmp_path):
+def test_run_with_config_names_modules_for_the_project(window, tmp_path):
     path = module_file(tmp_path, "shoutOne")
     assert ("segment", "shoutOne") not in window.library
     source, _ = chain(window, "echo", "print")
@@ -987,19 +987,22 @@ def test_run_with_config_names_modules_for_this_workflow(window, tmp_path):
     dialog.modules.path_edit.setText(path)  # typed, Add not pressed
     dialog.accept()
     wait_for_runner(window)
-    assert window.workflow.modules == [path]
+    assert window.project_modules == [path]
     assert ("segment", "shoutOne") in window.library
     assert "shoutOne" in window.picker.visible_names("segment")
     window.scene.add_component("segment", "shoutOne", None, source.id)
     assert window.problems.count() == 0
     assert "suffix" in window.inspector.editors
-    window.run()  # plain Run keeps using what the workflow was given
+    window.run()  # plain Run keeps using what the project was given
     wait_for_runner(window)
     assert window.output.toPlainText().strip() == "hi!"
-    # and the list is saved with the workflow
+    # and the list is saved with the project, not with the workflow
     window.save_to(tmp_path / "flow.tpflow")
     saved = json.loads((tmp_path / "flow.tpflow").read_text())
-    assert saved["settings"]["modules"] == [path]
+    assert "modules" not in saved.get("settings", {})
+    window.save_project(tmp_path / "flow.tpproject")
+    saved = json.loads((tmp_path / "flow.tpproject").read_text())
+    assert saved["modules"] == [Path(path).name]
 
 
 def test_settings_modules_apply_to_every_workflow(window, tmp_path, app):
@@ -1025,7 +1028,7 @@ def test_settings_modules_apply_to_every_workflow(window, tmp_path, app):
 def test_a_module_that_cannot_load_is_a_problem_not_a_crash(window, tmp_path):
     broken = tmp_path / "broken.py"
     broken.write_text("raise RuntimeError('no good')")
-    window.set_workflow_modules([str(broken), str(tmp_path / "missing.py")])
+    window.set_project_modules([str(broken), str(tmp_path / "missing.py")])
     texts = [window.problems.item(i).text() for i in range(window.problems.count())]
     assert any("no good" in t for t in texts)
     assert any("does not exist" in t for t in texts)
@@ -1066,6 +1069,9 @@ def test_an_opened_workflows_modules_are_only_loaded_when_agreed(
     window.load(saved)
     assert ("segment", "shoutThree") in window.library
     assert window.all_modules() == [path]
+    # they are the project's from here on, not the workflow's
+    assert window.project_modules == [path]
+    assert window.workflow.modules == []
     window.confirm_discard = False
 
 
@@ -2269,6 +2275,7 @@ def test_files_open_in_tabs_and_a_project_opens_them_together(
 
     # a project cannot list a workflow that has no file
     window.new_tab()
+    window.import_script('INPUT FROM echo[data="3"] | print')
     said = []
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: said.append(a[2]))
     window.save_project_dialog()
@@ -2561,7 +2568,7 @@ def test_a_check_declared_in_an_extra_module_is_run(window, tmp_path):
         "    yield from items\n"
     )
     try:
-        window.set_workflow_modules([str(module)])
+        window.set_project_modules([str(module)])
         _source, step = chain(window, "echo", "knockForTest")
         assert window.component_for(step).check_params == ("door",)
         window.test_selected_step()
@@ -2591,7 +2598,7 @@ def test_a_test_that_never_answers_is_given_up(window, tmp_path):
         "    yield from items\n"
     )
     try:
-        window.set_workflow_modules([str(module)])
+        window.set_project_modules([str(module)])
         _source, step = chain(window, "echo", "sleepForTest")
         window.checker.timeout = 3
         window.test_steps([step.id])
@@ -2726,7 +2733,7 @@ def test_the_modules_panel_attaches_several_files_and_removes_them(
         QFileDialog, "getOpenFileNames", lambda *a, **k: ([one, two], "")
     )
     panel.attach_action.trigger()
-    assert window.workflow.modules == [one, two]
+    assert window.project_modules == [one, two]
     assert [(r.path, r.everywhere, r.status, r.components) for r in panel.rows()] == [
         (one, False, "loaded", "panelOne"),
         (two, False, "loaded", "panelTwo"),
@@ -2738,7 +2745,7 @@ def test_the_modules_panel_attaches_several_files_and_removes_them(
     panel.select(one)
     assert panel.remove_action.isEnabled()
     panel.remove_action.trigger()
-    assert window.workflow.modules == [two]
+    assert window.project_modules == [two]
     assert [r.path for r in panel.rows()] == [two]
     assert ("segment", "panelOne") not in window.library
     assert Path(one).exists()  # the file is the user's
@@ -2761,10 +2768,10 @@ def test_files_dropped_on_the_modules_panel_are_attached(
             Qt.KeyboardModifier.NoModifier,
         )
     )
-    assert window.workflow.modules == [path]
+    assert window.project_modules == [path]
 
 
-def test_a_module_can_be_moved_between_this_workflow_and_every_one(
+def test_a_module_can_be_moved_between_the_project_and_global(
     window, tmp_path, no_global_modules
 ):
     path = module_file(tmp_path, "moved")
@@ -2775,12 +2782,12 @@ def test_a_module_can_be_moved_between_this_workflow_and_every_one(
     assert not panel.here_action.isEnabled()
     panel.everywhere_action.trigger()
     assert no_global_modules.global_modules() == [path]
-    assert window.workflow.modules == []
+    assert window.project_modules == []
     assert [(r.everywhere, r.status) for r in panel.rows()] == [(True, "loaded")]
     panel.select(path)
     panel.here_action.trigger()
     assert no_global_modules.global_modules() == []
-    assert window.workflow.modules == [path]
+    assert window.project_modules == [path]
 
 
 def test_a_module_saved_in_an_editor_is_loaded_on_coming_back(
@@ -2902,7 +2909,7 @@ def test_new_module_writes_a_file_to_start_from_and_opens_it(
     )
     window.new_module_action.trigger()
     assert opened == [str(target)]
-    assert window.workflow.modules == [str(target)]
+    assert window.project_modules == [str(target)]
     # another test may have left a shout of its own registered
     assert window.modules_panel.rows()[0].components.startswith("countTo, shout")
     assert window.modules_panel.selected() == [str(target)]
@@ -2938,7 +2945,7 @@ def test_modules_declined_on_opening_are_listed_and_can_be_loaded(
 
     def decline(*args, **kwargs):
         # coming back from the question must not load what it asks about
-        allowed_while_asking.append(window.attached_modules())
+        allowed_while_asking.append(window.all_modules())
         return QMessageBox.StandardButton.No
 
     monkeypatch.setattr(QMessageBox, "question", decline)
@@ -2958,11 +2965,11 @@ def test_modules_declined_on_opening_are_listed_and_can_be_loaded(
     assert not panel.load_action.isVisible()
 
 
-def test_a_project_records_the_modules_and_who_uses_them(
+def test_a_project_records_its_modules_and_not_the_global_ones(
     window, tmp_path, monkeypatch, no_global_modules
 ):
     settings = no_global_modules
-    tmp_path = tmp_path.resolve()  # the project compares full, resolved paths
+    tmp_path = tmp_path.resolve()  # the project names full, resolved paths
     shared = module_file(tmp_path, "projectShared")
     own = module_file(tmp_path, "projectOwn")
     (tmp_path / "flows").mkdir()
@@ -2975,67 +2982,86 @@ def test_a_project_records_the_modules_and_who_uses_them(
     window.save_project(project)
     data = json.loads(project.read_text())
     assert data["workflows"] == ["one.tpflow", "two.tpflow"]
-    assert data["modules"] == [
-        {
-            "file": str(Path("..") / "projectShared_module.py"),
-            "used_by": "every workflow",
-        },
-        {"file": str(Path("..") / "projectOwn_module.py"), "used_by": ["one.tpflow"]},
-    ]
+    assert data["modules"] == [str(Path("..") / "projectOwn_module.py")]
+    assert window.project_path == project
+    assert "both" in window.windowTitle()
+    settings.set_global_modules([])
 
     asked = []
 
     def opened(answer):
-        settings.set_global_modules([])
         monkeypatch.setattr(
             QMessageBox, "question", lambda *a, **k: asked.append(a[2]) or answer
         )
         other = MainWindow()
         other.open_file(project)  # asks: confirm_discard is on
-        tabs = {t.name: t.modules_allowed for t in other.tabs_open()}
         other.confirm_discard = False
-        other.close()
-        return tabs
+        return other
 
-    # one question for the whole project, naming both files
-    assert opened(QMessageBox.StandardButton.Yes) == {
-        "one.tpflow": True,
-        "two.tpflow": True,
-    }
+    # one question for the whole project
+    other = opened(QMessageBox.StandardButton.Yes)
     assert len(asked) == 1
-    assert shared in asked[0]
     assert own in asked[0]
-    # every workflow uses the one the project says every workflow uses
-    assert settings.global_modules() == [shared]
+    assert [t.name for t in other.tabs_open()] == ["one.tpflow", "two.tpflow"]
+    assert other.project_modules == other.all_modules() == [own]
+    assert ("segment", "projectOwn") in other.library
+    assert settings.global_modules() == []  # a project leaves the settings alone
+    # one project at a time: another one takes the place of this one
+    (tmp_path / "empty.tpproject").write_text('{"format": 2, "workflows": []}')
+    other.open_file(tmp_path / "empty.tpproject")
+    assert [t.name for t in other.tabs_open()] == ["Untitled"]
+    assert other.project_modules == []
+    assert ("segment", "projectOwn") not in other.library
+    other.close()
 
-    # declined: nothing is loaded, and the workflow's own can be loaded later
+    # declined: listed, not loaded, and the panel can load them later
     del asked[:]
-    assert opened(QMessageBox.StandardButton.No)["one.tpflow"] is False
+    other = opened(QMessageBox.StandardButton.No)
     assert len(asked) == 1
-    assert settings.global_modules() == []
-
-    # a module the project does not name is still asked about
-    data["modules"] = []
-    project.write_text(json.dumps(data))
-    del asked[:]
-    opened(QMessageBox.StandardButton.Yes)
-    assert len(asked) == 1
-    assert "workflow" in asked[0]
-    assert own in asked[0]
+    assert other.project_modules == [own]
+    assert other.all_modules() == []
+    assert [r.declined for r in other.modules_panel.rows()] == [True]
+    other.close()
 
 
-def test_a_tabs_modules_stay_loaded_until_the_tab_closes(
-    window, tmp_path, no_global_modules
-):
+def test_a_projects_modules_work_in_every_tab(window, tmp_path, no_global_modules):
     path = module_file(tmp_path, "tabbed")
     window.attach_modules([path])
     first = window.tab
     window.new_tab()
-    # the other tab does not use it, but the component is still there
-    assert window.modules_panel.rows() == []
-    assert ("segment", "tabbed") in window.library
+    assert [r.path for r in window.modules_panel.rows()] == [path]
+    assert window.all_modules() == [path]
     window.close_tab(first)
+    assert ("segment", "tabbed") in window.library
+    # New Project lets go of them
+    window.new_project_action.trigger()
+    assert window.project_modules == []
+    assert window.modules_panel.rows() == []
     assert ("segment", "tabbed") not in window.library
+
+
+def test_closing_asks_about_project_modules_that_are_not_saved(
+    window, tmp_path, monkeypatch, no_global_modules
+):
+    path = module_file(tmp_path, "unsaved")
+    window.confirm_discard = True
+    asked = []
+    answer = QMessageBox.StandardButton.Cancel
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: asked.append(a[1]) or answer
+    )
+    assert window.close_project()  # nothing to lose: no question
+    assert asked == []
+    window.attach_modules([path])
+    assert not window.close_project()
+    assert asked == ["Unsaved project"]
+    assert window.project_modules == [path]
+    # saved with the project, there is nothing to ask about
+    window.save_project(tmp_path / "kept.tpproject")
+    assert window.close_project()
+    assert asked == ["Unsaved project"]
+    assert window.project_path is None
+    window.confirm_discard = False
 
 
 def test_the_file_named_in_a_components_help_leads_to_its_row(

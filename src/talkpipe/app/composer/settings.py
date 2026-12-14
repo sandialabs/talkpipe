@@ -27,7 +27,7 @@ def _paths(value: object) -> list[str]:
 
 
 def global_modules() -> list[str]:
-    """Extra module files loaded for every workflow."""
+    """The global extra module files: loaded whatever project is open."""
     return _paths(_store().value(_MODULES, []))
 
 

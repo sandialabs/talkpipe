@@ -73,7 +73,7 @@ class ModuleRow:
     """One module file as the panel shows it."""
 
     path: str
-    #: Loaded for every workflow (Settings), not only for the one in front.
+    #: Global (Settings): loaded whatever project is open, not only in this one.
     everywhere: bool
     status: str
     #: The colour of the status mark: a key of ``theme.FIT_COLOURS``.
@@ -81,7 +81,7 @@ class ModuleRow:
     components: str = ""
     #: More about the status, shown when the pointer rests on the row.
     detail: str = ""
-    #: The user declined to load it when the workflow was opened.
+    #: The user declined to load it when the file naming it was opened.
     declined: bool = False
 
 
@@ -93,16 +93,16 @@ class ModulesPanel(QWidget):
     remove_requested = Signal(list)
     edit_requested = Signal(list)
     reload_requested = Signal()
-    #: The files, and whether every workflow is to use them from now on.
+    #: The files, and whether they are to be global from now on.
     scope_requested = Signal(list, bool)
-    #: Load the modules declined when the workflow was opened.
+    #: Load the modules declined when the file naming them was opened.
     load_requested = Signal()
 
     def __init__(self) -> None:
         super().__init__()
         self.setAcceptDrops(True)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["File", "Used by", "Status", "Components"])
+        self.tree.setHeaderLabels(["File", "Scope", "Status", "Components"])
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
@@ -134,20 +134,21 @@ class ModulesPanel(QWidget):
             "by itself whenever you come back to its window.",
         )
         self.everywhere_action = self._action(
-            "Use in Every Workflow",
+            "Make Global",
             lambda: self.scope_requested.emit(self.selected(), True),
-            "Load the selected files for every workflow, not only this one",
+            "Load the selected files whatever project is open (they are kept "
+            "in Settings), not only in this one",
         )
         self.here_action = self._action(
-            "Use in This Workflow Only",
+            "Keep with This Project",
             lambda: self.scope_requested.emit(self.selected(), False),
-            "Save the selected files with this workflow, and stop loading "
-            "them for the others",
+            "Save the selected files with this project, and stop loading "
+            "them in the others",
         )
         self.load_action = self._action(
             "Load",
             self.load_requested.emit,
-            "Load the module files this workflow came with",
+            "Load the module files declined when their file was opened",
         )
         row = QHBoxLayout()
         for action in self.tree.actions():
@@ -180,8 +181,8 @@ class ModulesPanel(QWidget):
         self.tree.clear()
         for row in rows:
             name = row.path.replace("\\", "/").rpartition("/")[2]
-            used_by = "every workflow" if row.everywhere else "this workflow"
-            item = QTreeWidgetItem([name, used_by, row.status, row.components])
+            scope = "global" if row.everywhere else "this project"
+            item = QTreeWidgetItem([name, scope, row.status, row.components])
             item.setData(0, _PATH_ROLE, row.path)
             item.setToolTip(0, row.path)
             item.setIcon(2, theme.dot_icon(theme.FIT_COLOURS[row.shade]))

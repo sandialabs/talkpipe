@@ -462,7 +462,7 @@ def test_the_export_loads_the_modules_from_settings_too(window, tmp_path):
     shared, own = str(tmp_path / "shared.py"), str(tmp_path / "own.py")
     try:
         settings.set_global_modules([shared])
-        window.set_workflow_modules([own])
+        window.set_project_modules([own])
         pane = ex.ExportPane(window.composer)
         window.composer.import_script(LINEAR, replace=True)
         pane.kind.setCurrentText(ex.SHELL)

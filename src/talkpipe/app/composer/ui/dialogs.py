@@ -166,11 +166,12 @@ class SettingsDialog(_ModulesDialog):
 
         extra = QWidget()
         page = QVBoxLayout(extra)
-        page.addWidget(QLabel("<b>Extra modules for every workflow</b>"))
+        page.addWidget(QLabel("<b>Global extra modules</b>"))
         page.addWidget(
             _note(
-                MODULE_HELP + " The components they register appear in the "
-                "component list for every workflow you open."
+                MODULE_HELP + " The ones listed here are global: their "
+                "components appear in the component list whatever project "
+                "is open. A project's own are in the Modules panel."
             )
         )
         self.modules = ModuleList(modules)
@@ -180,7 +181,7 @@ class SettingsDialog(_ModulesDialog):
 
 
 class RunConfigDialog(_ModulesDialog):
-    """Run with config: the extra modules this workflow needs."""
+    """Run with config: the extra modules this project needs."""
 
     def __init__(
         self, modules: list[str], everywhere: list[str], parent: QWidget | None = None
@@ -189,11 +190,11 @@ class RunConfigDialog(_ModulesDialog):
         self.setWindowTitle("Run with Config")
         self.resize(620, 400)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("<b>Extra modules for this workflow</b>"))
+        layout.addWidget(QLabel("<b>Extra modules for this project</b>"))
         layout.addWidget(
             _note(
-                MODULE_HELP + " The list is saved with the workflow and used "
-                "by Run and Serve from now on."
+                MODULE_HELP + " The list is saved with the project (File ▸ "
+                "Save Project) and used by every open workflow from now on."
             )
         )
         self.modules = ModuleList(modules)
@@ -201,7 +202,7 @@ class RunConfigDialog(_ModulesDialog):
         if everywhere:
             layout.addWidget(
                 _note(
-                    "Also loaded, from Edit ▸ Settings (every workflow): "
+                    "Also loaded, from Edit ▸ Settings (global): "
                     + ", ".join(everywhere)
                 )
             )

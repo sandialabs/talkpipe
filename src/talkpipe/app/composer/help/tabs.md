@@ -28,13 +28,14 @@ one workflow can be served while you run another.
 
 ## Projects
 
-**File ▸ Save Project** saves the list of open workflows as a `.tpproject`
-file (save each workflow first), with the module files in use and who uses
-each. Open it like a workflow and every workflow in it opens in a tab; the
-composer asks once before loading the project's modules.
+The open workflows and the project's module files are one **project**.
+**File ▸ Save Project** saves both lists as a `.tpproject` file (save each
+workflow first), with paths relative to its folder. Opening one replaces
+what is open, asking before loading its modules. **File ▸ New
+Project** starts empty.
 
-The project names the files relative to its own folder, so the folder can
-be moved or shared.
+A module works in every open workflow. It is the project's or *global*
+(kept in Settings): see the **Modules** panel.
 
 See also [Running and serving](topic:running) and
 [Recipes, saving and export](topic:sharing).

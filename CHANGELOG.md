@@ -2,16 +2,25 @@
 
 ## Unreleased
 
-- **The Composer's tab groups are now projects, and a project records the
-  modules in use.** File ▸ Save Project (it was Save Tab Group) writes a
-  `.tpproject` file: the open workflows, as before, and the module files in
-  use, each with who uses it (`"used_by": "every workflow"`, or the list of
-  workflows). Opening a project asks once before loading its modules
-  instead of once per workflow, and with a yes adds the ones marked for
-  every workflow to Settings ▸ Extra modules. Paths are relative to the
-  project's folder. `MainWindow.save_group` and `save_group_dialog` are now
-  `save_project` and `save_project_dialog`; a `.tpgroup` file from an
-  earlier pre-release still opens.
+- **The Composer's tab groups are now projects, and module files belong
+  to the project instead of to single workflows.** A module that is loaded
+  works in every open workflow. It is either global (Settings ▸ Extra
+  modules, loaded whatever project is open) or the project's: the Modules
+  panel shows which as its scope, with **Make Global** and **Keep with
+  This Project** to move a file. File ▸ Save Project (it was Save Tab
+  Group) writes a `.tpproject` file: the open workflows, as before, and
+  the project's module files (`"modules": ["my_segments.py"]`), with paths
+  relative to the project's folder. One project is open at a time: opening
+  one closes what is open and asks once before loading its modules, File ▸
+  New Project starts an empty one, and closing a project whose module list
+  has changed asks whether to save it. A `.tpflow` file no longer names
+  module files; one from an earlier pre-release that does hands them to
+  the open project when opened. Run with Config edits the project's list.
+  `MainWindow.save_group` and `save_group_dialog` are now `save_project`
+  and `save_project_dialog`, `set_workflow_modules` is
+  `set_project_modules`, and plugins read the loaded module files with
+  `Composer.modules()`; a `.tpgroup` file from an earlier pre-release
+  still opens.
 - **The module file that the Composer's New Module writes is fully
   annotated.** Its segment and source declare the items they take and emit
   (`Iterable[Any]` in, `Iterator[str]` and `Iterator[int]` out) and describe
@@ -20,13 +29,13 @@
 - **The ChatterLang Composer has a Modules panel for components of your
   own, and loads a module file again when you come back from your editor.**
   The panel (a tab beside Workflow, Ctrl+4) lists the module files in use,
-  whether this workflow or every workflow uses each, its status and the
+  the scope of each (global, or this project), its status and the
   components it registers. **New…** (also File ▸ New Module) writes a file
   with a segment and a source to start from, attaches it and opens it in the
   computer's editor for Python files; **Attach…** takes several existing
   files at once, as does dropping `.py` files on the panel; **Remove**,
-  **Edit**, **Reload** and moving a file between this workflow and every
-  workflow are there too. The composer has no editor of its own: save the
+  **Edit**, **Reload** and moving a file between this project and the
+  global list are there too. The composer has no editor of its own: save the
   file in yours, switch back, and the component list, the parameter forms
   and the fit marks follow, with the status bar saying what was loaded. A
   component the file no longer registers now leaves the list (it used to
@@ -36,7 +45,7 @@
   loading is shown as out of sync wherever its components appear: its last
   good version stays usable on the canvas, while Run and Serve, which read
   the file itself, fail until it loads again. Modules declined when a
-  workflow was opened are listed as not loaded, with **Load** to load them.
+  file naming them was opened are listed as not loaded, with **Load** to load them.
   Run with Config and Settings ▸ Extra modules work as before. For this the
   component registries gained `remove(name)`.
 - **New: `fileInfo` emits a file's metadata without reading it.** Each path

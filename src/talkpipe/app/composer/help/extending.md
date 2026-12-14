@@ -32,7 +32,7 @@ Save the code in a `.py` file and **Attach…** it in the **Modules** panel
 Edit the file in your own editor, save, and come back: the composer loads
 it again. A file that stops loading is **out of sync**: its last good
 components stay, but Run fails until it is fixed. The composer asks before
-loading a module that came with a workflow.
+loading a module that came with a project.
 
 Outside the composer the same file goes to
 `chatterlang_script --load-module my_segments.py`.
