@@ -27,8 +27,8 @@ On a Mac, Ctrl is the Command key.
   mouse wheel, or a trackpad pinch
 - **Ctrl+0** Actual size
 - **Ctrl+9** Fit the whole workflow
-- **Ctrl+1**, **Ctrl+2**, **Ctrl+3** Show or hide Components, Selected step,
-  Workflow
+- **Ctrl+1**, **Ctrl+2**, **Ctrl+3**, **Ctrl+4** Show or hide Components,
+  Selected step, Workflow, Modules
 
 ## Files and help
 

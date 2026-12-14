@@ -159,6 +159,22 @@ class HybridRegistry(Generic[T]):
             f"{getattr(cls, '__module__', '?')}.{getattr(cls, '__name__', cls)}"
         )
 
+    def remove(self, name: str) -> bool:
+        """
+        Forget the component registered under ``name``.
+
+        For a tool that loads and unloads module files while it runs (the
+        composer). Only the registration goes: an entry point of that name
+        is not imported a second time, so to put back a component this one
+        had replaced, ``register`` it again.
+
+        Returns:
+            Whether a component was registered under the name.
+        """
+        with self._lock:
+            self._attempted_loads.discard(name)
+            return self._registry.pop(name, None) is not None
+
     def get(self, name: str) -> T:
         """
         Get a component by name, using entry points as fallback.

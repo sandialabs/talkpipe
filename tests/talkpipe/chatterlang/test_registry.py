@@ -383,3 +383,15 @@ class TestDeprecatedAliases:
         assert "addToLancDB" not in names
         assert "fileToText" not in names
         assert "readFile" in names
+
+
+def test_remove_forgets_a_registration_and_register_puts_one_back():
+    found = registry.HybridRegistry[type]()
+    first, second = type("First", (), {}), type("Second", (), {})
+    found.register(first, "thing")
+    found.register(second, "thing")  # replaces the first
+    assert found.remove("thing") is True
+    assert "thing" not in found.all
+    assert found.remove("thing") is False
+    found.register(first, "thing")
+    assert found.get("thing") is first

@@ -7,11 +7,12 @@ import html
 import json
 import os
 import re
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Generic, TypeVar, cast
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -80,6 +81,7 @@ from talkpipe.app.composer.ui.dialogs import (
 from talkpipe.app.composer.ui.environment import used_keys
 from talkpipe.app.composer.ui.help import HelpWindow
 from talkpipe.app.composer.ui.inspector import Inspector
+from talkpipe.app.composer.ui.modules import MODULE_TEMPLATE, ModuleRow, ModulesPanel
 from talkpipe.app.composer.ui.palette import Palette, suggestion_text
 
 FILE_FILTER = "talkpipe workflows (*.tpflow);;All files (*)"
@@ -90,6 +92,12 @@ SCRIPT_FILTER = "ChatterLang scripts (*.script);;All files (*)"
 RUN_MARKS = {"run": "▶ ", "serve": "⇄ "}
 _NODE_ROLE = Qt.ItemDataRole.UserRole
 _VARIABLE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+MODULE_SAVE_FILTER = "Python files (*.py)"
+#: What an out-of-sync module means for the user, wherever one is reported.
+OUT_OF_SYNC = (
+    "The components listed are from the last time it loaded; Run and Serve "
+    "read the file itself, and fail until it loads again."
+)
 
 
 def _mono() -> QFont:
@@ -429,6 +437,7 @@ class MainWindow(QMainWindow):
         self.dashboards.removeWidget(tab.dashboard)
         for gone in (tab.view, tab.run_page, tab.dashboard, tab.runner):
             gone.deleteLater()
+        self.reload_library(force=False)  # its modules are no longer in use
         return True
 
     def rename_tab(self, name: str) -> None:
@@ -526,6 +535,19 @@ class MainWindow(QMainWindow):
         bottom = self._dock(
             "Workflow", self.tabs, Qt.DockWidgetArea.BottomDockWidgetArea
         )
+        self.modules_panel = ModulesPanel()
+        self.modules_panel.new_requested.connect(self.new_module_dialog)
+        self.modules_panel.attach_requested.connect(self.attach_modules)
+        self.modules_panel.remove_requested.connect(self.detach_modules)
+        self.modules_panel.edit_requested.connect(self.edit_modules)
+        self.modules_panel.reload_requested.connect(self.reload_library)
+        self.modules_panel.scope_requested.connect(self.move_modules)
+        self.modules_panel.load_requested.connect(self.load_declined_modules)
+        modules = self._dock(
+            "Modules", self.modules_panel, Qt.DockWidgetArea.BottomDockWidgetArea
+        )
+        self.tabifyDockWidget(bottom, modules)
+        bottom.raise_()
         self.resizeDocks([bottom], [210], Qt.Orientation.Vertical)
 
     def _action(
@@ -638,6 +660,11 @@ class MainWindow(QMainWindow):
             self.serve_settings_dialog,
             tip="Choose the fields of the served form and its title",
         )
+        self.new_module_action = self._action(
+            "New Module…",
+            self.new_module_dialog,
+            tip="Start a file of components of your own and use it in this workflow",
+        )
         self.settings_action = self._action(
             "Settings…",
             self.settings_dialog,
@@ -709,6 +736,7 @@ class MainWindow(QMainWindow):
             self.save_group_action,
             self.import_action,
             self.export_action,
+            self.new_module_action,
             self.rename_action,
             self.close_tab_action,
         ):
@@ -768,6 +796,13 @@ class MainWindow(QMainWindow):
         #: Which workflows are running, whatever tab is in front.
         self.running = QLabel()
         self.statusBar().addPermanentWidget(self.running)
+        #: Stays for as long as a module file is out of sync.
+        self.out_of_sync = QLabel()
+        self.out_of_sync.setStyleSheet(
+            f"color: {theme.FIT_COLOURS['no']}; font-weight: bold"
+        )
+        self.out_of_sync.setToolTip(OUT_OF_SYNC)
+        self.statusBar().addPermanentWidget(self.out_of_sync)
         self.statusBar().showMessage("Ready")
 
     def _menu_button(self, action: QAction, extra: QAction) -> QToolButton:
@@ -802,14 +837,30 @@ class MainWindow(QMainWindow):
         picker = Palette(list(self.library.values()))
         picker.activated.connect(self._on_palette_activated)
         picker.direction_changed.connect(self._on_list_direction)
+        picker.module_clicked.connect(self.show_module)
         # room for the legend from the start: it appears with the first
         # selection and must not widen the panel then
         picker.setMinimumWidth(picker.legend.sizeHint().width() + 12)
         return picker
 
-    def reload_library(self) -> None:
-        """Load the extra modules and list the components again."""
-        self.module_problems = components.load_modules(self.all_modules())
+    def attached_modules(self) -> list[str]:
+        """Every module file to have loaded: the ones from Settings, then
+        those of the workflow in each tab."""
+        own = [
+            module
+            for tab in self._tabs.values()
+            if tab.modules_allowed
+            for module in tab.scene.workflow.modules
+        ]
+        return list(dict.fromkeys([*settings.global_modules(), *own]))
+
+    def reload_library(self, force: bool = True) -> None:
+        """Load the extra modules as their files are now and list the
+        components again; without ``force``, only if a file has changed."""
+        touched = components.sync_modules(self.attached_modules())
+        self.module_problems = components.module_problems()
+        if not (touched or force):
+            return
         self.library = self._load_library()
         self._forget_checks()  # a module's test may have changed with its code
         old = self.picker
@@ -819,8 +870,157 @@ class MainWindow(QMainWindow):
         self._shown_node = None  # the form may have gained or lost rows
         self.refresh()
         self.start_plugins()  # a module just loaded may have registered one
-        if self.module_problems:
-            self._say("Some extra modules could not be loaded: see Problems")
+        said, failed = [], False
+        for module in touched:
+            if components.module_for(module.path) is not module:
+                continue  # unloaded
+            if module.error:
+                failed = True
+                said.append(f"{module.name} could not be loaded: see Problems")
+                continue
+            names = ", ".join(sorted(name for _kind, name in module.provides))
+            said.append(f"{module.name} loaded: {names or 'no components'}")
+            said += [
+                f'{module.name} replaces {module.replaces(kind, name)} "{name}"'
+                for kind, name in module.replaced
+            ]
+        if said:
+            self._say("; ".join(said))
+        if failed:
+            self.tabs.setCurrentWidget(self.problems)
+            self.docks["Workflow"].raise_()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        # back from the editor: a module file saved there is loaded again
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self.reload_library(force=False)
+
+    def _set_modules(self, everywhere: list[str], own: list[str]) -> None:
+        """The module files for every workflow, and this workflow's own."""
+        if everywhere != settings.global_modules():
+            settings.set_global_modules(everywhere)
+        if own != self.workflow.modules:
+            self._save_setting("modules", own)
+        self.reload_library()
+
+    def attach_modules(self, paths: list[str], everywhere: bool = False) -> None:
+        """Use module files: in this workflow, or in every one."""
+        shared, own = settings.global_modules(), self.workflow.modules
+        if everywhere:
+            shared = list(dict.fromkeys([*shared, *paths]))
+        else:
+            own = list(dict.fromkeys([*own, *(p for p in paths if p not in shared)]))
+        self._set_modules(shared, own)
+
+    def detach_modules(self, paths: list[str]) -> None:
+        """Stop using module files. The files themselves are left alone."""
+        self._set_modules(
+            [p for p in settings.global_modules() if p not in paths],
+            [p for p in self.workflow.modules if p not in paths],
+        )
+
+    def move_modules(self, paths: list[str], everywhere: bool) -> None:
+        """Have every workflow use module files, or this one only."""
+        shared = [p for p in settings.global_modules() if p not in paths]
+        own = [p for p in self.workflow.modules if p not in paths]
+        if everywhere:
+            shared += paths
+        else:
+            own += paths
+        self._set_modules(shared, own)
+
+    def load_declined_modules(self) -> None:
+        """Load the modules declined when this workflow was opened."""
+        self.modules_allowed = True
+        self.reload_library()
+
+    def new_module(self, path: str | Path) -> None:
+        """Write a module file to start from, use it in this workflow and
+        open it in an editor."""
+        target = Path(path)
+        if not target.suffix:
+            target = target.with_suffix(".py")
+        try:
+            target.write_text(MODULE_TEMPLATE, encoding="utf-8")
+        except OSError as e:
+            QMessageBox.warning(
+                self,
+                "Could not save",
+                f"Could not write {target.name}: {e.strerror or e}",
+            )
+            return
+        self.attach_modules([str(target)])
+        self.show_module(str(target))
+        self.edit_modules([str(target)])
+
+    def new_module_dialog(self) -> None:
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, "New module", "my_segments.py", MODULE_SAVE_FILTER
+        )
+        if chosen:
+            self.new_module(chosen)
+
+    def edit_modules(self, paths: list[str]) -> None:
+        """Open module files in this computer's editor for Python files."""
+        for path in paths:
+            target = Path(path).expanduser()
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
+                self._say(
+                    f"No application opened {target.name}: open {target} in "
+                    "an editor yourself."
+                )
+
+    def show_module(self, path: str) -> None:
+        """Bring the Modules panel forward, on one file's row."""
+        self.docks["Modules"].show()
+        self.docks["Modules"].raise_()
+        self.modules_panel.select(path)
+
+    def _module_rows(self) -> list[ModuleRow]:
+        shared = settings.global_modules()
+        rows = []
+        for path in dict.fromkeys([*shared, *self.workflow.modules]):
+            module = components.module_for(path)
+            declined = path not in shared and not self.modules_allowed
+            status, shade, detail = "not loaded", "unknown", ""
+            if declined:
+                status = "not loaded (declined)"
+                detail = (
+                    "You chose not to load the modules this workflow came "
+                    "with. Load loads them."
+                )
+            elif module is not None and not module.error:
+                status, shade = "loaded", "yes"
+            elif module is not None:
+                shade, detail = "no", module.error
+                if module.status == "out of sync":
+                    loaded = time.strftime("%H:%M", time.localtime(module.loaded_at))
+                    status = f"out of sync (last loaded {loaded})"
+                    detail = f"{module.error}. {OUT_OF_SYNC}"
+            names = []
+            provided = module.provides if module else {}
+            for kind, name in sorted(provided, key=lambda key: key[1].lower()):
+                replaced = module.replaces(kind, name) if module else ""
+                names.append(f"{name} (replaces {replaced})" if replaced else name)
+            rows.append(
+                ModuleRow(
+                    path,
+                    path in shared,
+                    status,
+                    shade,
+                    ", ".join(names),
+                    detail,
+                    declined,
+                )
+            )
+        return rows
+
+    def _show_modules(self) -> None:
+        self.modules_panel.show_rows(self._module_rows())
+        stale = [m.name for m in components.modules() if m.status == "out of sync"]
+        self.out_of_sync.setText("Out of sync: " + ", ".join(stale) if stale else "")
+        self.out_of_sync.setVisible(bool(stale))
 
     def apply_settings(self, modules: list[str]) -> None:
         settings.set_global_modules(modules)
@@ -875,6 +1075,9 @@ class MainWindow(QMainWindow):
         if not names:
             return
         if self.confirm_discard:
+            # not while the question is open: coming back from it loads
+            # whatever is allowed
+            self.modules_allowed = False
             answer = QMessageBox.question(
                 self,
                 "Load this workflow's modules?",
@@ -884,9 +1087,10 @@ class MainWindow(QMainWindow):
                 "and whenever the workflow runs. Load them?",
             )
             if answer != QMessageBox.StandardButton.Yes:
-                self.modules_allowed = False
-                self._say("Modules not loaded. Run ▸ Run with Config loads them later.")
+                self._say("Modules not loaded. The Modules panel loads them later.")
+                self.refresh()
                 return
+            self.modules_allowed = True
         self.reload_library()
 
     # -- the served form ---------------------------------------------------
@@ -1113,8 +1317,20 @@ class MainWindow(QMainWindow):
                     chain[0].id,
                     "possible",
                 )
-        for problem in self.module_problems:
-            self._problem(f"Extra module not loaded: {problem}")
+        for module in components.modules():
+            if module.status == "out of sync":
+                self._problem(
+                    f"{module.name} is out of sync: {module.error}. {OUT_OF_SYNC}"
+                )
+            elif module.error:
+                self._problem(f"Extra module not loaded: {module.path}: {module.error}")
+            for kind, name in module.replaced:
+                # a note: replacing a component is allowed
+                self._problem(
+                    f'{module.name} replaces {module.replaces(kind, name)} "{name}"',
+                    shade="possible",
+                )
+        self._show_modules()
         for info in self.plugins:
             if info.error:
                 self._problem(f"Plugin {info.name} {info.error}")
@@ -1160,6 +1376,12 @@ class MainWindow(QMainWindow):
                 "step's parameters."
                 for name in missing
             )
+            if component.out_of_sync:
+                notes.append(
+                    f"{Path(component.module).name} no longer loads, so this "
+                    "is its last good version. Run and Serve fail until the "
+                    "file loads again."
+                )
             # a component that takes **kwargs accepts any parameter name
             if not component.accepts_extra:
                 notes.extend(
@@ -1342,6 +1564,7 @@ class MainWindow(QMainWindow):
             self._restoring = False
         if selected is not None:
             self.scene.select(selected.id)
+        self.reload_library(force=False)  # the change may have been to its modules
 
     def undo(self) -> None:
         """Take back the last change to the workflow."""

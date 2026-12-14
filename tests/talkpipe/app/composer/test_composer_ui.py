@@ -1,11 +1,21 @@
 """The window, driven without a display."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtCore import (
+    QEvent,
+    QEventLoop,
+    QMimeData,
+    QPoint,
+    QPointF,
+    Qt,
+    QTimer,
+    QUrl,
+)
+from PySide6.QtGui import QColor, QDropEvent, QPainter, QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
@@ -1146,7 +1156,12 @@ def test_serving_uses_the_form(window, tmp_path):
 def test_panels_can_be_hidden_to_make_room(window, app):
     window.show()
     app.processEvents()
-    assert list(window.docks) == ["Components", "Selected step", "Workflow"]
+    assert list(window.docks) == [
+        "Components",
+        "Selected step",
+        "Workflow",
+        "Modules",
+    ]
     toggle = window.docks["Components"].toggleViewAction()
     assert toggle.shortcut().toString() == "Ctrl+1"
     width = window.view.width()
@@ -2667,3 +2682,296 @@ def test_the_source_field_comes_before_the_model_field(window):
         window.scene.select(step.id)
         fields = list(window.inspector.editors)
         assert fields.index("source") == fields.index("model") - 1, name
+
+
+# -- the Modules panel -------------------------------------------------------
+
+
+def later(path, seconds=10):
+    """Make a file look changed ``seconds`` after it was."""
+    stamp = Path(path).stat().st_mtime + seconds
+    os.utime(path, (stamp, stamp))
+
+
+def come_back(window, monkeypatch):
+    """The user returns to the window from another application."""
+    monkeypatch.setattr(window, "isActiveWindow", lambda: True)
+    QApplication.sendEvent(window, QEvent(QEvent.Type.ActivationChange))
+
+
+def problem_texts(window):
+    return [window.problems.item(i).text() for i in range(window.problems.count())]
+
+
+@pytest.fixture
+def no_global_modules():
+    from talkpipe.app.composer import settings
+
+    settings.set_global_modules([])
+    yield settings
+    settings.set_global_modules([])
+
+
+def test_the_modules_panel_attaches_several_files_and_removes_them(
+    window, tmp_path, monkeypatch, no_global_modules
+):
+    assert "Modules" in window.docks
+    one, two = module_file(tmp_path, "panelOne"), module_file(tmp_path, "panelTwo")
+    panel = window.modules_panel
+    assert panel.rows() == []
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileNames", lambda *a, **k: ([one, two], "")
+    )
+    panel.attach_action.trigger()
+    assert window.workflow.modules == [one, two]
+    assert [(r.path, r.everywhere, r.status, r.components) for r in panel.rows()] == [
+        (one, False, "loaded", "panelOne"),
+        (two, False, "loaded", "panelTwo"),
+    ]
+    assert "panelOne" in window.picker.visible_names("segment")
+    assert "panelOne_module.py loaded: panelOne" in window.statusBar().currentMessage()
+    # nothing selected: nothing to remove
+    assert not panel.remove_action.isEnabled()
+    panel.select(one)
+    assert panel.remove_action.isEnabled()
+    panel.remove_action.trigger()
+    assert window.workflow.modules == [two]
+    assert [r.path for r in panel.rows()] == [two]
+    assert ("segment", "panelOne") not in window.library
+    assert Path(one).exists()  # the file is the user's
+
+
+def test_files_dropped_on_the_modules_panel_are_attached(
+    window, tmp_path, no_global_modules
+):
+    path = module_file(tmp_path, "dropped")
+    data = QMimeData()
+    data.setUrls(
+        [QUrl.fromLocalFile(path), QUrl.fromLocalFile(str(tmp_path / "a.txt"))]
+    )
+    window.modules_panel.dropEvent(
+        QDropEvent(
+            QPointF(5, 5),
+            Qt.DropAction.CopyAction,
+            data,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+    )
+    assert window.workflow.modules == [path]
+
+
+def test_a_module_can_be_moved_between_this_workflow_and_every_one(
+    window, tmp_path, no_global_modules
+):
+    path = module_file(tmp_path, "moved")
+    window.attach_modules([path])
+    panel = window.modules_panel
+    panel.select(path)
+    assert panel.everywhere_action.isEnabled()
+    assert not panel.here_action.isEnabled()
+    panel.everywhere_action.trigger()
+    assert no_global_modules.global_modules() == [path]
+    assert window.workflow.modules == []
+    assert [(r.everywhere, r.status) for r in panel.rows()] == [(True, "loaded")]
+    panel.select(path)
+    panel.here_action.trigger()
+    assert no_global_modules.global_modules() == []
+    assert window.workflow.modules == [path]
+
+
+def test_a_module_saved_in_an_editor_is_loaded_on_coming_back(
+    window, tmp_path, monkeypatch, no_global_modules
+):
+    path = module_file(tmp_path, "edited")
+    window.attach_modules([path])
+    step = window.scene.add_component("segment", "edited")
+    window.scene.select(step.id)
+    assert "suffix" in window.inspector.editors
+    picker = window.picker
+    come_back(window, monkeypatch)
+    assert window.picker is picker  # nothing changed: nothing rebuilt
+    Path(path).write_text(
+        MODULE.format(name="edited").replace("suffix", "ending")
+        + MODULE.format(name="editedToo")
+    )
+    later(path)
+    come_back(window, monkeypatch)
+    assert ("segment", "editedToo") in window.library
+    assert "ending" in window.inspector.editors
+    assert "suffix" not in window.inspector.editors
+    assert (
+        "edited_module.py loaded: edited, editedToo"
+        in window.statusBar().currentMessage()
+    )
+    # a component the file no longer has is an unknown one on the canvas
+    Path(path).write_text(MODULE.format(name="editedToo"))
+    later(path, 20)
+    come_back(window, monkeypatch)
+    assert ("segment", "edited") not in window.library
+    assert any("'edited' is not a segment" in t for t in problem_texts(window))
+
+
+def test_replacing_a_component_is_a_prominent_note_not_an_error(
+    window, tmp_path, no_global_modules
+):
+    from talkpipe.app.composer.ui import theme
+
+    path = module_file(tmp_path, "print")
+    source, _ = chain(window, "echo", "print")
+    source.params["data"] = "hi"
+    window.attach_modules([path])
+    note = 'print_module.py replaces the built-in segment "print"'
+    assert note in window.statusBar().currentMessage()
+    listed = window.problems.findItems(note, Qt.MatchFlag.MatchExactly)
+    assert len(listed) == 1
+    amber = theme.dot_icon(theme.FIT_COLOURS["possible"]).cacheKey()
+    assert listed[0].icon().cacheKey() == amber
+    assert window.modules_panel.rows()[0].components == (
+        "print (replaces the built-in segment)"
+    )
+    assert "print (replaces the built-in segment)" in [
+        item.text(0) for item in window.picker._items.values()
+    ]
+    component = window.library[("segment", "print")]
+    assert "Replaces the built-in segment" in window.picker.help_html(component)
+    # the only thing said about it: nothing is wrong with the workflow
+    assert problem_texts(window) == [note]
+    window.detach_modules([path])
+    assert window.library[("segment", "print")].replaces == ""
+    assert note not in problem_texts(window)
+
+
+def test_a_module_that_stops_loading_is_shown_as_out_of_sync(
+    window, tmp_path, monkeypatch, no_global_modules
+):
+    path = module_file(tmp_path, "stale")
+    window.attach_modules([path])
+    step = window.scene.add_component("segment", "stale")
+    assert not window.out_of_sync.text()
+    Path(path).write_text(
+        MODULE.format(name="stale") + "\nraise RuntimeError('typo')\n"
+    )
+    later(path)
+    come_back(window, monkeypatch)
+    # the last good version is still there to work with
+    assert ("segment", "stale") in window.library
+    row = window.modules_panel.rows()[0]
+    assert row.status.startswith("out of sync (last loaded ")
+    assert "typo" in row.detail
+    assert "Run and Serve read the file itself" in row.detail
+    assert window.out_of_sync.text() == "Out of sync: stale_module.py"
+    assert not window.out_of_sync.isHidden()
+    texts = problem_texts(window)
+    assert any(
+        t.startswith("stale_module.py is out of sync: RuntimeError: typo")
+        for t in texts
+    )
+    assert any(t.startswith("stale: stale_module.py no longer loads") for t in texts)
+    assert window.tabs.currentWidget() is window.problems
+    assert "could not be loaded" in window.statusBar().currentMessage()
+    assert "stale (out of sync)" in [
+        item.text(0) for item in window.picker._items.values()
+    ]
+    assert window.scene.items_by_id[step.id].severity == "possible"
+    # fixed: nothing left of it
+    Path(path).write_text(MODULE.format(name="stale"))
+    later(path, 20)
+    come_back(window, monkeypatch)
+    assert window.modules_panel.rows()[0].status == "loaded"
+    assert window.out_of_sync.isHidden()
+    assert problem_texts(window) == []
+
+
+def test_new_module_writes_a_file_to_start_from_and_opens_it(
+    window, tmp_path, monkeypatch, no_global_modules
+):
+    opened = []
+    monkeypatch.setattr(
+        "talkpipe.app.composer.ui.main_window.QDesktopServices.openUrl",
+        lambda url: opened.append(url.toLocalFile()) or True,
+    )
+    target = tmp_path / "my_segments.py"
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda *a, **k: (str(target.with_suffix("")), ""),
+    )
+    window.new_module_action.trigger()
+    assert opened == [str(target)]
+    assert window.workflow.modules == [str(target)]
+    # another test may have left a shout of its own registered
+    assert window.modules_panel.rows()[0].components.startswith("countTo, shout")
+    assert window.modules_panel.selected() == [str(target)]
+    # what it offers runs as it is
+    source = window.scene.add_component("source", "countTo")
+    shout = window.scene.add_component("segment", "shout", None, source.id)
+    window.scene.add_component("segment", "print", None, shout.id)
+    assert [t for t in problem_texts(window) if "replaces" not in t] == []
+    window.run()
+    wait_for_runner(window)
+    assert window.output.toPlainText().split() == ["1!", "2!", "3!"]
+    # Edit opens the selected file again
+    window.modules_panel.edit_action.trigger()
+    assert opened == [str(target)] * 2
+
+
+def test_modules_declined_on_opening_are_listed_and_can_be_loaded(
+    window, tmp_path, monkeypatch, no_global_modules
+):
+    path = module_file(tmp_path, "declined")
+    saved = tmp_path / "flow.tpflow"
+    saved.write_text(
+        json.dumps(
+            {"format": 1, "nodes": [], "links": [], "settings": {"modules": [path]}}
+        )
+    )
+    window.confirm_discard = True
+    allowed_while_asking = []
+
+    def decline(*args, **kwargs):
+        # coming back from the question must not load what it asks about
+        allowed_while_asking.append(window.attached_modules())
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(QMessageBox, "question", decline)
+    window.load(saved)
+    window.confirm_discard = False
+    assert allowed_while_asking == [[]]
+    panel = window.modules_panel
+    assert [(r.status, r.declined) for r in panel.rows()] == [
+        ("not loaded (declined)", True)
+    ]
+    assert panel.load_action.isVisible()
+    come_back(window, monkeypatch)
+    assert ("segment", "declined") not in window.library
+    panel.load_action.trigger()
+    assert ("segment", "declined") in window.library
+    assert panel.rows()[0].status == "loaded"
+    assert not panel.load_action.isVisible()
+
+
+def test_a_tabs_modules_stay_loaded_until_the_tab_closes(
+    window, tmp_path, no_global_modules
+):
+    path = module_file(tmp_path, "tabbed")
+    window.attach_modules([path])
+    first = window.tab
+    window.new_tab()
+    # the other tab does not use it, but the component is still there
+    assert window.modules_panel.rows() == []
+    assert ("segment", "tabbed") in window.library
+    window.close_tab(first)
+    assert ("segment", "tabbed") not in window.library
+
+
+def test_the_file_named_in_a_components_help_leads_to_its_row(
+    window, tmp_path, no_global_modules
+):
+    path = module_file(tmp_path, "linked")
+    window.attach_modules([path])
+    window.picker.show_component("segment", "linked")
+    assert path in window.picker.help.toHtml()
+    window.modules_panel.select("")
+    window.picker.help.anchorClicked.emit(QUrl("#module"))
+    assert window.modules_panel.selected() == [path]

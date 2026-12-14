@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **The ChatterLang Composer has a Modules panel for components of your
+  own, and loads a module file again when you come back from your editor.**
+  The panel (a tab beside Workflow, Ctrl+4) lists the module files in use,
+  whether this workflow or every workflow uses each, its status and the
+  components it registers. **New…** (also File ▸ New Module) writes a file
+  with a segment and a source to start from, attaches it and opens it in the
+  computer's editor for Python files; **Attach…** takes several existing
+  files at once, as does dropping `.py` files on the panel; **Remove**,
+  **Edit**, **Reload** and moving a file between this workflow and every
+  workflow are there too. The composer has no editor of its own: save the
+  file in yours, switch back, and the component list, the parameter forms
+  and the fit marks follow, with the status bar saying what was loaded. A
+  component the file no longer registers now leaves the list (it used to
+  stay until the composer restarted). A module that replaces an existing
+  component is pointed out as a note under Problems and marked in the list,
+  and removing the module puts the original back. A module that stops
+  loading is shown as out of sync wherever its components appear: its last
+  good version stays usable on the canvas, while Run and Serve, which read
+  the file itself, fail until it loads again. Modules declined when a
+  workflow was opened are listed as not loaded, with **Load** to load them.
+  Run with Config and Settings ▸ Extra modules work as before. For this the
+  component registries gained `remove(name)`.
 - **New: `fileInfo` emits a file's metadata without reading it.** Each path
   it receives (a string or a `Path`, or with `field=` an item holding one)
   becomes a `FileInfo` with `path`, `name`, `size` in bytes, `modified` (an

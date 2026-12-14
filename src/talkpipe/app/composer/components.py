@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import time
 import warnings
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
@@ -81,6 +82,13 @@ class Component:
     #: "asks" when it asks the user something as it runs, "shows" when it
     #: shows them something (``talkpipe.pipe.interact``); else empty.
     interacts: str = ""
+    #: The extra module file it comes from; empty for an installed one.
+    module: str = ""
+    #: What it took the place of ("the built-in segment"), if anything.
+    replaces: str = ""
+    #: Why its module file no longer loads: what is listed is then the
+    #: file's last good version, not what Run would use.
+    out_of_sync: str = ""
 
     def param(self, name: str) -> Param | None:
         return next((p for p in self.params if p.name == name), None)
@@ -178,6 +186,16 @@ def _check_params(name: str, kind: Registered) -> tuple[str, ...] | None:
     return None if found is None else tuple(found)
 
 
+def _from_module(kind: Registered, name: str) -> tuple[str, str, str]:
+    """The ``module``, ``replaces`` and ``out_of_sync`` of a component."""
+    registered = _registries()[kind].all.get(name)
+    for module in _modules.values():
+        # two files may provide the name: the one registered now
+        if registered is not None and module.provides.get((kind, name)) is registered:
+            return module.path, module.replaces(kind, name), module.error
+    return "", "", ""
+
+
 @lru_cache(maxsize=1)
 def load_components() -> tuple[Component, ...]:
     """Every source and segment registered with talkpipe, plugins included.
@@ -229,6 +247,7 @@ def load_components() -> tuple[Component, ...]:
                     item.accepts_extra,
                     _check_params(name, kind),
                     interacts,
+                    *_from_module(kind, name),
                 )
     return tuple(sorted(found.values(), key=lambda c: (c.kind, c.name.lower())))
 
@@ -439,40 +458,181 @@ def analyse(script: str) -> Analysis:
     return Analysis(stages, issues, emitted)
 
 
-_loaded_modules: dict[str, float] = {}
+@dataclass
+class Module:
+    """An extra module file and what became of loading it."""
+
+    path: str
+    #: When the file was last changed, as of the last attempt to load it;
+    #: None when it was not there.
+    stamp: float | None = None
+    #: When it last loaded (``time.time()``); 0 if it never has.
+    loaded_at: float = 0.0
+    #: Why the last attempt failed; empty when what is listed is the file.
+    error: str = ""
+    #: What it registered when it last loaded, by (kind, name).
+    provides: dict[tuple[Registered, str], Any] = field(default_factory=dict)
+    #: What was registered under some of those names before it.
+    replaced: dict[tuple[Registered, str], Any] = field(default_factory=dict)
+
+    @property
+    def name(self) -> str:
+        return Path(self.path).name
+
+    @property
+    def status(self) -> Literal["loaded", "out of sync", "not loaded"]:
+        """``"out of sync"``: the file no longer loads, and the components
+        listed are the ones of its last good load."""
+        if not self.error:
+            return "loaded"
+        return "out of sync" if self.loaded_at else "not loaded"
+
+    def replaces(self, kind: Registered, name: str) -> str:
+        """What its component ``name`` took the place of ("the built-in
+        segment"); empty when it replaced nothing."""
+        original = self.replaced.get((kind, name))
+        if original is None:
+            return ""
+        for other in _modules.values():
+            if other is not self and original in other.provides.values():
+                return f"the {kind} from {other.name}"
+        # a decorated function's class says talkpipe: ask the function
+        defined = getattr(original, "_original_func", original)
+        package = str(getattr(defined, "__module__", "")).partition(".")[0]
+        if package == "talkpipe":
+            return f"the built-in {kind}"
+        return f"the {kind} from {package or 'elsewhere'}"
+
+
+#: The module files loaded, by resolved path, in the order they were named.
+_modules: dict[str, Module] = {}
+
+
+def _registries() -> dict[Registered, Any]:
+    from talkpipe.chatterlang import registry
+
+    return {"source": registry.input_registry, "segment": registry.segment_registry}
+
+
+def _module_key(path: str) -> str:
+    return str(Path(path).expanduser().resolve())
+
+
+def modules() -> list[Module]:
+    """The module files :func:`sync_modules` was last given."""
+    return list(_modules.values())
+
+
+def module_for(path: str) -> Module | None:
+    return _modules.get(_module_key(path))
+
+
+def module_problems() -> list[str]:
+    """One message per module file that could not be loaded."""
+    return [f"{m.path}: {m.error}" for m in _modules.values() if m.error]
+
+
+def _withdraw(module: Module) -> None:
+    """Take back what ``module`` registered, putting back what it replaced."""
+    registries = _registries()
+    for (kind, name), cls in module.provides.items():
+        original = module.replaced.get((kind, name))
+        if registries[kind].all.get(name) is not cls:
+            # another module has replaced it since: that one now stands in
+            # for whatever this one had replaced
+            for other in _modules.values():
+                if other.replaced.get((kind, name)) is cls:
+                    if original is None:
+                        del other.replaced[(kind, name)]
+                    else:
+                        other.replaced[(kind, name)] = original
+            continue
+        registries[kind].remove(name)
+        if original is not None:
+            registries[kind].register(original, name)
+    module.provides, module.replaced = {}, {}
+
+
+def _load(module: Module, key: str) -> None:
+    """Load the file again. If it fails, what it registered the last time
+    it loaded stays registered, and nothing of the failed attempt does."""
+    if module.stamp is None:
+        module.error = "the file does not exist"
+        return
+    from talkpipe.util.config import load_module_file
+
+    registries = _registries()
+    held, held_replaced = dict(module.provides), dict(module.replaced)
+    _withdraw(module)
+    # .all imports every installed component first, so that one this file
+    # replaces is there to be replaced, and to be put back
+    before = {kind: found.all for kind, found in registries.items()}
+    try:
+        load_module_file(fname=key, fail_on_missing=True)
+    except Exception as e:  # whatever the module's own code raises
+        cause = e.__cause__ or e
+        module.error = f"{type(cause).__name__}: {cause}"
+    else:
+        module.error = ""
+        module.loaded_at = time.time()
+    for kind, found in registries.items():
+        for name, cls in found.all.items():
+            if before[kind].get(name) is cls:
+                continue
+            if module.error:  # registered before the file failed: undo it
+                found.remove(name)
+                if name in before[kind]:
+                    found.register(before[kind][name], name)
+                continue
+            module.provides[(kind, name)] = cls
+            if name in before[kind]:
+                module.replaced[(kind, name)] = before[kind][name]
+    if module.error:
+        for (kind, name), cls in held.items():
+            registries[kind].register(cls, name)
+        module.provides, module.replaced = held, held_replaced
+
+
+def sync_modules(paths: Iterable[str]) -> list[Module]:
+    """Make the module files loaded exactly ``paths``, as they are on disk.
+
+    A file not loaded yet, or changed since, is loaded: the components it
+    registers become available, the ones it no longer registers go, and a
+    component it had replaced comes back. A file no longer named is
+    unloaded. A module is Python code and runs here, in the composer.
+
+    Returns the modules this changed anything about (loaded, failed or
+    unloaded); empty when every file is as it was.
+    """
+    wanted = {_module_key(raw): raw for raw in paths}
+    touched: list[Module] = []
+    for key in [k for k in _modules if k not in wanted]:
+        module = _modules.pop(key)
+        _withdraw(module)
+        touched.append(module)
+    for key, raw in wanted.items():
+        try:
+            stamp: float | None = Path(key).stat().st_mtime
+        except OSError:
+            stamp = None
+        known = _modules.get(key)
+        if known is not None and known.stamp == stamp:
+            continue
+        module = known or Module(raw)
+        _modules[key] = module
+        module.stamp = stamp
+        _load(module, key)
+        touched.append(module)
+    if touched:
+        clear_caches()
+    return touched
 
 
 def load_modules(paths: list[str]) -> list[str]:
-    """Load extra module files so the components they register can be used.
-
-    A module is Python code and runs here, in the composer. A file already
-    loaded and unchanged is skipped. Returns one message per file that could
-    not be loaded; the others are loaded regardless.
-    """
-    problems: list[str] = []
-    changed = False
-    for raw in paths:
-        path = Path(raw).expanduser()
-        try:
-            stamp = path.stat().st_mtime
-        except OSError:
-            problems.append(f"{raw}: the file does not exist")
-            continue
-        key = str(path.resolve())
-        if _loaded_modules.get(key) == stamp:
-            continue
-        try:
-            from talkpipe.util.config import load_module_file
-
-            load_module_file(fname=str(path), fail_on_missing=True)
-        except Exception as e:  # whatever the module's own code raises
-            problems.append(f"{raw}: {type(e).__name__}: {e}")
-            continue
-        _loaded_modules[key] = stamp
-        changed = True
-    if changed:
-        clear_caches()
-    return problems
+    """:func:`sync_modules`, returning one message per file that could not
+    be loaded; the others are loaded regardless."""
+    sync_modules(paths)
+    return module_problems()
 
 
 def clear_caches() -> None:

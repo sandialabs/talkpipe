@@ -99,6 +99,8 @@ class Palette(QWidget):
     activated = Signal(str, str)
     #: The user switched the list: True for what can come before the step.
     direction_changed = Signal(bool)
+    #: The module file named in a component's help was clicked: its path.
+    module_clicked = Signal(str)
 
     def __init__(self, components: Sequence[Component]) -> None:
         super().__init__()
@@ -159,6 +161,7 @@ class Palette(QWidget):
         self.help = QTextBrowser()
         self.help.setObjectName("help")
         self.help.setOpenLinks(False)
+        self.help.anchorClicked.connect(self._on_link)
 
         bold = QFont()
         bold.setBold(True)
@@ -174,7 +177,12 @@ class Palette(QWidget):
             self.tree.addTopLevelItem(group)
             self._groups.update(dict.fromkeys(kinds, group))
         for component in self._components:
-            item = _Item([component.name])
+            mark = ""
+            if component.out_of_sync:
+                mark = " (out of sync)"
+            elif component.replaces:
+                mark = f" (replaces {component.replaces})"
+            item = _Item([component.name + mark])
             item.setData(0, _COMPONENT_ROLE, component)
             item.setFlags(
                 Qt.ItemFlag.ItemIsEnabled
@@ -352,6 +360,24 @@ class Palette(QWidget):
         lines = [f"<b>{html.escape(component.name)}</b>"]
         if component.summary:
             lines.append(html.escape(component.summary))
+        if component.module:
+            # the href is not read: the click is about the component shown
+            lines.append(
+                f'<i>From</i> <a href="#module">{html.escape(component.module)}</a>'
+            )
+        if component.replaces:
+            lines.append(
+                f'<span style="color:{theme.FIT_COLOURS["possible"]}"><b>Replaces '
+                f"{html.escape(component.replaces)} of this name.</b></span>"
+            )
+        if component.out_of_sync:
+            lines.append(
+                f'<span style="color:{theme.FIT_COLOURS["no"]}"><b>Out of sync:'
+                f"</b></span> its file no longer loads "
+                f"({html.escape(component.out_of_sync)}). This is the file's "
+                "last good version; Run and Serve read the file itself, and "
+                "fail until it loads again."
+            )
         if component.declared:
             if component.kind == "segment":
                 lines.append(f"<i>Needs:</i> {html.escape(component.requires)}")
@@ -418,6 +444,11 @@ class Palette(QWidget):
         else:
             parts.append("<p>No parameters.</p>")
         return "".join(parts)
+
+    def _on_link(self, _url: object = None) -> None:
+        component = self.current_component()
+        if component is not None and component.module:
+            self.module_clicked.emit(component.module)
 
     def _show_help(self) -> None:
         component = self.current_component()

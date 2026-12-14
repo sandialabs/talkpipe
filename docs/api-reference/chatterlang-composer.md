@@ -144,8 +144,12 @@ composer answers on screen; see
 - **Workflow** (bottom): the generated ChatterLang script, the list of
   problems (click one to go to the step), and the output of a run.
 
+- **Modules** (a tab beside Workflow): the Python files of your own
+  components in use, and whether each is loaded. See
+  [Components of your own](#components-of-your-own).
+
 On a small screen, the View menu hides and shows each panel (Ctrl+1
-Components, Ctrl+2 Selected step, Ctrl+3 Workflow) to give the canvas the
+Components, Ctrl+2 Selected step, Ctrl+3 Workflow, Ctrl+4 Modules) to give the canvas the
 room; a panel's close button does the same. A plugin's panel that was
 closed comes back from the View menu or the Plugins menu.
 
@@ -407,20 +411,54 @@ pipeline can take typed input, and not when it is inside a loop.
 
 ### Components of your own
 
-A Python file that registers its own sources and segments (what
-`chatterlang_script --load-module` takes) can be used in two ways:
+A module is a Python file that registers its own sources and segments (what
+`chatterlang_script --load-module` takes). The composer has no editor of its
+own: you write the file in the editor you already use, and the composer
+loads it again each time you come back to its window.
 
-- **Run with Config** (the drop-down beside Run, Ctrl+F5) names the module
-  files *this workflow* needs and runs it. The list is saved with the
-  workflow, and plain Run and Serve use it from then on.
-- **Edit ▸ Settings** names module files for *every* workflow.
+The **Modules** panel (a tab beside Workflow, Ctrl+4) lists the module files
+in use, one row each: the file, whether *this workflow* or *every workflow*
+uses it, its status, and the components it registers.
 
-Either way the components appear in the component list with their help and
-parameters, and the files are passed to Run and Serve and written into every
-Export form (`--load-module` in the shell command, `load_module_file` in the
-Python files). A module is code and
-runs on your computer: opening a saved workflow that names modules asks
-before loading them. A module that fails to load is listed under Problems.
+- **New…** (also File ▸ New Module) asks where to save, writes a file with
+  one segment and one source to start from, uses it in this workflow and
+  opens it in your computer's editor for Python files.
+- **Attach…** takes module files you already have, several at once.
+  Dropping `.py` files on the panel does the same.
+- **Remove** stops using the selected files; the files themselves stay. The
+  components they registered go, and one they had replaced comes back.
+- **Edit** opens the selected files in your editor (so does a double-click).
+- **Use in Every Workflow** and **Use in This Workflow Only** move a file
+  between the two lists. A workflow's own list is saved with it.
+- **Reload** loads changed files now. You rarely need it: coming back to the
+  composer's window does the same.
+
+The components appear in the component list with their help and parameters,
+which names the file each comes from (click the name to go to its row), and
+the files are passed to Run and Serve and written into every Export form
+(`--load-module` in the shell command, `load_module_file` in the Python
+files). So the loop is: save in your editor, switch back to the composer,
+Run. The status bar says what was loaded. A component the file no longer
+registers leaves the list, and a step that still uses it is reported under
+Problems as an unknown component.
+
+- **A module that replaces an existing component** (it registers a name
+  talkpipe, a plugin or another module file already uses) works, and is
+  pointed out: a note under Problems, a mark on the component in the list
+  and in the panel. Removing the module puts the original back.
+- **A module that stops loading** (a typo, an import that fails) is **out of
+  sync**: the components from the last time it loaded stay in the list and
+  on the canvas so you can keep working, and the panel, Problems, the
+  component list, the steps that use them and the status bar all say so.
+  Run and Serve read the file itself, so they fail until the file loads
+  again.
+- **A module is code and runs on your computer**: opening a saved workflow
+  that names modules asks before loading them. Declined ones are listed as
+  not loaded, and **Load** in the panel loads them later.
+
+Two older ways to name module files remain: **Run with Config** (the
+drop-down beside Run, Ctrl+F5) for this workflow, and **Edit ▸ Settings ▸
+Extra modules** for every workflow. They edit the same two lists.
 
 File ▸ Export Script saves the ChatterLang for use outside the app
 (`chatterlang_script --script workflow.script`). Workflows themselves are
