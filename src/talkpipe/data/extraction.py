@@ -716,6 +716,10 @@ def listFiles(
     - Building file lists for pipelines
 
     Yields:
+        Each path as a plain string (str), not a pathlib.Path: an item has
+        string methods (item.endswith(".txt")) and none of Path's (no .stat(),
+        .suffix or .name). For a file's size and modification time, put
+        fileInfo after it.
         Absolute paths if full_path=True, just filenames if full_path=False,
         in sorted order for each pattern. Either way the items are declared
         as paths (PathStr), so readFile and the other segments that

@@ -65,7 +65,9 @@ fixed list of substrings (`__`, `import`, `exec`, `eval`, `compile`, `open`,
 `super`, `.mro`, `.subclasses`, `getitem`, `setitem`, and a few more) and
 then evaluates it with `eval` and a small allow-list of builtins (`abs`,
 `len`, `min`, `max`, `str`, `int`, `float`, `bool`, `list`, `dict`, `sorted`,
-`sum`, `round`, …).
+`sum`, `round`, …). The complete lists are in the reference entry of either
+segment (`chatterlang_reference_browser`, `show lambda`), generated from the
+tables the check uses.
 
 That is a denylist. It keeps an expression focused on transforming the item
 in front of it and closes the well-known ways of wandering off into the

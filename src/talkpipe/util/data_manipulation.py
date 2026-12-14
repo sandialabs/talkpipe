@@ -2,7 +2,7 @@ import inspect
 import logging
 import re
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from types import MappingProxyType
 from typing import Any
 
@@ -53,6 +53,85 @@ _SAFE_BUILTINS = MappingProxyType(
         "zip": zip,
     }
 )
+
+
+# Substrings compileLambda refuses anywhere in an expression's lower-cased
+# text, and the two more it refuses as attribute access. Module level so the
+# documentation below is generated from the lists the check uses.
+_PROHIBITED_PATTERNS = (
+    "__import__",
+    "import",
+    "exec",
+    "eval",
+    "compile",
+    "open",
+    "file",
+    "input",
+    "raw_input",
+    "reload",
+    "vars",
+    "locals",
+    "globals",
+    "dir",
+    "hasattr",
+    "getattr",
+    "setattr",
+    "delattr",
+    "classmethod",
+    "staticmethod",
+    "super",
+    "property",
+    "__",
+    ".mro",
+    ".subclasses",
+)
+_PROHIBITED_ATTRIBUTE_PATTERNS = ("getitem", "setitem")
+
+
+def _wrapped_list(names: Iterable[str]) -> str:
+    return textwrap.fill(
+        ", ".join(names), width=76, initial_indent="    ", subsequent_indent="    "
+    )
+
+
+#: What a compiled expression can and cannot use, as plain text. Appended to
+#: the docstrings of the segments that take an expression (lambda,
+#: lambdaFilter), and generated from the tables above so it cannot drift from
+#: what compileLambda does.
+LAMBDA_EXPRESSION_HELP = f"""\
+What an expression can use:
+
+- item, the value being evaluated. When it is a dictionary, its keys are
+  variables too (except a key that starts with "_" or is one of the refused
+  words below).
+- These built-in functions, and no others:
+{_wrapped_list(_SAFE_BUILTINS)}
+- Whatever the values themselves offer: methods, attributes and indexing,
+  such as item.lower(), item.size or item["name"].
+- Literals, operators, conditional expressions (a if c else b),
+  comprehensions and generator expressions.
+
+What it cannot use:
+
+- Modules. Nothing can be imported, and os, re, pathlib, math, json and the
+  rest are not defined. An expression therefore cannot touch the file
+  system: a path is only a string to it. Use a segment instead, e.g.
+  fileInfo for a file's size and modification time, readFile for its text.
+- Any other built-in (print, type, chr, format, next, iter, ...).
+- Statements: it is one expression, so no assignment, no def, no for or if
+  blocks.
+- Any of these pieces of text. An expression that contains one is refused
+  when the script is compiled, in any letter case and wherever it appears,
+  even inside a longer name or a quoted string:
+{_wrapped_list(_PROHIBITED_PATTERNS + _PROHIBITED_ATTRIBUTE_PATTERNS)}
+  So "filename", "profile", "directory", "reopened" and "input_tokens" are
+  all refused, as a variable and as a dictionary key alike. To work on such
+  a field, name it in the field parameter and use item:
+  field="filename", expression="item.upper()".
+
+To test a string against several endings (or beginnings), give endswith (or
+startswith) a tuple:
+    item.endswith((".txt", ".md", ".rst"))"""
 
 
 def get_all_attributes(
@@ -482,33 +561,7 @@ def compileLambda(expression: str) -> Callable[[Any], Any]:
         A callable function that takes a single 'item' parameter and returns the evaluated expression result
     """
     # Security check: block dangerous patterns in expressions
-    dangerous_patterns = [
-        "__import__",
-        "import",
-        "exec",
-        "eval",
-        "compile",
-        "open",
-        "file",
-        "input",
-        "raw_input",
-        "reload",
-        "vars",
-        "locals",
-        "globals",
-        "dir",
-        "hasattr",
-        "getattr",
-        "setattr",
-        "delattr",
-        "classmethod",
-        "staticmethod",
-        "super",
-        "property",
-        "__",
-        ".mro",
-        ".subclasses",
-    ]
+    dangerous_patterns = _PROHIBITED_PATTERNS
 
     expression_lower = expression.lower()
     for pattern in dangerous_patterns:
@@ -518,10 +571,8 @@ def compileLambda(expression: str) -> Callable[[Any], Any]:
             )
 
     # Additional security: check for attribute access to dangerous methods
-    if (
-        ".__" in expression
-        or "getitem" in expression_lower
-        or "setitem" in expression_lower
+    if ".__" in expression or any(
+        pattern in expression_lower for pattern in _PROHIBITED_ATTRIBUTE_PATTERNS
     ):
         raise ValueError(
             "Security violation: Expression contains prohibited attribute access patterns"

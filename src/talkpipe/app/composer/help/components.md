@@ -33,7 +33,8 @@ Click any of them in the component list for its parameters.
 - **toDict**, **setAs**, **extractProperty**: wrap an item in a dictionary,
   add fields, take one out.
 - **fillTemplate**, **concat**, **formatItem**: build text from fields.
-- **cast**, **lambda**: convert a type, or apply a Python expression.
+- **cast**, **lambda**: convert a type, or apply a
+  [Python expression](topic:expressions).
 
 ## Choosing and collecting
 

@@ -1,5 +1,6 @@
 """Predicate and expression segments: test, filter, and evaluate Python expressions on items."""
 
+import inspect
 import logging
 from collections.abc import Callable, Iterable, Iterator
 from typing import Annotated, Any
@@ -23,6 +24,7 @@ from talkpipe.pipe.signature import (
     same,
 )
 from talkpipe.util.data_manipulation import (
+    LAMBDA_EXPRESSION_HELP,
     assign_property,
     compileLambda,
     extract_property,
@@ -217,9 +219,15 @@ class EvalExpression(AbstractFieldSegment[Any, Any]):
 
     This segment pre-compiles the expression during initialization for efficiency
     and then applies it to each item during transformation. Expressions are evaluated
-    in a restricted environment for security.
+    in a restricted environment, described below.
 
     The item is available in expressions as 'item'.
+
+    Examples:
+        | lambda[expression="item * 2"]
+        | lambda[expression="len(item)", set_as="length"] - keep the item, add a field
+        | lambda[field="name", expression="item.upper()"] - evaluate one field
+        Pipe API: EvalExpression(expression="item * 2")
     """
 
     def __init__(
@@ -259,11 +267,17 @@ class FilterExpression(AbstractSegment[Any, Any]):
 
     This segment pre-compiles the expression during initialization for efficiency
     and then applies it to each item during transformation. Expressions are evaluated
-    in a restricted environment for security.
+    in a restricted environment, described below.
 
     The item is available in expressions as 'item'. If the item is a dictionary,
     its fields can be accessed directly as variables in the expression.
 
+    Examples:
+        | lambdaFilter[expression="item > 10"]
+        | lambdaFilter[expression="item.endswith(('.txt', '.md'))"] - keep the
+            paths (strings, as listFiles emits them) with one of several extensions
+        | lambdaFilter[field="size", expression="item > 1000000"] - test one field
+        Pipe API: FilterExpression(expression="item.endswith(('.txt', '.md'))")
     """
 
     def __init__(
@@ -287,3 +301,9 @@ class FilterExpression(AbstractSegment[Any, Any]):
             value = extract_property(item, self.field) if self.field else item
             if self.lambda_function(value):
                 yield item
+
+
+# The rules for an expression are the same for both segments and are generated
+# from the tables compileLambda checks, so the reference cannot drift from them.
+for _cls in (EvalExpression, FilterExpression):
+    _cls.__doc__ = f"{inspect.cleandoc(_cls.__doc__ or '')}\n\n{LAMBDA_EXPRESSION_HELP}"

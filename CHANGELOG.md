@@ -33,6 +33,18 @@
   the Composer report a column the incoming items lack (a mismatch, or only
   possible with `fail_on_missing=False`), and `fname` is a path parameter.
   Example: `| readcsv | writeCsv[fname="names.csv", fields="name,city"]`.
+- **Docs: `lambda` and `lambdaFilter` say what an expression can and cannot
+  use, and `listFiles` says its items are strings.** The reference entries of
+  the two expression segments now list the available built-ins and the
+  pieces of text that are refused (generated from the tables `compileLambda`
+  checks, so they cannot drift), state that no modules are available and an
+  expression therefore cannot touch the file system, and show
+  `item.endswith(('.txt', '.md'))` for matching several extensions and the
+  `field=` parameter for a field whose name is refused (`filename`).
+  `listFiles` states that each path is a plain `str`, not a `pathlib.Path`,
+  and points to `fileInfo` for size and modification time. The Composer help
+  has a new page, "Python expressions in a step", saying the same. No
+  behaviour changes.
 - **Fixed: `item` and dictionary keys are visible inside comprehensions,
   generator expressions and nested lambdas** in `lambda`, `lambdaFilter` and
   the other segments built on `compileLambda`. An expression such as

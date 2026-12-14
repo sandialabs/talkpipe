@@ -829,6 +829,59 @@ def test_lambda_and_lambdaFilter_comprehension_scope():
     assert f([{"name": "a.txt"}, {"name": "b.png"}]) == [{"name": "a.txt"}]
 
 
+@pytest.mark.parametrize("name", ["lambda", "lambdaFilter"])
+def test_lambda_docstrings_say_what_an_expression_can_use(name):
+    """The reference lists the built-ins and refused text the check uses."""
+    from talkpipe.chatterlang import registry
+    from talkpipe.util import data_manipulation as dm
+    from talkpipe.util.doc_extraction import extract_component_info
+
+    cls = registry.segment_registry.all[name]
+    doc = extract_component_info(name, cls, "Segment").docstring
+    assert doc == cls.__doc__
+    # still a docstring: summary first, no indentation left on the body
+    assert "Python expression" in doc.splitlines()[0]
+    assert "\nExamples:\n" in doc
+    assert "\nWhat an expression can use:\n" in doc
+    assert "Nothing can be imported" in doc
+    assert "cannot touch the file\n  system" in doc
+    assert 'item.endswith((".txt", ".md", ".rst"))' in doc
+    words = set(doc.replace(",", " ").split())
+    assert set(dm._SAFE_BUILTINS) <= words
+    assert set(dm._PROHIBITED_PATTERNS + dm._PROHIBITED_ATTRIBUTE_PATTERNS) <= words
+
+
+def test_lambda_expression_help_is_true():
+    """What the generated help promises is what compileLambda does."""
+    from talkpipe.util.data_manipulation import compileLambda
+
+    script = (
+        'INPUT FROM echo[data="a.txt,b.png,c.md"] '
+        "| lambdaFilter[expression=\"item.endswith(('.txt', '.md'))\"]"
+    )
+    assert compiler.compile(script).as_function()() == ["a.txt", "c.md"]
+
+    # refused inside a longer name and inside a quoted string, in any case
+    for expression in (
+        "filename",
+        "item['profile']",
+        "Directory",
+        "reopened",
+        "input_tokens",
+        "item.__getitem__(0)",
+    ):
+        with pytest.raises(ValueError, match="Security violation"):
+            compileLambda(expression)
+    # the way round it: name the field in the field parameter
+    f = basic.EvalExpression("item.upper()", field="filename").as_function()
+    assert f([{"filename": "a.txt"}]) == ["A.TXT"]
+
+    # no modules and no other built-ins
+    for expression in ("os.sep", "math.pi", "re.sub('a', 'b', item)", "chr(65)"):
+        with pytest.raises(RuntimeError, match="is not defined"):
+            compileLambda(expression)("a")
+
+
 def test_longestStr():
     f = basic.longestStr(field_list="x,y")
     f = f.as_function(single_in=False, single_out=False)

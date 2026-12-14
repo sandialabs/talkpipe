@@ -23,6 +23,7 @@ TOPICS: tuple[tuple[str, str, str], ...] = (
     ("TalkPipe", "talkpipe", "TalkPipe in brief"),
     ("TalkPipe", "chatterlang", "ChatterLang on one page"),
     ("TalkPipe", "data", "Items and fields"),
+    ("TalkPipe", "expressions", "Python expressions in a step"),
     ("TalkPipe", "components", "Components worth knowing"),
     ("TalkPipe", "python", "Using a workflow from Python"),
     ("TalkPipe", "extending", "Components of your own"),

@@ -88,6 +88,26 @@ def test_the_components_page_names_components_that_exist():
     assert named <= known
 
 
+def test_the_expressions_page_lists_what_the_check_allows_and_refuses():
+    from talkpipe.chatterlang import compile as compile_script
+    from talkpipe.util import data_manipulation as dm
+
+    text = pages.text("expressions")
+    allowed = re.search(r"These built-ins only:(.*?)\.\n", text, re.DOTALL)
+    assert set(re.findall(r"`(\w+)`", allowed.group(1))) == set(dm._SAFE_BUILTINS)
+    refused = re.search(r"quoted string:(.*?)\.\n\n", text, re.DOTALL)
+    listed = set(re.findall(r"`([^`]+)`", refused.group(1)))
+    patterns = set(dm._PROHIBITED_PATTERNS + dm._PROHIBITED_ATTRIBUTE_PATTERNS)
+    assert listed <= patterns
+    # the two left out are refused through a shorter one that is listed
+    assert all(any(word in pattern for word in listed) for pattern in patterns)
+
+    steps = re.findall(r"^\| .*$", text, re.MULTILINE)
+    assert len(steps) == 3
+    for step in steps:
+        compile_script(step)
+
+
 def test_the_shortcuts_page_has_every_shortcut(window):
     text = pages.text("keys")
     for action in window.findChildren(QAction):
