@@ -73,7 +73,7 @@ dependencies = [
     # FastAPI (0.165.1, through fastapi[standard]) still passes them by
     # position, so every request to a FastAPI app fails with a TypeError.
     # Remove the cap once a FastAPI release calls it by keyword.
-    "opentelemetry-api<1.46",
+    "opentelemetry-api<1.47",
 ]
 dynamic = ["version"]
 
