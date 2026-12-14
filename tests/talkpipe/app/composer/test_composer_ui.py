@@ -2243,7 +2243,8 @@ def test_tabs_run_at_once_and_say_which_is_running(window):
     window.show_tab(slow)
     assert not window.run_action.isEnabled()
     assert window.stop_action.isEnabled()
-    assert window.prompt_line.isEnabled()
+    # the slow run asks for its line when it is ready for it
+    wait_until(window.prompt_line.isEnabled)
     assert "Waiting for input" in window.output.toPlainText()
     # stopped from another tab, it is named in the status bar
     window.show_tab(window.tabs_open()[1])
