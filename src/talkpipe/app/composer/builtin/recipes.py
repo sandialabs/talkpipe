@@ -59,7 +59,9 @@ OFFLINE_RECIPES: tuple[Recipe, ...] = (
         "Find files that mention a word",
         "Needs no model. Read every file a pattern matches (text, Markdown, "
         "PDF, Word) and print the path of each one whose text contains the "
-        "word set in the isIn step.",
+        "word set in the isIn step. Set the pattern in the echo step to "
+        "files of your own: a relative one, like docs/*.md, is looked up "
+        "from the folder the composer was started in.",
         'INPUT FROM echo[data="docs/*.md"]\n'
         "| listFiles[files_only=True]\n"
         "| readFile\n"
@@ -206,7 +208,8 @@ RECIPES: tuple[Recipe, ...] = (
     Recipe(
         "Summarize files",
         "Read every file a pattern matches (text, Markdown, PDF, Word) and "
-        "print a summary of each.",
+        "print a summary of each. Set the pattern in the echo step to files "
+        "of your own.",
         'INPUT FROM echo[data="docs/*.md"]\n'
         "| listFiles[files_only=True]\n"
         "| readFile\n"
@@ -240,7 +243,8 @@ RECIPES: tuple[Recipe, ...] = (
     Recipe(
         "Index documents for search",
         "Read files, embed their text and store them in a LanceDB index on "
-        "disk. Run it once, then use Ask your documents. The embedding model "
+        "disk. Set the pattern in the echo step to files of your own, run "
+        "it once, then use Ask your documents. The embedding model "
         "is the one set in Edit ▸ Settings (default_embedding_model_name and "
         "default_embedding_model_source), or set model and source on the "
         "llmEmbed step.",

@@ -872,7 +872,11 @@ def test_lambda_expression_help_is_true():
     ):
         with pytest.raises(ValueError, match="Security violation"):
             compileLambda(expression)
-    # the way round it: name the field in the field parameter
+    # the way round it: name the field in the field parameter, as the
+    # refusal itself says
+    with pytest.raises(ValueError, match="prohibited pattern 'file'") as refused:
+        compileLambda("filename.upper()")
+    assert 'field="filename", expression="item.upper()"' in str(refused.value)
     f = basic.EvalExpression("item.upper()", field="filename").as_function()
     assert f([{"filename": "a.txt"}]) == ["A.TXT"]
 

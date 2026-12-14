@@ -572,6 +572,14 @@ While the composer is in pre-release, add `--pre`
 It opens behind a splash screen that stays a couple of seconds (a click
 dismisses it); `chatterlang_composer --no-splash` starts without it.
 
+The composer is a desktop application, so it needs a display. In a remote
+shell or a container on Linux, where there is none, it says so and exits;
+start it from a desktop session, or over SSH with X forwarding (`ssh -X`).
+On a Linux desktop that runs X11 rather than Wayland, Qt also needs the
+system library `libxcb-cursor0` (`sudo apt install libxcb-cursor0` on Debian
+and Ubuntu): without it the composer stops with Qt's message that the "xcb"
+platform plugin could not be loaded.
+
 The splash screen is up while talkpipe's sources and segments are read:
 importing all of them takes a few seconds, and the bar along its bottom and
 the line "Loading sources and segments: n of m" show how far that is. The
@@ -799,6 +807,12 @@ raises `WorkflowError` with the reason and changes nothing.
   outputs, what it receives and emits, and its problems; `fits_after(id)`
   says for every segment whether it fits after that step and which
   parameters talkpipe would set to make it fit.
+- `steps()`, `workflow()`, `fits_after()` and `recipes()` return plain
+  dictionaries (`step["name"]`). `components()` and `component(name, kind)`
+  return `Component` objects, read by attribute: `name`, `kind`, `summary`,
+  `doc`, `params`, `requires`, `emits` and `module` (the module file one of
+  your own comes from). Each method's docstring in
+  `talkpipe.app.composer.api` lists what it returns.
 - `add_step(..., after=id)` links the step in exactly as double-clicking a
   component does with that step selected, including the automatic `field`
   suggestion. `kind` may also be `"variable"`, `"fork"` or `"loop"`.

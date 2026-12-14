@@ -1772,6 +1772,21 @@ def test_without_pyside_the_command_says_what_to_install(monkeypatch, capsys):
     assert 'pip install "talkpipe[composer]"' in err
 
 
+def test_without_a_display_the_command_says_so_instead_of_aborting(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM", "XDG_SESSION_TYPE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        QApplication, "exec", lambda *_: pytest.fail("the window was opened")
+    )
+    assert main(["--no-plugins", "--no-splash"]) == 1
+    err = capsys.readouterr().err
+    assert "found no display" in err
+    assert "chatterlang_script" in err
+
+
 def test_the_canvas_zooms_from_the_menu_within_limits(window):
     view = window.view
     assert view.zoom() == pytest.approx(1.0)

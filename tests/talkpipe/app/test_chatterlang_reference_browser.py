@@ -339,6 +339,26 @@ class TestTalkPipeBrowser:
             assert no_matches
 
 
+def test_show_says_what_a_component_requires_and_emits(capsys):
+    """The declared types are shown, as in the generated reference."""
+    browser = TalkPipeBrowser()
+
+    browser._show_component("scale")
+    out = capsys.readouterr().out
+    assert "Requires:       int | float" in out
+    assert "Emits:          int | float" in out
+
+    browser._show_component("echo")  # a source requires nothing
+    out = capsys.readouterr().out
+    assert "Emits:          str" in out
+    assert "Requires:" not in out
+
+    browser._show_component("lambda")  # declares nothing: nothing is claimed
+    out = capsys.readouterr().out
+    assert "Requires:" not in out
+    assert "Emits:" not in out
+
+
 class TestMain:
     """Test the main function."""
 

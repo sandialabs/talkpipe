@@ -297,7 +297,7 @@ chatterlang_reference_browser      # interactive: list, search <term>, show <nam
 chatterlang_reference_generator    # writes chatterlang_ref.html and chatterlang_ref.txt
 ```
 
-Both list every source and segment installed, with its description and parameters (the generated reference also says what each one requires and emits); see [reference tools](api-reference/talkpipe-ref.md). The [ChatterLang reference](architecture/chatterlang.md) covers the language itself (variables, constants, loops).
+Both list every source and segment installed, with its description, its parameters and what it requires and emits; see [reference tools](api-reference/talkpipe-ref.md). The [ChatterLang reference](architecture/chatterlang.md) covers the language itself (variables, constants, loops).
 
 ### Explore Tutorials
 

@@ -41,7 +41,7 @@ Complete documentation for all TalkPipe commands and components:
 - [chatterlang_serve](api-reference/chatterlang-server.md) - Run a script as an API endpoint with a customizable web interface
 - [ChatterLang Workbench](api-reference/chatterlang-workbench.md) - Deprecated browser-based editor; use the Composer
 - [ChatterLang Script Runner](api-reference/chatterlang-script.md) - Run a script from the command line
-- [Documentation Generator](api-reference/talkpipe-ref.md) - Browse or generate reference documentation for every segment and source; the generated reference includes what each one requires and emits
+- [Documentation Generator](api-reference/talkpipe-ref.md) - Browse or generate reference documentation for every segment and source, including what each one requires and emits
 - [Plugin Manager](api-reference/talkpipe-plugin-manager.md) - Manage and inspect TalkPipe plugins
 - [Lazy loading](api-reference/lazy-loading.md) - How the registry imports a component's module only when it is named
 
