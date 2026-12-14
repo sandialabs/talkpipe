@@ -39,6 +39,17 @@ INPUT FROM echo[data="mydocs"] | listFiles | print
 
 - A folder (no wildcard) lists what is in it, its subfolders included (without
   going into them); `files_only=true`, below, leaves the subfolders out.
+- `recursive=true` makes a folder (no wildcard) list everything beneath it,
+  to any depth, as if `/**/*` had been written after it. It is for a folder
+  that is not known when the script is written, where the pattern cannot be
+  typed:
+
+  ```chatterlang
+  INPUT FROM askFile[directory=true] | listFiles[recursive=true, files_only=true] | print
+  ```
+
+  The default is `false`, and a pattern that already has a wildcard is used
+  as written whatever `recursive` says.
 - `*`, `?` and `[abc]` work as in the shell, and `**` reaches into
   subfolders: `"mydocs/**/*"` is every file under `mydocs`, `"mydocs/**/*.md"`
   every Markdown file.
@@ -49,6 +60,15 @@ INPUT FROM echo[data="mydocs"] | listFiles | print
 - Several patterns: `echo[data="notes/*.md,reports/*.pdf"]` (`echo` splits at
   commas).
 - `files_only=true` leaves out folders, which `readFile` would skip anyway.
+- `full_path=false` emits file names instead of absolute paths. With
+  `recursive=true` or `**`, two files of the same name in different
+  subfolders then come out alike, so leave it at its default when the files
+  are to be read.
+
+Its patterns are plain strings and what it emits is declared as a path, so
+it fits after a step that emits text (`echo`) or a path (`askFile`), and
+`readFile` and the other segments that ask for a path fit after
+it (see [Types](../architecture/types.md)).
 
 ## 2. Reading them
 

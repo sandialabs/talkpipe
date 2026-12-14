@@ -688,6 +688,11 @@ def listFiles(
     files_only: Annotated[
         bool, "Whether to include only files (excluding directories)"
     ] = False,
+    recursive: Annotated[
+        bool,
+        "Whether a directory given without wildcards lists everything beneath "
+        "it rather than only its top level",
+    ] = False,
 ) -> Iterator[PathStr]:
     """List files matching given glob patterns and yield their paths.
 
@@ -700,7 +705,9 @@ def listFiles(
 
     Patterns are expanded to include home directory (~) and environment variables.
     If a pattern contains no wildcards and is a directory, all files in that directory
-    are implicitly searched.
+    are implicitly searched. With recursive=True, such a directory is searched to
+    any depth instead (as if "/**/*" were appended). Patterns that already contain
+    wildcards are used as written, whatever recursive is set to.
 
     Useful for:
     - Discovering files by pattern (e.g., all CSV files)
@@ -709,25 +716,39 @@ def listFiles(
     - Building file lists for pipelines
 
     Yields:
-        Absolute paths if full_path=True, just filenames if full_path=False.
+        Absolute paths if full_path=True, just filenames if full_path=False,
+        in sorted order for each pattern. Either way the items are declared
+        as paths (PathStr), so readFile and the other segments that
+        ask for a path fit after it. With recursive=True and full_path=False,
+        files of the same name in different subfolders yield the same item;
+        keep full_path=True when the items are to be read.
 
     It is a segment: the patterns are the items it receives, not parameters.
+    Each is a string: a file, a folder or a glob pattern, so it fits after a
+    step that emits text (echo) as well as one that emits a path (askFile).
 
     Examples:
         INPUT FROM echo[data="*.txt"] | listFiles - text files in the current directory
         INPUT FROM echo[data="/data/**/*.csv"] | listFiles - CSV files under /data, recursively
         INPUT FROM echo[data="~/Documents"] | listFiles - all files in ~/Documents
+        INPUT FROM askFile[directory=True] | listFiles[recursive=True, files_only=True] -
+            every file anywhere under a folder chosen at run time
         Pipe API: echo(data="*.txt") | listFiles()
+        Pipe API: echo(data="~/Documents") | listFiles(recursive=True, files_only=True)
     """
     for pattern in patterns:
         expanded_pattern = os.path.expanduser(pattern)
 
         # If no wildcard is provided and the path is a directory, add implied "/*"
+        # (or "/**/*" when recursive)
         path = Path(expanded_pattern)
         if path.is_dir() and not any(
             char in expanded_pattern for char in ["*", "?", "["]
         ):
-            expanded_pattern = os.path.join(expanded_pattern, "*")
+            if recursive:
+                expanded_pattern = os.path.join(expanded_pattern, "**", "*")
+            else:
+                expanded_pattern = os.path.join(expanded_pattern, "*")
 
         logger.info(f"Searching for files matching pattern: {expanded_pattern}")
         matches = glob.glob(expanded_pattern, recursive=True)

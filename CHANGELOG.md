@@ -12,6 +12,12 @@
   `INPUT FROM echo[data="~/Documents"] | listFiles | fileInfo | print`.
   It declares a path in and a `FileInfo` out, so the catalog and the
   Composer offer it after `listFiles`.
+- **New: `listFiles[recursive=True]`** lists every file beneath a folder
+  given without wildcards, not only its top level, so a folder chosen at run
+  time can be walked without building glob syntax in a lambda:
+  `INPUT FROM askFile[directory=True] | listFiles[recursive=True, files_only=True]`.
+  The default is `False`, so existing scripts behave as before, and a
+  pattern that already has wildcards is used as written.
 - **Fixed: `item` and dictionary keys are visible inside comprehensions,
   generator expressions and nested lambdas** in `lambda`, `lambdaFilter` and
   the other segments built on `compileLambda`. An expression such as
