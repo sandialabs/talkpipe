@@ -669,7 +669,9 @@ variable. Pick one to read what it does and
 its script, then **Add to workflow** (or double-click) to put it below what
 is on the canvas, or **Replace workflow** to start from it. Either is one
 step for Edit ▸ Undo. A recipe that needs a component this install lacks
-says so.
+says so. A plugin or an installed package can
+[add recipes of its own](#recipes-from-a-plugin-or-a-package); they follow
+the built-in ones.
 
 **Export** shows the workflow in a form to use elsewhere, kept current as
 the workflow changes, with **Copy** and **Save…**:
@@ -787,11 +789,11 @@ raises `WorkflowError` with the reason and changes nothing.
 
 | | |
 |---|---|
-| **Read** | `script()`, `path()`, `steps()`, `step(id)`, `workflow()`, `modules()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)` |
+| **Read** | `script()`, `path()`, `steps()`, `step(id)`, `workflow()`, `modules()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)`, `recipes()` |
 | **Edit** | `add_step(name, kind, after, params)`, `set_param(id, name, value)`, `set_params(id, {...})`, `remove_step(id)`, `link(up, down)`, `unlink(up, down)`, `select(id)`, `import_script(text, replace)`, `clear()`, `tidy()`, `undo()`, `redo()` |
 | **Run** | `run()`, `stop()`, `is_running()`, `output()` |
-| **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `add_widget(name, factory, kind)`, `say(text)` |
-| **Signals** | `changed`, `selection_changed(id)`, `run_started(mode)`, `run_output(text)`, `run_finished(mode, code)` |
+| **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `add_widget(name, factory, kind)`, `add_recipe(name, summary, script)`, `say(text)` |
+| **Signals** | `changed`, `selection_changed(id)`, `run_started(mode)`, `run_output(text)`, `run_finished(mode, code)`, `recipes_changed` |
 
 - `steps()` lists each step with its parameters, the ids of its inputs and
   outputs, what it receives and emits, and its problems; `fits_after(id)`
@@ -814,6 +816,8 @@ raises `WorkflowError` with the reason and changes nothing.
   at each update; it goes on the Dashboard under its title. With
   `kind="ask"`, `factory(props, parent)` puts the question and returns the
   answer, or `None` when the user declines.
+- `add_recipe` and `recipes()` are described under
+  [Recipes from a plugin or a package](#recipes-from-a-plugin-or-a-package).
 - The window holds a workflow per tab, and all of this is about **the tab
   in front**: when the user changes tab, `changed` and `selection_changed`
   are emitted and every call reads and edits the workflow now shown. The
@@ -824,6 +828,49 @@ raises `WorkflowError` with the reason and changes nothing.
   back with a signal.
 - `composer.window` is the main window itself, for whatever the list above
   does not cover. It is not part of the stable surface.
+
+### Recipes from a plugin or a package
+
+A package that brings its own sources and segments can offer starter
+workflows beside the built-in ones. A plugin adds one with `add_recipe`:
+
+```python
+from talkpipe.app.composer.api import Recipe
+
+
+def plugin(composer):
+    composer.add_recipe(
+        "Shout",
+        "Upper-case each line and print it.",
+        'INPUT FROM echo[data="hello,world"] | lambda[expression="item.upper()"] | print',
+    )
+    # or: composer.add_recipe(Recipe(name, summary, script))
+```
+
+It is listed in the Recipes tab after the built-in recipes, whether the
+plugin starts before or after the tab does, and returns the `Recipe`
+(`name`, `summary`, `script`). A name already in use, or a script that does
+not parse or uses what the canvas cannot draw, raises `WorkflowError` and
+adds nothing. A recipe may use components that are not installed: like a
+built-in one, it then says so in the tab.
+
+A package with no plugin function can name its recipes in an entry point
+instead, each pointing at a `Recipe` or at a list or tuple of them:
+
+```toml
+[project.entry-points."talkpipe.composer.recipes"]
+my_package = "my_package.recipes:RECIPES"
+```
+
+These are read when the recipes are first asked for, in the order of the
+entry points' names, and come before the recipes plugins add. One that
+cannot be imported or listed is logged and left out. Starting without
+plugins (`--no-plugins` and the settings above) leaves these out too.
+
+`recipes()` returns every recipe, built-in and added, each as `{"name",
+"summary", "script", "missing"}`: `missing` names the sources and segments
+the script uses that this install lacks, so a reader can skip the recipes
+that would not build here. `recipes_changed` is emitted when one is added.
 
 ## Limits
 

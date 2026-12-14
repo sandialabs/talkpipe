@@ -32,6 +32,8 @@ from talkpipe.util.constants import COMPOSER_NO_PLUGINS
 logger = logging.getLogger(__name__)
 
 GROUP = "talkpipe.composer.plugins"
+#: Entry points that name a recipe, or a list of them, for the Recipes tab.
+RECIPES_GROUP = "talkpipe.composer.recipes"
 #: Set to anything but "", "0" or "false" to start the composer without plugins.
 DISABLE_VARIABLE = "TALKPIPE_COMPOSER_NO_PLUGINS"
 
@@ -100,6 +102,26 @@ def discover() -> list[tuple[PluginInfo, Plugin | None]]:
     for name, plugin in _registered.items():
         if name not in taken:
             found.append((PluginInfo(name, "registered"), plugin))
+    return found
+
+
+def offered_recipes() -> list[tuple[str, Any]]:
+    """What the ``talkpipe.composer.recipes`` entry points name, each with
+    the entry point it came from: a recipe, or each recipe of a list or
+    tuple. Nothing when plugins are disabled; an entry point that cannot be
+    imported is logged and left out.
+    """
+    if disabled():
+        return []
+    found: list[tuple[str, Any]] = []
+    for entry in sorted(entry_points(group=RECIPES_GROUP), key=lambda e: e.name):
+        try:
+            loaded = entry.load()
+        except Exception:  # whatever the package's import raises
+            logger.warning(f"Composer recipes {entry.name} failed", exc_info=True)
+            continue
+        several = loaded if isinstance(loaded, (list, tuple)) else [loaded]
+        found.extend((entry.name, recipe) for recipe in several)
     return found
 
 

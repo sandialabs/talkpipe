@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Composer plugins and packages can add recipes, and plugins can read
+  them.** `Composer.add_recipe(name, summary, script)` (or with a `Recipe`,
+  now exported from `talkpipe.app.composer.api`) lists a starter workflow
+  in the Recipes tab after the built-in ones, and a package can offer
+  recipes without a plugin function through the new
+  `talkpipe.composer.recipes` entry-point group. `Composer.recipes()`
+  returns every recipe, built-in and added, with its `name`, `summary`,
+  `script` and the components it uses that are `missing` from this
+  install; `recipes_changed` is emitted when one is added. The built-in
+  recipes and the tab's behaviour are unchanged.
 - **The Composer's tab groups are now projects, and module files belong
   to the project instead of to single workflows.** A module that is loaded
   works in every open workflow. It is either global (Settings ▸ Extra

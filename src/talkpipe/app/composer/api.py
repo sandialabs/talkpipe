@@ -21,13 +21,17 @@ another thread hands results back with a signal or ``QTimer.singleShot``.
 
 from __future__ import annotations
 
+import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QDockWidget, QMenu, QWidget
 
+from talkpipe.app.composer import plugins
 from talkpipe.app.composer.components import Component
+from talkpipe.app.composer.importer import workflow_from_script
 from talkpipe.app.composer.model import Kind, Node, Workflow, WorkflowError
 from talkpipe.app.composer.script import parse_value
 
@@ -36,10 +40,21 @@ if TYPE_CHECKING:
 
 Area = Literal["right", "column", "left", "bottom"]
 
-__all__ = ["Area", "Composer", "WorkflowError"]
+__all__ = ["Area", "Composer", "Recipe", "WorkflowError"]
+
+logger = logging.getLogger(__name__)
 
 #: The window's own panel each tabbed area puts a pane beside.
 _BESIDE = {"right": "Selected step", "left": "Components", "bottom": "Workflow"}
+
+
+@dataclass(frozen=True)
+class Recipe:
+    """A named ChatterLang script and what it is for."""
+
+    name: str
+    summary: str
+    script: str
 
 
 class Composer(QObject):
@@ -56,6 +71,8 @@ class Composer(QObject):
     run_output = Signal(str)
     #: The run or server ended: its mode and exit code.
     run_finished = Signal(str, int)
+    #: A recipe was added: :meth:`recipes` has more to say.
+    recipes_changed = Signal()
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
@@ -65,6 +82,10 @@ class Composer(QObject):
         #: The pane that asked to be in front of each tabbed area.
         self._front: dict[str, QDockWidget] = {}
         self._menu: tuple[QMenu, QAction] | None = None
+        #: The recipes that are not built in: those installed packages offer
+        #: (read when first asked for), then those plugins added.
+        self._recipes: list[Recipe] = []
+        self._offered_read = False
 
     # -- reading -----------------------------------------------------------
 
@@ -153,6 +174,51 @@ class Composer(QObject):
             }
             for name, fit in fits.items()
         }
+
+    def recipes(self) -> list[dict[str, Any]]:
+        """Every recipe of the Recipes tab: the built-in ones, then those
+        installed packages offer and those plugins added.
+
+        Each is ``{"name", "summary", "script", "missing"}``: ``script`` is
+        ChatterLang, ``missing`` the names of the sources and segments it
+        uses that are not installed here (empty when it can be built).
+        """
+        from talkpipe.app.composer.builtin.recipes import missing_components
+
+        def has(name: str, kind: str) -> bool:
+            return (kind, name) in self.window.library
+
+        return [
+            {
+                "name": recipe.name,
+                "summary": recipe.summary,
+                "script": recipe.script,
+                "missing": [name for _kind, name in missing_components(recipe, has)],
+            }
+            for recipe in self._all_recipes()
+        ]
+
+    def _all_recipes(self) -> list[Recipe]:
+        from talkpipe.app.composer.builtin.recipes import RECIPES
+
+        if not self._offered_read:
+            self._offered_read = True
+            if self.window._load_plugins:
+                for origin, offered in plugins.offered_recipes():
+                    try:
+                        self._add_recipe(offered, built_in=RECIPES)
+                    except WorkflowError as e:
+                        logger.warning(f"Composer recipe from {origin} left out: {e}")
+        return [*RECIPES, *self._recipes]
+
+    def _add_recipe(self, recipe: Any, built_in: tuple[Recipe, ...]) -> Recipe:
+        if not isinstance(recipe, Recipe):
+            raise WorkflowError(f"{recipe!r} is not a Recipe.")
+        if any(recipe.name == other.name for other in (*built_in, *self._recipes)):
+            raise WorkflowError(f"There is already a recipe called {recipe.name!r}.")
+        workflow_from_script(recipe.script)  # raises for what cannot be drawn
+        self._recipes.append(recipe)
+        return recipe
 
     # -- editing -----------------------------------------------------------
 
@@ -399,6 +465,26 @@ class Composer(QObject):
         Only data reaches either: a run cannot make the window run code.
         """
         self.window.add_widget(name, factory, kind)
+
+    def add_recipe(
+        self, recipe: Recipe | str, summary: str = "", script: str = ""
+    ) -> Recipe:
+        """Add a starter workflow to the Recipes tab and return it.
+
+        Give a :class:`Recipe`, or its name, summary and ChatterLang script.
+        It is listed after the built-in recipes and, like them, says which
+        of its components are not installed here. Raises ``WorkflowError``,
+        adding nothing, for a name already in use or a script that does not
+        parse or uses what the canvas cannot draw.
+        """
+        if isinstance(recipe, str):
+            recipe = Recipe(recipe, summary, script)
+        self._all_recipes()  # what packages offer comes first
+        from talkpipe.app.composer.builtin.recipes import RECIPES
+
+        added = self._add_recipe(recipe, built_in=RECIPES)
+        self.recipes_changed.emit()
+        return added
 
     def _plugins_menu(self) -> tuple[QMenu, QAction]:
         """The Plugins menu, created when first needed, and the separator in

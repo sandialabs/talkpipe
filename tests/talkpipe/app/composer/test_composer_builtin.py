@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 import talkpipe
 from talkpipe.app.composer import plugins
+from talkpipe.app.composer.api import Recipe, WorkflowError
 from talkpipe.app.composer.builtin import export as ex
 from talkpipe.app.composer.builtin import recipes
 from talkpipe.app.composer.importer import workflow_from_script
@@ -176,6 +177,87 @@ def test_a_recipe_says_what_is_not_installed():
     ]
     missing = recipes.missing_components(recipe, lambda name, kind: name != "llmPrompt")
     assert missing == [("segment", "llmPrompt")]
+
+
+def test_a_recipe_a_plugin_adds_shows_in_the_tab_and_in_recipes(window):
+    composer = window.composer
+    composer.add_recipe("Early", "Added before the tab.", "INPUT FROM echo | print")
+    pane = recipes.plugin(composer)
+    pane.listing.setCurrentRow(1)
+    added = composer.add_recipe(
+        Recipe("Late", "Added after the tab.", 'INPUT FROM echo[data="hi"] | print')
+    )
+    listed = [pane.listing.item(row).text() for row in range(pane.listing.count())]
+    built_in = [recipe.name for recipe in recipes.RECIPES]
+    assert listed == [*built_in, "Early", "Late"]
+    assert pane.listing.currentRow() == 1  # the chosen recipe stays chosen
+    assert [r["name"] for r in composer.recipes()] == listed
+    assert composer.recipes()[-1] == {
+        "name": "Late",
+        "summary": "Added after the tab.",
+        "script": added.script,
+        "missing": [],
+    }
+    pane.listing.setCurrentRow(listed.index("Late"))
+    assert pane.summary.text() == "Added after the tab."
+    pane.use(replace=True)
+    assert composer.script() == 'INPUT FROM echo[data="hi"]\n| print'
+
+
+def test_an_added_recipe_says_what_is_not_installed(window):
+    composer = window.composer
+    composer.add_recipe("Theirs", "Uses another package.", "INPUT FROM echo | noSuch")
+    assert composer.recipes()[-1]["missing"] == ["noSuch"]
+    assert all(r["missing"] == [] for r in composer.recipes()[:-1])
+    pane = recipes.RecipesPane(composer)
+    pane.listing.setCurrentRow(pane.listing.count() - 1)
+    assert pane.note.text() == "Not installed here: noSuch."
+
+
+def test_a_recipe_that_cannot_be_listed_is_refused(window):
+    composer = window.composer
+    before = composer.recipes()
+    with pytest.raises(WorkflowError, match="already a recipe"):
+        composer.add_recipe("Ask a model", "Taken.", "INPUT FROM echo | print")
+    with pytest.raises(WorkflowError):
+        composer.add_recipe("Broken", "Does not parse.", "INPUT FROM | |")
+    assert composer.recipes() == before
+
+
+def test_packages_offer_recipes_through_entry_points(app, monkeypatch):
+    class Entry:
+        def __init__(self, name, loaded):
+            self.name, self.loaded = name, loaded
+
+        def load(self):
+            if isinstance(self.loaded, Exception):
+                raise self.loaded
+            return self.loaded
+
+    one = Recipe("One", "A single recipe.", "INPUT FROM echo | print")
+    two = Recipe("Two", "One of a list.", "INPUT FROM echo | firstN[n=1]")
+    entries = {
+        plugins.RECIPES_GROUP: [
+            Entry("several", [two, "not a recipe", one]),
+            Entry("broken", ImportError("no such module")),
+            Entry("a", one),
+        ]
+    }
+    monkeypatch.delenv(plugins.DISABLE_VARIABLE, raising=False)
+    monkeypatch.setattr(plugins, "entry_points", lambda group: entries.get(group, []))
+    w = MainWindow()
+    try:
+        offered = w.composer.recipes()[len(recipes.RECIPES) :]
+        assert [r["name"] for r in offered] == ["One", "Two"]
+    finally:
+        w.close()
+        w.deleteLater()
+    off = MainWindow(load_plugins=False)
+    assert len(off.composer.recipes()) == len(recipes.RECIPES)
+    off.close()
+    off.deleteLater()
+    monkeypatch.setenv(plugins.DISABLE_VARIABLE, "1")
+    assert plugins.offered_recipes() == []
 
 
 # -- export ----------------------------------------------------------------

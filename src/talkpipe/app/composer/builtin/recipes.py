@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
@@ -16,18 +15,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from talkpipe.app.composer.api import Composer, WorkflowError
+from talkpipe.app.composer.api import Composer, Recipe, WorkflowError
 from talkpipe.app.composer.importer import workflow_from_script
-
-
-@dataclass(frozen=True)
-class Recipe:
-    """A named ChatterLang script and what it is for."""
-
-    name: str
-    summary: str
-    script: str
-
 
 # The first recipes run as they are: no model, no service, no network.
 OFFLINE_RECIPES: tuple[Recipe, ...] = (
@@ -324,8 +313,8 @@ class RecipesPane(QWidget):
     def __init__(self, composer: Composer) -> None:
         super().__init__()
         self.composer = composer
+        self.recipes: list[Recipe] = []
         self.listing = QListWidget()
-        self.listing.addItems([recipe.name for recipe in RECIPES])
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         self.script = QPlainTextEdit()
@@ -355,11 +344,23 @@ class RecipesPane(QWidget):
         layout.addLayout(buttons)
         self.listing.currentRowChanged.connect(self._show)
         self.listing.itemDoubleClicked.connect(lambda _item: self.use(replace=False))
-        self.listing.setCurrentRow(0)
+        composer.recipes_changed.connect(self._list)
+        self._list()
+
+    def _list(self) -> None:
+        """List the composer's recipes, keeping the chosen one chosen."""
+        chosen = max(self.listing.currentRow(), 0)
+        self.recipes = [
+            Recipe(r["name"], r["summary"], r["script"])
+            for r in self.composer.recipes()
+        ]
+        self.listing.clear()
+        self.listing.addItems([recipe.name for recipe in self.recipes])
+        self.listing.setCurrentRow(chosen)
 
     def current(self) -> Recipe | None:
         row = self.listing.currentRow()
-        return RECIPES[row] if 0 <= row < len(RECIPES) else None
+        return self.recipes[row] if 0 <= row < len(self.recipes) else None
 
     def _show(self, _row: int = 0) -> None:
         recipe = self.current()
