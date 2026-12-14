@@ -303,6 +303,7 @@ threaded = "talkpipe.operations.thread_ops:threadedSegment"
 toDataFrame = "talkpipe.pipe.collect:ToDataFrame"
 toDict = "talkpipe.pipe.fields:ToDict"
 toList = "talkpipe.pipe.collect:ToList"
+writeCsv = "talkpipe.pipe.io:writeCsv"
 writePickle = "talkpipe.pipe.io:writePickle"
 writeString = "talkpipe.pipe.io:writeString"
 

@@ -1,5 +1,6 @@
 """Utility segments and sources for io operations."""
 
+import csv
 import json
 import logging
 import os
@@ -7,7 +8,7 @@ import pickle  # nosec B403 - Used only for write operations, not loading untrus
 import sys
 from collections.abc import Iterable, Iterator
 from pprint import pformat
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, TextIO
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.history import FileHistory
@@ -29,9 +30,11 @@ from talkpipe.pipe.signature import (
     INPUT,
     IO,
     PATH,
+    UNKNOWN,
     Params,
     PathOf,
     PathStr,
+    Requires,
     also_reads,
     declare_io,
     need,
@@ -39,6 +42,9 @@ from talkpipe.pipe.signature import (
     union,
 )
 from talkpipe.util import data_manipulation
+
+if TYPE_CHECKING:
+    from _csv import Writer as CsvWriter
 
 logger = logging.getLogger(__name__)
 
@@ -447,6 +453,135 @@ def writeString(
             yield item
         if f is None:
             f = open(path, "w")  # noqa: SIM115 -- opened lazily, closed in `finally`
+    finally:
+        if f is not None:
+            f.close()
+
+
+def _item_fields(item: Any) -> list[str]:
+    """The column names writeCsv takes from an item when no fields are given."""
+    if isinstance(item, dict):
+        return [str(key) for key in item]
+    if hasattr(item, "model_dump"):
+        return list(item.model_dump())
+    if hasattr(item, "__dict__"):
+        return [name for name in vars(item) if not name.startswith("_")]
+    raise ValueError(
+        f"writeCsv cannot find column names in an item of type "
+        f"'{type(item).__name__}'; pass fields, e.g. fields=\"name,size\""
+    )
+
+
+def _csv_io(p: Params) -> IO:
+    """Passes items on; reads each column ``fields`` names (a string or a list).
+
+    A missing column is only doubtful when ``fail_on_missing`` is off.
+    """
+    fields = p["fields"]
+    names = fields.split(",") if isinstance(fields, str) else fields or ()
+    lenient = p["fail_on_missing"] is False
+    return IO(
+        tuple(
+            Requires(UNKNOWN, name.strip(), "fields", lenient)
+            for name in names
+            if name.strip() not in ("", "_")
+        ),
+        INPUT,
+    )
+
+
+@register_segment("writeCsv")
+@declare_io(_csv_io)
+@segment()
+def writeCsv(
+    data: Iterable[Any],
+    fname: Annotated[PathStr, "The name of the file to write"],
+    fields: Annotated[
+        str | list[str] | None,
+        "The columns, in order: a comma-separated string or a list. "
+        "Each may be a dotted path. Default: the keys of the first item",
+    ] = None,
+    header: Annotated[bool, "If True, the first row names the columns"] = True,
+    delimiter: Annotated[
+        str, 'The character between columns; "\\t" (or a tab) writes TSV'
+    ] = ",",
+    fail_on_missing: Annotated[
+        bool, "If True, an item without one of the fields raises an error"
+    ] = True,
+    default: Annotated[
+        Any | None, "The value written for a missing field when not failing"
+    ] = "",
+) -> Iterator[Any]:
+    """Write items as rows of a CSV file while passing them through.
+
+    This segment is a passthrough - it writes to disk as a side effect but yields
+    all input items unchanged, allowing further processing downstream.
+
+    Each item is one row. The value of each column is read from the item with
+    the field's name, from a dictionary key or an object attribute, the way
+    ``fillTemplate`` reads its placeholders; dotted paths reach nested values.
+    Without ``fields``, the columns are the keys of the first item (or its
+    fields, for a pydantic model). Values containing the delimiter, quotes or
+    newlines are quoted by Python's ``csv`` module, so ``readcsv`` reads the
+    file back unchanged. Every value is written as ``str`` writes it, and
+    ``None`` as an empty cell. ChatterLang strings take no escapes, so
+    ``delimiter="\\t"`` (backslash, t) stands for a tab and writes TSV for
+    ``readtsv``.
+
+    It declares that it emits the items it receives and reads each of
+    ``fields`` from them, so the type check reports a column the incoming
+    items do not have: as a mismatch, or as only possible with
+    ``fail_on_missing=False``, when ``default`` is written in its place.
+    Without ``fields`` it accepts any item whose columns it can name (a
+    dictionary, a pydantic model or an object with attributes); anything else
+    raises ``ValueError`` on the first item.
+
+    The output file is not opened (and any existing file is not truncated) until
+    there is something to write, so an upstream failure leaves a pre-existing
+    file intact. An input stream that completes without items produces a file
+    holding only the header (an empty file without ``header`` or ``fields``).
+
+    Example:
+        ``INPUT FROM "people.csv" | readcsv
+        | writeCsv[fname="names.tsv", fields="name,city", delimiter="\\t"]``
+
+        In Python, ``writeCsv(fname="people.csv", fields=["name", "address.city"])``.
+    """
+    if delimiter == "\\t":
+        delimiter = "\t"
+    columns: list[str] | None
+    if isinstance(fields, str):
+        columns = [name.strip() for name in fields.split(",") if name.strip()]
+    else:
+        columns = list(fields) if fields is not None else None
+    f: TextIO | None = None
+    writer: CsvWriter | None = None
+    path = os.path.expanduser(fname)
+
+    def open_writer() -> "CsvWriter":
+        nonlocal f
+        f = open(path, "w", newline="", encoding="utf-8")  # noqa: SIM115 -- opened lazily, closed in `finally`
+        opened = csv.writer(f, delimiter=delimiter)
+        if header and columns is not None:
+            opened.writerow(columns)
+        return opened
+
+    try:
+        for item in data:
+            if columns is None:
+                columns = _item_fields(item)
+            row = [
+                data_manipulation.extract_property(
+                    item, column, fail_on_missing=fail_on_missing, default=default
+                )
+                for column in columns
+            ]
+            if writer is None:
+                writer = open_writer()
+            writer.writerow(row)
+            yield item
+        if writer is None:
+            open_writer()
     finally:
         if f is not None:
             f.close()

@@ -30,7 +30,8 @@ about the security of TalkPipe: the security model is analogous.
 A ChatterLang script can, using nothing but built-in segments:
 
 - read, write, and delete files anywhere the process user can (`readFile`,
-  `writeString`, `writePickle`, `deleteFile`, `listFiles`, `snippet`, …);
+  `writeString`, `writeCsv`, `writePickle`, `deleteFile`, `listFiles`,
+  `snippet`, …);
 - fetch URLs and send email (`downloadURL`, `sendEmail`);
 - run external programs through the `exec` source;
 - evaluate Python expressions through `lambda` / `lambdaFilter`;

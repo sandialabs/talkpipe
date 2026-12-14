@@ -744,8 +744,8 @@ Some things the type check does not do for an agent:
   instance with `llmPrompt`'s `output_format` (guided generation) and a
   pydantic model whose field is a `Literal` of those names.
 - **It says nothing about side effects.** Candidates include segments that
-  delete files (`deleteFile`), write them (`writeString`, `writePickle`),
-  send mail (`sendEmail`) or write to a database (`mongoInsert`,
+  delete files (`deleteFile`), write them (`writeString`, `writeCsv`,
+  `writePickle`), send mail (`sendEmail`) or write to a database (`mongoInsert`,
   `addToLanceDB`, `makeVectorDatabase`, `indexFTS`), and sources that run
   commands (`exec`). Decide which of them a model may choose, by an allow
   list rather than a deny list where you can; see

@@ -71,6 +71,8 @@ def test_a_missing_field_is_a_mismatch_unless_the_segment_carries_on():
         ("setAs", {"field_list": "nosuch:x"}),
         ("writeString", {"fname": "out.txt", "field": "nosuch"}),
         ("writePickle", {"fname": "out.pkl", "field": "nosuch"}),
+        ("writeCsv", {"fname": "out.csv", "fields": "nosuch"}),
+        ("writeCsv", {"fname": "out.csv", "fields": ["title", "nosuch"]}),
         ("fillTemplate", {"template": "About {nosuch}"}),
         ("sendEmail", {"subject_field": "nosuch", "body_fields": "content"}),
         ("sendEmail", {"subject_field": "title", "body_fields": "content,nosuch:N"}),
@@ -102,6 +104,10 @@ def test_segments_that_fail_without_a_field_say_so(name, params):
         ("indexWhoosh", {"index_path": "i", "field_list": "nosuch"}),
         ("hash", {"field_list": "nosuch", "fail_on_missing": False}),
         ("toDict", {"field_list": "nosuch", "fail_on_missing": False}),
+        (
+            "writeCsv",
+            {"fname": "out.csv", "fields": "nosuch", "fail_on_missing": False},
+        ),
         ("fillTemplate", {"template": "{nosuch}", "fail_on_missing": False}),
     ],
 )
