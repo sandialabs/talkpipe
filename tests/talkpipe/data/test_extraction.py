@@ -1,10 +1,13 @@
 import logging
 import os
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from talkpipe import catalog
+from talkpipe.chatterlang import compiler
 from talkpipe.data.extraction import (
     ExtractionResult,
     ExtractorRegistry,
@@ -16,6 +19,7 @@ from talkpipe.data.extraction import (
     extract_pdf,
     extract_text,
     extract_tsv,
+    fileInfo,
     get_default_registry,
     global_extractor_registry,
     listFiles,
@@ -28,6 +32,7 @@ from talkpipe.data.extraction import (
     readtxt,
     skip_file,
 )
+from talkpipe.pipe.signature import INT, PATH
 
 
 def test_readdocx(tmp_path):
@@ -214,6 +219,44 @@ def test_listFiles(tmp_path):
     dir_files = list(listFiles(full_path=False, files_only=True)([str(tmp_path)]))
     assert len(dir_files) == 4  # Should find all files in root directory
     assert set(dir_files) == {"file1.txt", "file2.txt", "file3.py", "data.json"}
+
+
+def test_fileInfo(tmp_path):
+    (tmp_path / "a.txt").write_text("hello")
+    (tmp_path / "b.bin").write_bytes(bytes(range(256)) * 4)
+    (tmp_path / "sub").mkdir()
+    paths = list(listFiles()([str(tmp_path)]))
+
+    infos = {i.name: i for i in fileInfo()(paths)}
+    assert infos["a.txt"].size == 5
+    assert not infos["a.txt"].is_dir
+    assert infos["b.bin"].size == 1024
+    assert infos["sub"].is_dir
+    assert infos["a.txt"].path == str(tmp_path / "a.txt")
+    mtime = (tmp_path / "a.txt").stat().st_mtime
+    assert datetime.fromisoformat(infos["a.txt"].modified).timestamp() == pytest.approx(
+        mtime
+    )
+
+    # field= / set_as= attach the metadata to an existing item
+    [item] = fileInfo(field="p", set_as="info")([{"p": tmp_path / "a.txt"}])
+    assert item["info"].size == 5
+
+    # the same from ChatterLang, through the registry
+    script = f'INPUT FROM echo[data="{tmp_path / "*.bin"}"] | listFiles | fileInfo'
+    [info] = compiler.compile(script)()
+    assert info.size == 1024
+
+    with pytest.raises(FileNotFoundError):
+        list(fileInfo()([str(tmp_path / "missing")]))
+
+    # it declares a path in and a FileInfo out, so it is offered after listFiles
+    listed = 'INPUT FROM echo[data="x"] | listFiles'
+    assert "path" in catalog.signature_of("fileInfo").requires_text()
+    assert "fileInfo" in [c.name for c in catalog.can_follow(listed)]
+    emitted = catalog.emitted_type(listed + " | fileInfo")
+    assert emitted.fields["path"].type == PATH
+    assert emitted.fields["size"].type == INT
 
 
 def test_extractor_registry(tmp_path):

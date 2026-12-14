@@ -6,7 +6,9 @@ import glob
 import json
 import logging
 import os
+import stat
 from collections.abc import Callable, Iterable, Iterator
+from datetime import datetime
 from functools import partial
 from pathlib import Path, PosixPath
 from typing import Annotated, Any
@@ -744,6 +746,49 @@ def listFiles(
                     yield path.name
             else:
                 logger.debug(f"Skipping non-file: {match}")
+
+
+class FileInfo(BaseModel):
+    """A file's metadata, as emitted by ``fileInfo``."""
+
+    path: Annotated[PathStr, "The path as it was received"]
+    name: Annotated[str, "The final component of the path"]
+    size: Annotated[int, "Size in bytes"]
+    modified: Annotated[
+        str, "Last modification time, ISO 8601 with the local UTC offset"
+    ]
+    is_dir: Annotated[bool, "Whether the path is a directory"]
+
+
+@register_segment("fileInfo")
+@field_segment()
+def fileInfo(
+    file_path: Annotated[PathStr | Path, "Path of the file or directory to describe"],
+) -> FileInfo:
+    """Emit a file's metadata (size, modification time) without reading it.
+
+    Each path received becomes one FileInfo with path, name, size in bytes,
+    modified (an ISO 8601 timestamp) and is_dir. Only the file system's
+    metadata is consulted (os.stat); the file is never opened, so binary
+    files and files the process cannot read are described like any other.
+    A path that does not exist raises FileNotFoundError.
+
+    With field, the path is taken from that field of each item; with set_as,
+    the FileInfo is attached to the item under that name instead of replacing it.
+
+    Examples:
+        INPUT FROM echo[data="~/Documents"] | listFiles[files_only=True] | fileInfo | print
+        INPUT FROM echo[data="*.pdf"] | listFiles | fileInfo | lambda[expression="(item.name, item.size)"] | print
+        Pipe API: echo(data="*.txt") | listFiles() | fileInfo()
+    """
+    st = os.stat(file_path)
+    return FileInfo(
+        path=str(file_path),
+        name=Path(file_path).name,
+        size=st.st_size,
+        modified=datetime.fromtimestamp(st.st_mtime).astimezone().isoformat(),
+        is_dir=stat.S_ISDIR(st.st_mode),
+    )
 
 
 @register_segment("readFile", "fileToText")
