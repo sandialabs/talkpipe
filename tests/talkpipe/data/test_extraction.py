@@ -32,7 +32,7 @@ from talkpipe.data.extraction import (
     readtxt,
     skip_file,
 )
-from talkpipe.pipe.signature import INT, PATH
+from talkpipe.pipe.signature import INT, PATH, describe
 
 
 def test_readdocx(tmp_path):
@@ -257,6 +257,62 @@ def test_fileInfo(tmp_path):
     emitted = catalog.emitted_type(listed + " | fileInfo")
     assert emitted.fields["path"].type == PATH
     assert emitted.fields["size"].type == INT
+
+
+def test_listFiles_recursive(tmp_path):
+    (tmp_path / "top.txt").write_text("top")
+    deep = tmp_path / "a" / "b"
+    deep.mkdir(parents=True)
+    (tmp_path / "a" / "mid.txt").write_text("mid")
+    (deep / "deep.py").write_text("deep")
+    root = str(tmp_path)
+
+    # Default: only the top level, directories included
+    assert set(listFiles(full_path=False)([root])) == {"top.txt", "a"}
+    assert set(listFiles(full_path=False, files_only=True)([root])) == {"top.txt"}
+
+    # recursive: everything beneath the directory
+    everything = list(listFiles(recursive=True)([root]))
+    assert set(everything) == {
+        str((tmp_path / p).resolve())
+        for p in ["top.txt", "a", "a/mid.txt", "a/b", "a/b/deep.py"]
+    }
+
+    # recursive with files_only drops the directories
+    files = list(listFiles(recursive=True, files_only=True)([root]))
+    assert set(files) == {
+        str((tmp_path / p).resolve()) for p in ["top.txt", "a/mid.txt", "a/b/deep.py"]
+    }
+
+    # A trailing separator makes no difference
+    assert set(listFiles(recursive=True, files_only=True)([root + os.sep])) == set(
+        files
+    )
+
+    # A pattern with wildcards is used as written
+    assert list(
+        listFiles(recursive=True, full_path=False)([str(tmp_path / "*.txt")])
+    ) == ["top.txt"]
+
+    # Reachable from ChatterLang
+    script = "| listFiles[recursive=True, files_only=True, full_path=False]"
+    f = compiler.compile(script).as_function(single_in=True)
+    assert set(f(root)) == {"top.txt", "mid.txt", "deep.py"}
+
+
+def test_listFiles_recursive_is_declared():
+    """The parameter is typed and described, and the I/O types are unchanged."""
+    recursive = {p["name"]: p for p in catalog.parameters_of("listFiles")}["recursive"]
+    assert (recursive["annotation"], recursive["default"]) == ("bool", "False")
+    assert not recursive["required"]
+    assert recursive["description"]
+
+    # it still emits paths, after a path (askFile) as after text (echo)
+    step = " | listFiles[recursive=True, files_only=True]"
+    for source in ["askFile[directory=True]", 'echo[data="docs"]']:
+        assert describe(catalog.emitted_type("INPUT FROM " + source + step)) == "path"
+        found = {c.name: c for c in catalog.can_follow("INPUT FROM " + source)}
+        assert found["listFiles"].fit == "yes"
 
 
 def test_extractor_registry(tmp_path):
