@@ -213,13 +213,22 @@ class MakeVectorDatabaseSegment(AbstractSegment[Any, Any]):
     def __init__(
         self,
         embedding_field: Annotated[str, "Field to use for embeddings"],
-        embedding_model: Annotated[str, "Embedding model to use"],
+        embedding_model: Annotated[
+            str | None,
+            "Embedding model to use",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_NAME),
+        ] = None,
         embedding_source: Annotated[
-            str, "Embedding provider (e.g. ollama, openai, or model2vec)"
-        ],
+            str | None,
+            "Embedding provider (e.g. ollama, openai, or model2vec)",
+            ConfiguredBy(TALKPIPE_EMBEDDING_MODEL_SOURCE),
+        ] = None,
+        # Required. The default only lets the two parameters before it be
+        # optional without moving it, which would break positional callers.
         path: Annotated[
-            str, "Path to LanceDB database. Supports file paths or 'tmp://name'"
-        ],
+            str | None,
+            "Path to LanceDB database (required). Supports file paths or 'tmp://name'",
+        ] = None,
         table_name: Annotated[str, "Name of the table in the database"] = "docs",
         doc_id_field: Annotated[str | None, "Field containing document ID"] = None,
         overwrite: Annotated[bool, "If true, overwrite existing table"] = False,
@@ -243,6 +252,8 @@ class MakeVectorDatabaseSegment(AbstractSegment[Any, Any]):
         ] = _OVERFLOW_ERROR,
     ):
         super().__init__()
+        if path is None:
+            raise ValueError("makeVectorDatabase requires the 'path' parameter.")
         self.embedding_model = embedding_model
         self.embedding_source = embedding_source
         self.embedding_field = embedding_field
