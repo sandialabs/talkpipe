@@ -2,6 +2,64 @@
 
 ## Unreleased
 
+- **`makevectordatabase` says when it ignores arguments.** The command
+  reads one path or pattern. Given an unquoted pattern, the shell passes it
+  one argument per file, and every file after the first was dropped
+  without a word, so the index held one file and the run reported success.
+  It now warns on standard error with the arguments it ignored and how to
+  quote the pattern (`"docs/*.md"`); what is indexed and the exit status
+  are unchanged. The model2vec guide's example quotes its pattern.
+- **A signature built by hand takes Python annotations.** `IO((), int)`,
+  `With(INPUT, "length", int)` and `Requires(str, "name")` now mean what
+  `declare_io(emits=int)`, `field_io` and `need` mean with the same
+  arguments. They used to keep the Python class as it was, which matched
+  no type: the component was described as emitting `<class 'int'>` and a
+  correct pipeline after it was reported as a mismatch. Signatures written
+  with `STR`, `INT` and the other ready-made types are unchanged.
+- **`talkpipe_precache_model2vec` names the extra it needs.** Run in an
+  install without the `model2vec` extra, it prints `error: Model2Vec is not
+  installed. Install with: pip install "talkpipe[model2vec]"` and exits with
+  status 1, where it used to end in a traceback about `huggingface_hub`.
+- **The Composer points an unknown component at the Modules panel.** The
+  Problems entry for a step whose source or segment is not registered (a
+  workflow opened without the module file it uses, say) now adds that a
+  component of your own comes from a module file attached in the Modules
+  panel.
+- **Documentation.** The types page says that a Python annotation or one
+  of the ready-made types goes wherever `need`, `field_io`, `With` and `IO`
+  take a type. The `chatterlang_serve` page says that the streaming form
+  empties a field after a submission instead of putting its `default`
+  back, and to use `persist: true` for a default that should hold. The
+  Composer page lists all eight TalkPipe help pages, and says that the
+  model list of every provider leaves out the providers that did not
+  answer.
+- **`chatterlang_reference_browser` shows what a component requires and
+  emits.** `show <name>` now has the `Requires:` and `Emits:` lines the
+  generated reference already had, for every component that declares its
+  types (a source has only `Emits:`). A `@field_segment`'s `field` and
+  `set_as` are listed as `str | None = None`, which is what they are,
+  instead of as `str` with no default; `catalog.parameters_of` and the
+  generated reference report them the same way.
+- **`chatterlang_composer` says when there is no display.** Started on
+  Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` set (a remote shell, a
+  container), it prints what it needs and exits with status 1, where Qt
+  used to abort the process with advice to reinstall the application.
+  Setting `QT_QPA_PLATFORM` yourself skips the check. The Composer's
+  install notes now name the `libxcb-cursor0` system library Qt needs on
+  an X11 desktop.
+- **Two error messages say what to do next.** A segment or source name
+  that is not registered and resembles no registered name now suggests
+  loading the file that registers it (`chatterlang_script --load-module
+  <file>`, or importing it before compiling) ahead of the list of
+  available names. A `lambda` or `lambdaFilter` expression refused for
+  containing a prohibited piece of text (`file` in `filename`, say) now
+  explains that the text is refused inside longer names too, and gives the
+  way round it: `field="filename", expression="item.upper()"`.
+- **Composer recipes and plugin documentation.** The three recipes that
+  read `docs/*.md` say to set the pattern to files of your own and where a
+  relative pattern is looked up. The Composer documentation says which
+  plugin API calls return dictionaries and which return `Component`
+  objects, and `Composer.component` has a docstring.
 - **Composer plugins and packages can add recipes, and plugins can read
   them.** `Composer.add_recipe(name, summary, script)` (or with a `Recipe`,
   now exported from `talkpipe.app.composer.api`) lists a starter workflow

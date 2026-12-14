@@ -45,6 +45,20 @@ def test_precache_defaults_to_the_default_model(
     assert seen == [DEFAULT_MODEL]
 
 
+def test_precache_without_the_extra_says_which_to_install(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sys
+
+    # as in an install without the model2vec extra: neither library is there
+    monkeypatch.setitem(sys.modules, "model2vec", None)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", None)
+    assert precache_model2vec.main(["precache", "org/model"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: Model2Vec is not installed.")
+    assert 'pip install "talkpipe[model2vec]"' in err
+
+
 def test_demo_subcommand_uses_embedder(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -140,7 +140,9 @@ composer answers on screen; see
   models are asked of the provider the first time the list is opened, and
   *Look again* asks once more. When a provider cannot say what it has (no
   API key, the server is not running, it has no way to list models), the
-  list says why. The field always takes a name you type, listed or not.
+  list says why. The list of every provider's models has only the providers
+  that answered: set the step's provider to see why another is missing.
+  The field always takes a name you type, listed or not.
 - **Workflow** (bottom): the generated ChatterLang script, the list of
   problems (click one to go to the step), and the output of a run.
 
@@ -505,10 +507,10 @@ Paste Script.
 beside the composer: ten on the composer itself (a first pipeline, the
 window, building, forks and loops, running and serving, what a run asks and
 shows, several workflows at
-once, models and settings, recipes and export, keyboard shortcuts) and seven on talkpipe (the ideas,
-ChatterLang on one page, items and fields, the components most workflows
-are made of, calling a workflow from Python, components of your own, and
-where the full documentation is). Each is a minute's reading. The search
+once, models and settings, recipes and export, keyboard shortcuts) and eight on talkpipe (the ideas,
+ChatterLang on one page, items and fields, Python expressions in a step,
+the components most workflows are made of, calling a workflow from Python,
+components of your own, and where the full documentation is). Each is a minute's reading. The search
 box narrows the list to the pages that contain every word typed and goes to
 the first place the page has it; Enter goes to the next. The Help menu also
 opens three of the pages directly.
@@ -571,6 +573,14 @@ While the composer is in pre-release, add `--pre`
 
 It opens behind a splash screen that stays a couple of seconds (a click
 dismisses it); `chatterlang_composer --no-splash` starts without it.
+
+The composer is a desktop application, so it needs a display. In a remote
+shell or a container on Linux, where there is none, it says so and exits;
+start it from a desktop session, or over SSH with X forwarding (`ssh -X`).
+On a Linux desktop that runs X11 rather than Wayland, Qt also needs the
+system library `libxcb-cursor0` (`sudo apt install libxcb-cursor0` on Debian
+and Ubuntu): without it the composer stops with Qt's message that the "xcb"
+platform plugin could not be loaded.
 
 The splash screen is up while talkpipe's sources and segments are read:
 importing all of them takes a few seconds, and the bar along its bottom and
@@ -799,6 +809,12 @@ raises `WorkflowError` with the reason and changes nothing.
   outputs, what it receives and emits, and its problems; `fits_after(id)`
   says for every segment whether it fits after that step and which
   parameters talkpipe would set to make it fit.
+- `steps()`, `workflow()`, `fits_after()` and `recipes()` return plain
+  dictionaries (`step["name"]`). `components()` and `component(name, kind)`
+  return `Component` objects, read by attribute: `name`, `kind`, `summary`,
+  `doc`, `params`, `requires`, `emits` and `module` (the module file one of
+  your own comes from). Each method's docstring in
+  `talkpipe.app.composer.api` lists what it returns.
 - `add_step(..., after=id)` links the step in exactly as double-clicking a
   component does with that step selected, including the automatic `field`
   suggestion. `kind` may also be `"variable"`, `"fork"` or `"loop"`.

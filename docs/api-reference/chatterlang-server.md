@@ -148,7 +148,7 @@ A checkbox is always present in the submitted JSON: `true` when checked, `false`
 #### Field Persistence
 
 **Persistent Fields:**
-By default, form fields are cleared after each submission in the streaming interface. Use the `persist` option to preserve field values:
+By default, form fields are cleared after each submission in the streaming interface. Use the `persist` option to preserve field values. Cleared means emptied, not put back to its `default`: a text field with a default is blank and a checkbox with `default: true` is unchecked for the second submission, so give a field `persist: true` when its default should hold for every submission:
 
 ```yaml
 - name: api_model

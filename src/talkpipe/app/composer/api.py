@@ -155,6 +155,9 @@ class Composer(QObject):
         return list(self.window.library.values())
 
     def component(self, name: str, kind: str = "segment") -> Component | None:
+        """The component called ``name`` of that ``kind`` ("source",
+        "segment", or "variable", "fork" or "loop" for ChatterLang's own
+        constructs), or None when there is none."""
         return self.window.library.get((kind, name))
 
     def fits_after(self, step_id: str) -> dict[str, dict[str, Any]]:

@@ -366,8 +366,8 @@ def extract_component_info(
                     0,
                     ParamSpec(
                         name="field",
-                        annotation="str",
-                        default="",
+                        annotation="str | None",
+                        default="None",
                         description="The field to extract. If none, use full item.",
                     ),
                 )
@@ -375,8 +375,8 @@ def extract_component_info(
                 parameters.append(
                     ParamSpec(
                         name="set_as",
-                        annotation="str",
-                        default="",
+                        annotation="str | None",
+                        default="None",
                         description="The field to set/append the result as.",
                     )
                 )

@@ -1116,6 +1116,14 @@ def test_an_unknown_component_gets_the_closest_names(window):
     )
 
 
+def test_an_unknown_component_points_at_the_modules_panel(window):
+    # a workflow opened without the module file its components come from
+    window.import_script("INPUT FROM zzOfMyOwn | print")
+    (problem,) = window.composer.problems()
+    assert "'zzOfMyOwn' is not a source the installed talkpipe knows." in problem
+    assert "attach it in the Modules panel" in problem
+
+
 def test_serving_says_when_the_first_step_reads_the_whole_submission(window):
     window.import_script('| llmPrompt[system_prompt="Translate."] | print')
     note = window.whole_submission_note("prompt")
@@ -1770,6 +1778,21 @@ def test_without_pyside_the_command_says_what_to_install(monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "without its 'composer' extra" in err
     assert 'pip install "talkpipe[composer]"' in err
+
+
+def test_without_a_display_the_command_says_so_instead_of_aborting(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM", "XDG_SESSION_TYPE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        QApplication, "exec", lambda *_: pytest.fail("the window was opened")
+    )
+    assert main(["--no-plugins", "--no-splash"]) == 1
+    err = capsys.readouterr().err
+    assert "found no display" in err
+    assert "chatterlang_script" in err
 
 
 def test_the_canvas_zooms_from_the_menu_within_limits(window):

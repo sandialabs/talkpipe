@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import threading
 import time
@@ -84,6 +85,27 @@ def main(argv: list[str] | None = None) -> int:
             "Nothing is wrong with the installation. To add the Composer:\n\n"
             '    pip install "talkpipe[composer]"\n\n'
             f"(The extra brings PySide6, the desktop toolkit it needs: {e}.)",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Without a display Qt aborts the process with advice to reinstall.
+    if (
+        sys.platform.startswith("linux")
+        and not any(
+            os.environ.get(name)
+            for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")
+        )
+        and os.environ.get("XDG_SESSION_TYPE") != "wayland"
+    ):
+        print(
+            "The ChatterLang Composer is a desktop application and found no "
+            "display to open its window on: neither DISPLAY nor "
+            "WAYLAND_DISPLAY is set, as in a remote shell or a container.\n"
+            "Start it from a desktop session, or over SSH with X forwarding "
+            "(ssh -X).\n"
+            "Pipelines themselves need no display: chatterlang_script runs a "
+            "script and chatterlang_serve serves one.",
             file=sys.stderr,
         )
         return 1

@@ -567,7 +567,11 @@ def compileLambda(expression: str) -> Callable[[Any], Any]:
     for pattern in dangerous_patterns:
         if pattern in expression_lower:
             raise ValueError(
-                f"Security violation: Expression contains prohibited pattern '{pattern}'"
+                f"Security violation: Expression contains prohibited pattern '{pattern}'. "
+                "The text is refused wherever it appears, even inside a longer "
+                "name or a quoted string. To work on a field whose name "
+                "contains it, lambda and lambdaFilter take the field's name in "
+                'their field parameter: field="filename", expression="item.upper()".'
             )
 
     # Additional security: check for attribute access to dangerous methods

@@ -129,7 +129,7 @@ Entry points for different usage scenarios, from interactive development to prod
   Create vector databases from documents and run RAG web servers in two commands—no scripts required.
 
 - **[chatterlang_reference_browser & chatterlang_reference_generator](docs/api-reference/talkpipe-ref.md)**
-  Browse installed ChatterLang sources and segments interactively, or generate reference documentation for all of them in HTML and text formats, including what each one requires and emits.
+  Browse installed ChatterLang sources and segments interactively, or generate reference documentation for all of them in HTML and text formats. Both say what each one requires and emits.
 
 - **[talkpipe_plugins](docs/api-reference/talkpipe-plugin-manager.md)**
   View and manage plugins. TalkPipe's plugin system lets developers register their own sources and segments, so the ecosystem can grow through community contributions and domain-specific extensions.

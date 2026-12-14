@@ -29,6 +29,26 @@ def _type_icon(doc_type: str) -> str:
     return "⚙️"
 
 
+def _io_summary(component: "TalkPipeDoc") -> list[tuple[str, str]]:
+    """``("Requires", ...)`` and ``("Emits", ...)`` for a component with its
+    default parameters; empty when it declares nothing about its types."""
+    from talkpipe import catalog
+
+    is_source = component.doc_type == "Source"
+    try:
+        signature = catalog.signature_of(
+            component.primary_name, "source" if is_source else "segment"
+        )
+    except Exception:
+        return []
+    if not signature.declared:
+        return []
+    emits = ("Emits", signature.emits_text())
+    if is_source:
+        return [emits]
+    return [("Requires", signature.requires_text()), emits]
+
+
 class TalkPipeDoc:
     """Represents a single TalkPipe component (class or function)."""
 
@@ -362,6 +382,9 @@ class TalkPipeBrowser:
 
         if component.base_classes:
             print(f"Base Classes:   {', '.join(component.base_classes)}")
+
+        for label, text in _io_summary(component):
+            print(f"{label + ':':<16}{text}")
 
         if component.docstring:
             print("\nDescription:")

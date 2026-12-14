@@ -232,7 +232,12 @@ def _not_found_message(kind: str, name: str, reg: registry.HybridRegistry[Any]) 
         # fall back to the complete list when we have no better guess.
         msg += " Did you mean " + " or ".join(repr(s) for s in suggestions) + "?"
     elif available:
-        msg += f" Available {kind.lower()}s: {', '.join(available)}."
+        # No near miss: perhaps a component of the user's own, not loaded.
+        msg += (
+            " If it is a component of your own, load the file that registers "
+            "it first (chatterlang_script --load-module <file>, or import it "
+            f"before compiling). Available {kind.lower()}s: {', '.join(available)}."
+        )
     return msg
 
 

@@ -60,19 +60,24 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
 
-    if args.command == "precache":
-        result = precache_model(
-            args.model_name,
-            revision=args.revision,
-            cache_dir=args.cache_dir,
-        )
-        for key, value in result.items():
-            print(f"{key}: {value}")
-        return 0
+    try:
+        if args.command == "precache":
+            result = precache_model(
+                args.model_name,
+                revision=args.revision,
+                cache_dir=args.cache_dir,
+            )
+            for key, value in result.items():
+                print(f"{key}: {value}")
+            return 0
 
-    if args.command == "demo":
-        _demo()
-        return 0
+        if args.command == "demo":
+            _demo()
+            return 0
+    except ImportError as exc:
+        # the command is installed with the base package, the library is not
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
     parser.print_help()
     return 0

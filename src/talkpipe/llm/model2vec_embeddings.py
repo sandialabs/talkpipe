@@ -162,8 +162,10 @@ def precache_model(
     Raises:
         RuntimeError: if the smoke-test embedding is empty.
     """
-    snapshot_dir = _resolve_snapshot(model_name, revision, cache_dir)
+    # first, so a missing extra is reported as that and not as a missing
+    # huggingface_hub, which only comes with it
     StaticModel = _require_model2vec()
+    snapshot_dir = _resolve_snapshot(model_name, revision, cache_dir)
     model = StaticModel.from_pretrained(snapshot_dir)
     vec = model.encode("model2vec smoke test")
     arr = np.asarray(vec, dtype=float)

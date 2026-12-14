@@ -1298,6 +1298,8 @@ class MainWindow(QMainWindow):
                         if close
                         else ""
                     )
+                    + " A component of your own comes from a module file: "
+                    "attach it in the Modules panel."
                 )
                 severity = "error"
             elif any(i.severity in ("mismatch", "error") for i in issues):

@@ -505,6 +505,8 @@ def test_compile_error_missing_segment_lists_available():
     assert "Available segments:" in msg
     # A real registered segment should appear in the list.
     assert "print" in msg
+    # It may be a component of the user's own that was not loaded.
+    assert "--load-module" in msg
 
 
 def test_compile_error_missing_segment_suggests_close_match():

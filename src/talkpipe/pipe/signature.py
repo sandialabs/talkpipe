@@ -272,6 +272,11 @@ class With(Type):
     type: Type
     role: FieldRole | None = None
 
+    def __post_init__(self) -> None:
+        # a Python annotation (int, a model) is taken as in declare_io(emits=...)
+        object.__setattr__(self, "base", as_type(self.base))
+        object.__setattr__(self, "type", as_type(self.type))
+
 
 @dataclass(frozen=True)
 class PathOf(Type):
@@ -819,6 +824,9 @@ class Requires:
     lenient: bool = False
     converts: bool = False
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "type", as_type(self.type))
+
 
 @dataclass(frozen=True)
 class Assigns:
@@ -839,6 +847,10 @@ class IO:
 
     requires: tuple[Requires | Assigns, ...] = ()
     emits: Type = UNKNOWN
+
+    def __post_init__(self) -> None:
+        # IO((), int) means what declare_io(emits=int) means
+        object.__setattr__(self, "emits", as_type(self.emits))
 
     @property
     def is_unknown(self) -> bool:

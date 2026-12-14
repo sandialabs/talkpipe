@@ -415,6 +415,18 @@ class TestHelpers:
 
         assert Thing.__io__ is decl
 
+    def test_signatures_built_by_hand_take_python_annotations(self):
+        # as declare_io(accepts=, emits=), need() and field_io() do
+        assert IO((), int) == IO((), INT)
+        assert IO((Requires(str, "name"),), INPUT).requires == (Requires(STR, "name"),)
+        added = With(INPUT, "length", int)
+        assert added == With(INPUT, "length", INT)
+        assert describe(substitute(added, from_annotation(Doc))).endswith(
+            "length: int, ...}"
+        )
+        # a number piped on from such a signature is a number, not a mismatch
+        assert check(IO((), int).emits, IO((Requires(INT),), FLOAT)) == []
+
     def test_declare_io_emits_only(self):
         @declare_io(emits=Feed)
         class Thing:
