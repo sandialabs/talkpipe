@@ -135,6 +135,23 @@ def main() -> None:
 
     args, unknown_args = parser.parse_known_args()
 
+    # An unquoted pattern is expanded by the shell into one argument per file,
+    # and only the first is the data source: say so rather than index one file
+    # of many without a word. (A value after --key belongs to that key.)
+    ignored = [
+        arg
+        for before, arg in zip(["", *unknown_args], unknown_args, strict=False)
+        if not arg.startswith("--") and (not before.startswith("--") or "=" in before)
+    ]
+    if ignored:
+        print(
+            f"warning: only '{args.data_source}' is read; {len(ignored)} more "
+            f"argument(s) ignored ({', '.join(ignored[:3])}"
+            f"{', ...' if len(ignored) > 3 else ''}). To read every file a "
+            'pattern matches, quote it so the shell does not expand it: "docs/*.md".',
+            file=sys.stderr,
+        )
+
     # Process logger settings
     configure_logger(args.logger_levels)
 

@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- **`makevectordatabase` says when it ignores arguments.** The command
+  reads one path or pattern. Given an unquoted pattern, the shell passes it
+  one argument per file, and every file after the first was dropped
+  without a word, so the index held one file and the run reported success.
+  It now warns on standard error with the arguments it ignored and how to
+  quote the pattern (`"docs/*.md"`); what is indexed and the exit status
+  are unchanged. The model2vec guide's example quotes its pattern.
+- **A signature built by hand takes Python annotations.** `IO((), int)`,
+  `With(INPUT, "length", int)` and `Requires(str, "name")` now mean what
+  `declare_io(emits=int)`, `field_io` and `need` mean with the same
+  arguments. They used to keep the Python class as it was, which matched
+  no type: the component was described as emitting `<class 'int'>` and a
+  correct pipeline after it was reported as a mismatch. Signatures written
+  with `STR`, `INT` and the other ready-made types are unchanged.
+- **`talkpipe_precache_model2vec` names the extra it needs.** Run in an
+  install without the `model2vec` extra, it prints `error: Model2Vec is not
+  installed. Install with: pip install "talkpipe[model2vec]"` and exits with
+  status 1, where it used to end in a traceback about `huggingface_hub`.
+- **The Composer points an unknown component at the Modules panel.** The
+  Problems entry for a step whose source or segment is not registered (a
+  workflow opened without the module file it uses, say) now adds that a
+  component of your own comes from a module file attached in the Modules
+  panel.
+- **Documentation.** The types page says that a Python annotation or one
+  of the ready-made types goes wherever `need`, `field_io`, `With` and `IO`
+  take a type. The `chatterlang_serve` page says that the streaming form
+  empties a field after a submission instead of putting its `default`
+  back, and to use `persist: true` for a default that should hold. The
+  Composer page lists all eight TalkPipe help pages, and says that the
+  model list of every provider leaves out the providers that did not
+  answer.
 - **`chatterlang_reference_browser` shows what a component requires and
   emits.** `show <name>` now has the `Requires:` and `Emits:` lines the
   generated reference already had, for every component that declares its

@@ -287,7 +287,10 @@ print(keep_known().describe_io().requires)
   if it was not given). `field_io(p, value, result)` is the `field` / `set_as`
   rule; `need(p, "param", type)` is "the path named by this parameter must
   hold this type"; `INPUT` is the incoming item, and `With(INPUT, "name", T)`
-  is the incoming item with a field added.
+  is the incoming item with a field added. Wherever a type goes (`need`,
+  `field_io`, `same`, `With`, the `emits` of an `IO`) write a Python
+  annotation (`int`, `list[str]`, a model, a `TypedDict`) or one of the
+  ready-made types `STR`, `INT`, `FLOAT`, `BOOL`, `PATH` and `URL`.
 - `converts=True` on `need` and `field_io` — for a component that turns
   whatever it reads into the type itself (`llmPrompt` calls `str` on its
   item): the type is what it is made for, and no other type is a mismatch.

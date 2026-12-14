@@ -133,6 +133,10 @@ def test_the_recipes_that_need_no_model_run_as_they_are(tmp_path, monkeypatch, c
         script = recipe.script.replace(
             "INPUT FROM prompt", 'INPUT FROM echo[data="moves items along"]'
         )
+        # formatItem wraps its lines at 80 columns, and under a deep temporary
+        # directory a file's path is longer than that: it would be printed
+        # over two lines, and the path taken out below would not be found
+        script = script.replace("| formatItem[", "| formatItem[wrap_width=100000, ")
         compile_script(script).as_function()()
         out = capsys.readouterr().out.replace(f"{tmp_path}{os.sep}", "")
         # sorted: a fork's branches print in either order

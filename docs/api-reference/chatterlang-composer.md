@@ -140,7 +140,9 @@ composer answers on screen; see
   models are asked of the provider the first time the list is opened, and
   *Look again* asks once more. When a provider cannot say what it has (no
   API key, the server is not running, it has no way to list models), the
-  list says why. The field always takes a name you type, listed or not.
+  list says why. The list of every provider's models has only the providers
+  that answered: set the step's provider to see why another is missing.
+  The field always takes a name you type, listed or not.
 - **Workflow** (bottom): the generated ChatterLang script, the list of
   problems (click one to go to the step), and the output of a run.
 
@@ -505,10 +507,10 @@ Paste Script.
 beside the composer: ten on the composer itself (a first pipeline, the
 window, building, forks and loops, running and serving, what a run asks and
 shows, several workflows at
-once, models and settings, recipes and export, keyboard shortcuts) and seven on talkpipe (the ideas,
-ChatterLang on one page, items and fields, the components most workflows
-are made of, calling a workflow from Python, components of your own, and
-where the full documentation is). Each is a minute's reading. The search
+once, models and settings, recipes and export, keyboard shortcuts) and eight on talkpipe (the ideas,
+ChatterLang on one page, items and fields, Python expressions in a step,
+the components most workflows are made of, calling a workflow from Python,
+components of your own, and where the full documentation is). Each is a minute's reading. The search
 box narrows the list to the pages that contain every word typed and goes to
 the first place the page has it; Enter goes to the next. The Help menu also
 opens three of the pages directly.

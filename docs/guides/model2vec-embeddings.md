@@ -143,7 +143,7 @@ Pin to a specific HF commit by passing `revision="<commit-sha>"` to either
 Use `embedding_source="model2vec"` anywhere embeddings are configured:
 
 ```bash
-makevectordatabase docs/*.md --path ./vault \
+makevectordatabase "docs/*.md" --path ./vault \
   --embedding_model minishlab/potion-base-8M \
   --embedding_source model2vec
 ```

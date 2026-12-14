@@ -1116,6 +1116,14 @@ def test_an_unknown_component_gets_the_closest_names(window):
     )
 
 
+def test_an_unknown_component_points_at_the_modules_panel(window):
+    # a workflow opened without the module file its components come from
+    window.import_script("INPUT FROM zzOfMyOwn | print")
+    (problem,) = window.composer.problems()
+    assert "'zzOfMyOwn' is not a source the installed talkpipe knows." in problem
+    assert "attach it in the Modules panel" in problem
+
+
 def test_serving_says_when_the_first_step_reads_the_whole_submission(window):
     window.import_script('| llmPrompt[system_prompt="Translate."] | print')
     note = window.whole_submission_note("prompt")
