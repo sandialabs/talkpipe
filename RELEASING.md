@@ -134,7 +134,13 @@ its own, and the preparation starts again afterwards.
    defaults in Edit ▸ Settings) and `print`, press **Run**, then **Export**
    the script and run it with `chatterlang_script`.
 2. **Wait for CI** on the merge commit to pass.
-3. **Tag** the merge commit on the release branch and push the tag:
+3. **Push to GitHub and resolve any CI/CD issues.** Push the release
+   branch to the GitHub mirror and wait for CI there; it runs jobs the
+   self-hosted server skips (CodeQL, the container build). A fix goes
+   through a merge request like any other change, and steps 2 and 3 repeat
+   on the new commit, so the tag lands on a commit that passes on both
+   hosts.
+4. **Tag** the merge commit on the release branch and push the tag:
 
    ```bash
    git checkout main && git pull
@@ -142,15 +148,15 @@ its own, and the preparation starts again afterwards.
    git push origin vX.Y.Z
    ```
 
-4. **Advance `stable`**, for a final release only:
+5. **Advance `stable`**, for a final release only:
 
    ```bash
    git push origin vX.Y.Z^{commit}:stable
    ```
 
-5. **Push to the GitHub mirror**: the release branch, the tag and, for a
-   final release, `stable`. Wait for CI to pass there.
-6. **Publish a release** for the tag on the GitHub mirror (*Releases →
+6. **Push the tag to the GitHub mirror** and, for a final release,
+   `stable`.
+7. **Publish a release** for the tag on the GitHub mirror (*Releases →
    Draft a new release*). The CI workflow's `release: published` trigger
    runs `build-container`, which builds and pushes the `linux/amd64` and
    `linux/arm64` images to ghcr.io, and then `publish-package`, which builds
@@ -165,12 +171,14 @@ its own, and the preparation starts again afterwards.
    run there, so `publish-package` is skipped with it. `publish-package`
    also ignores any tag that does not start with `v`, so a stray publish
    cannot upload to PyPI.
-7. **Verify** with a fresh environment: `pip install talkpipe==X.Y.Z`,
-   `python -c "import talkpipe; print(talkpipe.__version__)"`. The
+8. **Verify** with a fresh install:
+   `uv tool install "talkpipe[all]==X.Y.Z"`, adding `--prerelease allow`
+   for an alpha, beta or release candidate. `uv tool list` should then show
+   `talkpipe vX.Y.Z`. The
    container build receives the same version as a build argument, so the
    published image should report it too:
    `podman run --rm ghcr.io/sandialabs/talkpipe:X.Y.Z python3 -c "import talkpipe; print(talkpipe.__version__)"`.
-8. **Close** the release issue.
+9. **Close** the release issue.
 
 Nothing is bumped afterwards; the next commit on `main` reports itself as
 `X.Y.(Z+1).devN` automatically.
@@ -215,7 +223,7 @@ A hotfix differs from the steps above in these points and no others:
    evidence is the push run of the `chore/**` branch.
 5. **Merge, tag, publish.** Only then is `stable` advanced, to the same
    commit on both hosts. The tag goes on that commit on `stable` rather than
-   on `main`, and the GitHub release is published as in publication step 6.
+   on `main`, and the GitHub release is published as in publication step 7.
 6. **Afterwards**, as part of the same hotfix, the agent merges `stable`
    back into `main` through a merge request on Gitea, so `main` carries
    the tag and the floors. When CI passes on the merged `main` there, it

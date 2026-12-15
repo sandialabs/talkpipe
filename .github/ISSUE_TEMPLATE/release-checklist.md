@@ -41,8 +41,9 @@ does not tag, push tags, move `stable` or publish.
 
 - [ ] Report and merge request reviewed; merge request merged
 - [ ] CI green on the merge commit
+- [ ] Push to GitHub and resolve any CI/CD issues
 - [ ] Tag created and pushed
 - [ ] Final release only: `stable` advanced to the tag
-- [ ] Branch, tag (and `stable`) pushed to GitHub; everything passes there
+- [ ] Tag (and `stable`) pushed to GitHub
 - [ ] Release created on GitHub (marked as a pre-release unless final)
-- [ ] `pip install talkpipe==X.Y.Z` and the published image report the version
+- [ ] `uv tool install "talkpipe[all]==X.Y.Z" [--prerelease allow]` installs the version, and the published image reports it
