@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0a7 (2026-12-14)
+
 - **`makevectordatabase` says when it ignores arguments.** The command
   reads one path or pattern. Given an unquoted pattern, the shell passes it
   one argument per file, and every file after the first was dropped
