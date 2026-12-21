@@ -1,6 +1,7 @@
 import imaplib
 import logging
 import smtplib
+from email import message_from_bytes
 from email.message import EmailMessage
 from typing import ClassVar
 
@@ -247,6 +248,45 @@ def test_get_email_content():
     plain_text, html_text = email.get_email_content(msg)
     assert plain_text is None
     assert html_text == "<html><body>This is a test email body</body></html>\n"
+
+
+def test_get_email_content_multipart_returns_both_bodies():
+    msg = EmailMessage()
+    msg.set_content("café, plain", charset="iso-8859-1")
+    msg.add_alternative("<p>café, html</p>", subtype="html")
+
+    assert email.get_email_content(msg) == ("café, plain\n", "<p>café, html</p>\n")
+
+
+def test_get_email_content_skips_attachments():
+    msg = EmailMessage()
+    msg.set_content("the body")
+    msg.add_alternative("<p>the body</p>", subtype="html")
+    msg.add_attachment("attached notes", filename="notes.txt")
+    msg.add_attachment("<p>attached page</p>", subtype="html", filename="page.html")
+    msg.add_attachment(
+        b"\x00\x01", maintype="application", subtype="pdf", filename="a.pdf"
+    )
+
+    assert email.get_email_content(msg) == ("the body\n", "<p>the body</p>\n")
+
+
+def test_get_email_content_multipart_survives_an_undecodable_part(caplog):
+    msg = message_from_bytes(
+        b"Content-Type: multipart/alternative; boundary=XX\r\n\r\n"
+        b"--XX\r\nContent-Type: text/plain; charset=no-such-charset\r\n\r\nlost\r\n"
+        b"--XX\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>kept</p>\r\n"
+        b"--XX--\r\n"
+    )
+
+    assert email.get_email_content(msg) == (None, "<p>kept</p>")
+    assert "Error extracting email content" in caplog.text
+
+
+def test_decode_email_header_encoded_words():
+    assert email.decode_email_header("=?utf-8?q?Caf=C3=A9?=") == "Café"
+    assert email.decode_email_header("=?iso-8859-1?b?Q2Fm6Q==?=") == "Café"
+    assert email.decode_email_header("") == ""
 
 
 def test_decode_email_header():

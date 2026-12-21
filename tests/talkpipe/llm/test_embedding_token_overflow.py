@@ -146,6 +146,54 @@ def test_max_estimated_tokens_preemptively_truncates_single_item():
     mock.execute_one.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    ("side", "kept"), [("head", "abcdefghij"), ("middle", "defghijklm")]
+)
+def test_on_token_overflow_truncate_keeps_the_requested_side(side, kept):
+    mock = _overflow_if_long(max_len=10)
+    embedder = LLMEmbed(
+        model="test-model",
+        source="ollama",
+        on_token_overflow="truncate",
+        truncate_side=side,
+    )
+    embedder.embedder = mock
+
+    # 17 -> 13 -> 10 characters, cut from the requested side each time
+    assert list(embedder(["abcdefghijklmnopq"])) == [[10.0]]
+    assert mock.execute_one.call_args[0][0] == kept
+
+
+@pytest.mark.parametrize(
+    ("side", "kept"),
+    [("head", "a" * 15), ("tail", "c" * 15), ("middle", "b" * 15)],
+)
+def test_max_estimated_tokens_keeps_the_requested_side(side, kept):
+    mock = _overflow_if_long(max_len=100)
+    embedder = LLMEmbed(
+        model="test-model",
+        source="ollama",
+        max_estimated_tokens=3,
+        truncate_side=side,
+    )
+    embedder.embedder = mock
+
+    list(embedder(["a" * 20 + "b" * 20 + "c" * 20]))
+
+    assert mock.execute_one.call_args[0][0] == kept
+
+
+def test_on_token_overflow_truncate_gives_up_with_overflow_error():
+    mock = _overflow_if_long(max_len=0)
+    embedder = LLMEmbed(
+        model="test-model", source="ollama", on_token_overflow="truncate"
+    )
+    embedder.embedder = mock
+
+    with pytest.raises(EmbeddingTokenOverflowError, match="retries exhausted"):
+        list(embedder(["x" * 50]))
+
+
 def test_on_token_overflow_chunk_pool_single_item():
     batch_calls = []
 

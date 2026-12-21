@@ -1,6 +1,8 @@
 import logging
 from typing import ClassVar
 
+import pytest
+
 from prompt_adapter_contract_suite import (
     PromptAdapterSpec,
     run_shared_live_contract_checks,
@@ -167,3 +169,39 @@ def test_anthropic_execute_max_tokens_replaces_4096(monkeypatch):
 
     assert adapter.execute("prompt") == "ok"
     assert captured["max_tokens"] == 1024
+
+
+def _adapter_whose_api_raises(monkeypatch, error):
+    _patch_anthropic_constructor(monkeypatch)
+    adapter = AnthropicPromptAdapter("claude-3-5-haiku-latest")
+
+    def create(**_kwargs):
+        raise error
+
+    monkeypatch.setattr(adapter.client.messages, "create", create)
+    return adapter
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Could not resolve authentication method. Expected one of api_key",
+        "Error code: 401 - {'type': 'authentication_error'}",
+    ],
+)
+def test_anthropic_authentication_failure_names_the_api_key(monkeypatch, message):
+    error = TypeError(message)
+    adapter = _adapter_whose_api_raises(monkeypatch, error)
+
+    with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY") as raised:
+        adapter.execute("hello")
+    assert raised.value.__cause__ is error
+
+
+def test_anthropic_other_api_errors_are_not_rewritten(monkeypatch):
+    error = ValueError("Error code: 529 - overloaded")
+    adapter = _adapter_whose_api_raises(monkeypatch, error)
+
+    with pytest.raises(ValueError, match="overloaded") as raised:
+        adapter.execute("hello")
+    assert raised.value is error
