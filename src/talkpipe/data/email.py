@@ -309,6 +309,18 @@ def sendEmail(
 ##############################################################################
 
 
+def _decode(data: bytes, charset: str | None) -> str:
+    """Decode bytes as ``charset``, or as UTF-8 when Python does not know it.
+
+    Senders do name charsets that do not exist, and the email package itself
+    labels raw 8-bit headers ``unknown-8bit``.
+    """
+    try:
+        return data.decode(charset or "utf-8", errors="replace")
+    except LookupError:
+        return data.decode("utf-8", errors="replace")
+
+
 def get_email_content(msg: email.message.Message) -> tuple[str | None, str | None]:
     """
     Extract the content from an email message.
@@ -337,8 +349,7 @@ def get_email_content(msg: email.message.Message) -> tuple[str | None, str | Non
             try:
                 payload = part.get_payload(decode=True)
                 if isinstance(payload, bytes) and payload:
-                    charset = part.get_content_charset() or "utf-8"
-                    decoded_content = payload.decode(charset, errors="replace")
+                    decoded_content = _decode(payload, part.get_content_charset())
 
                     if content_type == "text/plain":
                         plain_text = decoded_content
@@ -350,8 +361,7 @@ def get_email_content(msg: email.message.Message) -> tuple[str | None, str | Non
         # Not multipart - get content directly
         payload = msg.get_payload(decode=True)
         if isinstance(payload, bytes) and payload:
-            charset = msg.get_content_charset() or "utf-8"
-            decoded_content = payload.decode(charset, errors="replace")
+            decoded_content = _decode(payload, msg.get_content_charset())
 
             content_type = msg.get_content_type()
             if content_type == "text/plain":
@@ -378,10 +388,7 @@ def decode_email_header(header_value: str | None) -> str:
     decoded_parts = []
     for value, encoding in decode_header(header_value):
         if isinstance(value, bytes):
-            if encoding:
-                value = value.decode(encoding, errors="replace")
-            else:
-                value = value.decode("utf-8", errors="replace")
+            value = _decode(value, encoding)
         decoded_parts.append(value)
 
     return " ".join(decoded_parts)

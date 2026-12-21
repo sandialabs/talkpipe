@@ -8,6 +8,10 @@
   the wrong dimension lost the document the same way. The row is now replaced
   in one step: leaving the vector out keeps the stored one, and a rejected
   update leaves the document as it was.
+- **`readEmail` gets past a message with an unknown character set.** A
+  header or body naming a character set Python does not know, or a header
+  with raw non-ASCII bytes, raised `LookupError` and ended the fetch, so the
+  messages after it were never read. Such text is now read as UTF-8.
 
 ## 1.5.0a7 (2026-12-14)
 

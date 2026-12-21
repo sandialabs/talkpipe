@@ -271,16 +271,26 @@ def test_get_email_content_skips_attachments():
     assert email.get_email_content(msg) == ("the body\n", "<p>the body</p>\n")
 
 
-def test_get_email_content_multipart_survives_an_undecodable_part(caplog):
-    msg = message_from_bytes(
-        b"Content-Type: multipart/alternative; boundary=XX\r\n\r\n"
-        b"--XX\r\nContent-Type: text/plain; charset=no-such-charset\r\n\r\nlost\r\n"
-        b"--XX\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>kept</p>\r\n"
-        b"--XX--\r\n"
-    )
+def test_get_email_content_unknown_charset_is_read_as_utf8():
+    part = "Content-Type: text/{}; charset=no-such-charset\r\n\r\n{}"
+    plain = part.format("plain", "café")
+    html = part.format("html", "<p>café</p>")
 
-    assert email.get_email_content(msg) == (None, "<p>kept</p>")
-    assert "Error extracting email content" in caplog.text
+    single = message_from_bytes(plain.encode())
+    assert email.get_email_content(single) == ("café", None)
+
+    multipart = message_from_bytes(
+        "Content-Type: multipart/alternative; boundary=XX\r\n\r\n"
+        f"--XX\r\n{plain}\r\n--XX\r\n{html}\r\n--XX--\r\n".encode()
+    )
+    assert email.get_email_content(multipart) == ("café", "<p>café</p>")
+
+
+def test_decode_email_header_unknown_charset_is_read_as_utf8():
+    assert email.decode_email_header("=?no-such-charset?q?Caf=C3=A9?=") == "Café"
+    # A raw 8-bit header, which the email package labels "unknown-8bit"
+    msg = message_from_bytes("Subject: Café\r\n\r\nbody".encode())
+    assert email.decode_email_header(msg["Subject"]) == "Café"
 
 
 def test_decode_email_header_encoded_words():
