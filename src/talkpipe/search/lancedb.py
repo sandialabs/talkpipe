@@ -659,29 +659,22 @@ class LanceDBDocumentStore(DocumentStore, VectorAddable, VectorSearchable):
     def update_document(
         self, doc_id: DocID, document: Document, vector: VectorLike | None = None
     ) -> bool:
-        """Update an existing document."""
+        """Update an existing document, keeping its vector unless one is given.
+
+        Returns False, leaving the store as it was, when the document does not
+        exist or the update fails.
+        """
         try:
-            # Check if document exists
-            existing = self.get_document(doc_id)
-            if existing is None:
+            table, _created_and_updated = self._get_table()
+            results = table.search().where(f"id = '{doc_id}'").to_list()
+            if not results:
                 return False
 
-            # Delete existing document
-            self.delete_document(doc_id)
-
-            # If vector is provided, validate it, otherwise we need to get the old vector
-            if vector is not None:
-                vec_list = self._validate_vector(vector)
-            else:
-                # Get the old vector from the table before deletion
-                table, _created_and_updated = self._get_table()
-                results = table.search().where(f"id = '{doc_id}'").to_list()
-                if not results:
-                    return False
-                vec_list = results[0]["vector"]
-
-            # Add updated document
-            self.add_vector(vec_list, document, doc_id)
+            # add_vector upserts, so the old row is replaced in one step and
+            # survives if the new vector is rejected.
+            self.add_vector(
+                results[0]["vector"] if vector is None else vector, document, doc_id
+            )
             return True
         except Exception as e:
             logger.warning(

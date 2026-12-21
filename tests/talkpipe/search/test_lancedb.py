@@ -839,6 +839,47 @@ def test_store_optimize_prunes_old_versions(temp_db_path):
     assert store.count() == 5
 
 
+@pytest.fixture
+def two_doc_store(temp_db_path):
+    store = LanceDBDocumentStore(temp_db_path, "docs", 2)
+    store.add_vector([1.0, 0.0], {"text": "old"}, "a")
+    store.add_vector([0.0, 1.0], {"text": "other"}, "b")
+    return store
+
+
+def test_update_document_without_vector_keeps_the_stored_one(two_doc_store):
+    assert two_doc_store.update_document("a", {"text": "new"}) is True
+
+    assert two_doc_store.count() == 2
+    hit = two_doc_store.vector_search([1.0, 0.0], limit=1)[0]
+    assert (hit.doc_id, hit.document) == ("a", {"text": "new"})
+    assert hit.score == pytest.approx(1.0)
+    assert two_doc_store.get_document("b") == {"text": "other"}
+
+
+def test_update_document_with_vector_replaces_both(two_doc_store):
+    assert two_doc_store.update_document("a", {"text": "new"}, [-1.0, 0.0]) is True
+
+    assert two_doc_store.count() == 2
+    hit = two_doc_store.vector_search([-1.0, 0.0], limit=1)[0]
+    assert (hit.doc_id, hit.document) == ("a", {"text": "new"})
+    assert hit.score == pytest.approx(1.0)
+
+
+def test_update_document_unknown_id_adds_nothing(two_doc_store):
+    assert two_doc_store.update_document("missing", {"text": "new"}) is False
+    assert two_doc_store.update_document("missing", {"text": "x"}, [1.0, 1.0]) is False
+    assert two_doc_store.count() == 2
+
+
+def test_update_document_rejected_vector_leaves_the_document(two_doc_store, caplog):
+    assert two_doc_store.update_document("a", {"text": "new"}, [1.0, 2.0, 3.0]) is False
+
+    assert "update_document('a') failed" in caplog.text
+    assert two_doc_store.count() == 2
+    assert two_doc_store.get_document("a") == {"text": "old"}
+
+
 def test_delete_by_id_prefix(temp_db_path):
     """All rows whose ID starts with a prefix go; other rows stay."""
     store = LanceDBDocumentStore(temp_db_path, "test_table")

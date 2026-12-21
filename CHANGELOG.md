@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`LanceDBDocumentStore.update_document` no longer loses the document.**
+  Called without a vector, it deleted the row before reading the old vector
+  from it, so it returned `False` and the document was gone. A new vector of
+  the wrong dimension lost the document the same way. The row is now replaced
+  in one step: leaving the vector out keeps the stored one, and a rejected
+  update leaves the document as it was.
 - **Fixed: `item` and dictionary keys are visible inside comprehensions,
   generator expressions and nested lambdas** in `lambda`, `lambdaFilter` and
   the other segments built on `compileLambda`. An expression such as
