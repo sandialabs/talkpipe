@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`LanceDBDocumentStore.update_document` no longer loses the document.**
+  Called without a vector, it deleted the row before reading the old vector
+  from it, so it returned `False` and the document was gone. A new vector of
+  the wrong dimension lost the document the same way. The row is now replaced
+  in one step: leaving the vector out keeps the stored one, and a rejected
+  update leaves the document as it was.
+
 ## 1.5.0a7 (2026-12-14)
 
 - **`makevectordatabase` says when it ignores arguments.** The command
