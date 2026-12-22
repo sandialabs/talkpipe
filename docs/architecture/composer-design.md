@@ -86,9 +86,25 @@ export nobody has tried is a promise. Then two questions decide what is next:
 | Correct a kept step for everyone? | engineer: yes, and say so; the others: not my old results without asking | ask, naming the analyses open here that use it |
 | Which way out comes first | program, other files or a colleague, one each | all shown, under two questions: part of something, or the whole job |
 
+## What they found in the result
+
+The three then used what was built, and each found ways it could still
+mislead. All are closed, and there is a test for each:
+
+- **Engineer**: saving a kept step dropped comments written by hand; two
+  exports in one program shared a version of a step; an exported analysis
+  could not be opened again.
+- **Materials scientist**: "1,012" was emptied as "not a number"; a file with
+  one more line at the top did not work with the export; a step that failed to
+  load stood in the way of its own correction.
+- **Data scientist**: the score saved with a step could be that of another
+  column; the guard against showing a model the answers did not look inside
+  kept steps.
+
 ## Left for later
 
-Plots, joining two tables, forks and loops inside a kept step, dropping one
+Comparing methods side by side and scores for each label, plots, joining two
+tables, forks and loops inside a kept step, dropping one
 card on another to swap it, and turning a check's score into a test.
 
 ## Where things are

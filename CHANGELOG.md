@@ -22,14 +22,18 @@
   the workflow as a Python function of a file, a list of rows or a DataFrame,
   runs that copy in a process of its own, says whether it gave the same rows,
   and offers the ways to use it: in code, as a .zip for a colleague, in a
-  small window, as a command, or as a web page.
+  small window, as a command, or as a web page. The folder and the .zip open
+  in the Composer again, with the steps they use.
 - **The Composer helps with what is missing.** A step that needs a language
   model and has none asks which to use; a step no component covers becomes a
   request for an AI assistant with your column names in it; and *Paste
   Script* finds the script inside an assistant's answer.
 - **New steps for tables**: `readTable`, `keepWhere`, `summarizeBy`,
   `sortBy` and `asNumbers`. They stop at a column that is not there or a word
-  among numbers instead of guessing, and count empty cells. `readDocuments`
+  among numbers instead of guessing, and count empty cells. A number with a
+  comma stops `asNumbers` until its `comma` setting says what the comma means,
+  and `readTable` finds the header by its line or by a column name and can
+  skip a line of units. `readDocuments`
   reads a folder of documents.
 - **New steps for model answers**: `classify` puts each row under one of your
   labels, `findInText` finds facts with the sentence each came from and flags

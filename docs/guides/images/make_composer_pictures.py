@@ -111,8 +111,7 @@ def main() -> None:
     if args.model:
         bench.open_example(len(examples.EXAMPLES) - 1)
         node = window.workflow.chains()[0][-1]
-        node.params.update(model=args.model, source=args.source)
-        window.refresh()
+        composer.set_params(node.id, {"model": args.model, "source": args.source})
         run()
         window.scene.select(node.id)
         bench.pane.show_view("Check")

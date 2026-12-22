@@ -23,7 +23,8 @@ Most analyses are one part of something larger.
   ```
 
 - **For a colleague**: a .zip with everything it needs and a page that says
-  how to run it. Your data is not in it.
+  how to run it. Your data is not in it. *Open data ▸ A step someone sent
+  me* opens it in their composer.
 
 ## It does the whole job
 
@@ -41,4 +42,5 @@ Python, a shell command, a compose service. More on calling it from code:
 ## Changing it later
 
 The drawing and the copy are separate. Change the drawing, then *Use It…*
-again to write the copy anew. **Save** keeps the drawing.
+again to write the copy anew; it asks first if you edited the copy. **Save**
+keeps the drawing, and the folder has one as well.

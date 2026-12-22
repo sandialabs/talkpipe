@@ -685,3 +685,21 @@ def test_a_setting_outside_its_choices_is_not_run(strong):
     assert not strong.runner.is_running()
     listed = [strong.problems.item(i).text() for i in range(strong.problems.count())]
     assert any("compare is 'bigger'" in text for text in listed)
+
+
+def test_a_sent_step_that_does_not_load_can_be_corrected(window, tmp_path, monkeypatch):
+    told = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: told.append(a[2]))
+    good = (
+        "from talkpipe import register_segment, segment\n\n\n"
+        '@register_segment("mended")\n@segment()\ndef mended(items):\n'
+        '    """Nothing changes."""\n    yield from items\n'
+    )
+    sent = tmp_path / "sent.py"
+    sent.write_text(good + "\n\nimport nothing_like_this\n")
+    window.workbench.open_sent(str(sent))
+    assert "could not be loaded" in told[0]
+    assert "mended" not in window.my_steps
+    sent.write_text(good)
+    window.workbench.open_sent(str(sent))
+    assert "mended" in window.my_steps

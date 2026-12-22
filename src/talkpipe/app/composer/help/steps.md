@@ -33,7 +33,7 @@ step in its place.
 ## What it is
 
 One Python file in your steps folder: a function with a docstring, and the
-steps joined with `|`. Edit it, put it in version control, import it in your
+steps joined with `|`. Edit it (saving here keeps what you wrote), put it in version control, import it in your
 own code. A step a colleague sends you comes in with *Open data ▸ A step
 someone sent me*. To write one from scratch, see
 [Components of your own](topic:extending).

@@ -21,7 +21,8 @@ answer you already know:
    to check.
 2. Read the result: *29 of 40 right. Always answering 'bug' would get 12.*
    The second number is what guessing earns. Rows with no known answer are
-   not counted, and it says how many.
+   not counted, and it says how many. Other columns that answer the same
+   question are counted on the same rows.
 3. The rows it got wrong are listed underneath. Change the instructions, run
    again, and the earlier counts stay for comparison.
 

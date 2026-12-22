@@ -30,7 +30,10 @@ This page is the reference. The reasons behind the design are in
    `openpyxl` is installed), a folder of documents, text you paste, a step
    someone sent, a script, or an example. A table is shown first as it was
    read: the row that holds the column names (lines above it are common in
-   files from instruments), which columns are numbers, which have empty cells.
+   files from instruments), a line of units under them, which can be left out,
+   which columns are numbers, which have empty cells. Names that are not on
+   the first line are found by one of them, so the next file may have a line
+   more above them.
 2. **Add steps.** The component list is grouped by purpose and searched in
    everyday words. *▾* beside a parameter offers the columns there are.
 3. **Run and look.** The **Rows** tab shows the selected step's rows *Before*
@@ -41,8 +44,10 @@ This page is the reference. The reasons behind the design are in
    would be shown the column with the right answer.
 4. **Check a model.** *Check* compares a column of answers with one that is
    known to be right, says how many are right and how many the most common
-   answer alone would get, lists the wrong rows, and keeps the counts of
-   earlier runs.
+   answer alone would get, how other columns with answers do on the same
+   rows, and lists the wrong rows. Counts of earlier runs stay, with the
+   column and what changed since. Steps of your own are looked into as well,
+   so a model inside one is not shown the answer either.
 5. **Keep steps.** *Keep as a Step…* (Ctrl+K) makes one step of several. See
    [Steps of your own](#steps-of-your-own).
 6. **Use it.** *Use It…* (Ctrl+E) takes the analytic out of the composer. See
@@ -95,6 +100,10 @@ an older analysis can stay as it was. *Replace with* on a card's menu lists
 steps that take and give the same kind of item; settings of the same name are
 kept.
 
+A step of your own inside another is imported from its file, not copied.
+Saving changes the steps and settings in the file and leaves the rest as you
+wrote it; it is refused when the file was changed elsewhere in the meantime.
+
 A step with a fork, a loop or a source inside it cannot be kept yet.
 
 ### Taking it with you
@@ -104,8 +113,8 @@ A step with a fork, a loop or a source inside it cannot be kept yet.
 | File | What it is |
 |------|------------|
 | `strong_mean.py` | the analytic as a function; run as a program, it reads a file and writes a table |
-| `strong_specimens.py` | the steps of your own that it uses |
-| `strong_mean.script` | the same as ChatterLang |
+| `strong_mean_steps/` | the steps of your own that it uses, as they are now: two analyses in one program each keep their own version |
+| `strong_mean.tpflow` | the drawing, to open in the composer again |
 | `READ ME.txt`, launchers | how to run it, and files to double-click that open the small window |
 
 The copy is then run in a process of its own on the rows the composer had,
@@ -116,6 +125,11 @@ When the analytic is the whole solution, talkpipe runs it: `python
 strong_mean.py data.csv` for a scheduler, `python
 strong_mean.py --window` for a small window (choose a file, Run, save the table), or
 `chatterlang_serve` for a web page, when the workflow takes what someone types.
+
+*Open data ▸ A step someone sent me* takes the folder's `.py` or the `.zip`
+back, drawing and steps. The `.zip` has neither your data nor the example
+rows kept in your steps. Saving into the folder again asks first when a file
+in it was edited.
 
 A workflow with a fork or a loop is written as a script only. The **Export**
 panel has the other forms.
@@ -1006,5 +1020,5 @@ with `QT_QPA_PLATFORM=offscreen`, so they need no display. They are not
 collected when PySide6 is not installed: use `uv sync --all-extras`, or
 `pip install -e ".[dev,all]"`.
 
-Regenerate the screenshot with
-`python docs/api-reference/images/make_composer_screenshot.py`.
+Regenerate the pictures with
+`python docs/guides/images/make_composer_pictures.py`.

@@ -44,8 +44,8 @@ steps fold into one card, and it is in **My steps** from then on.
 
 What you have is a small Python file, and that is what makes it worth keeping:
 
-- **You** open it again as a drawing, change it, and each analysis that uses
-  it is corrected.
+- **You** open it again as a drawing, change it, and each analysis in the
+  Composer that uses it is corrected. What you took out before stays as it was.
 - **A colleague** gets a step that has been checked, by name.
 - **Your own code** imports it.
 - **An AI assistant** finds it with its description and settings. Building
@@ -92,7 +92,8 @@ beside each. **Check** counts:
 ![The Check view: "29 of 40 right. Always answering 'bug' would get 12.", and the rows it got wrong.](images/composer-6-check.png)
 
 Without known answers a model's results look equally good whether they are
-right or not, so label a few dozen rows by hand first. Change the
+right or not, so label a few dozen rows by hand first. The model never sees
+that column: a run that would show it stops. Change the
 instructions, run again, and compare.
 
 ## Next
