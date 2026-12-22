@@ -18,8 +18,7 @@ def shout(items, suffix: str = "!"):
   step's parameters, with their types and defaults.
 - `@register_segment("shout")` gives it a ChatterLang name:
   `| shout[suffix="?"]`.
-- The docstring is what the component list and the parameter hints show, so
-  write one.
+- The component list and the parameter hints show the docstring.
 
 A source is the same with `@source()` and `@register_source("name")`, and a
 function that takes no items and yields them.
@@ -27,11 +26,12 @@ function that takes no items and yields them.
 ## Using it in the composer
 
 Save the code in a `.py` file and **Attach…** it in the **Modules** panel
-(beside Workflow), or let **New…** write one.
+(View menu), or let **New…** write one. Files in your steps folder need no
+attaching: they are under *My steps*.
 
 Edit the file in your own editor, save, and come back: the composer loads
-it again. A file that stops loading is **out of sync**: its last good
-components stay, but Run fails until it is fixed. The composer asks before
+it again. A file that stops loading is **out of sync**: Run fails
+until it is fixed. It asks before
 loading a module that came with a project.
 
 Outside the composer the same file goes to
@@ -51,5 +51,5 @@ The extending guide has examples.
 To ship components in a package, declare them as `talkpipe.segments` and
 `talkpipe.sources` entry points. They then appear wherever the package is
 installed, with nothing to load by hand. Declaring input and output types
-lets the composer mark where your component fits. Both are covered in the
-extending guide: see [Where to read more](topic:more).
+lets the composer mark where your component fits. The extending
+guide covers both: [Where to read more](topic:more).

@@ -2,9 +2,9 @@
 
 ## Run (F5)
 
-Run executes the whole workflow in a separate process and shows what it
-prints under **Output**. Only a `print` step shows items: a pipeline without
-one runs silently.
+Run executes the whole workflow in a separate process and keeps the
+rows at every step ([Rows and checking](topic:rows)). What it prints is under
+**Output**.
 
 - Several pipelines run one after another, top of the canvas first. The
   Script tab shows the order.

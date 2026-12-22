@@ -1,0 +1,100 @@
+# From a table to something you use
+
+The Composer is where you work an analysis out. This page follows one from a
+file off a testing machine to a function in someone's program, in four moves:
+open the data, build and look, keep what works, take it with you. It uses the
+first example on the Composer's empty canvas, so you can follow along.
+
+```bash
+chatterlang_composer
+```
+
+## 1. Open your data
+
+![The empty canvas asks "What do you have?" and offers a table, documents, text to paste, something someone sent, and two examples.](images/composer-1-start.png)
+
+The canvas asks what you have. A table is shown the way it was read, before
+anything is done to it. This one has four lines from the machine above the
+column names, which the Composer noticed; if it guesses wrong, click the right
+line.
+
+![The window "Open a table": the first lines of the file with line 5 marked as the column names, and the table it gives.](images/composer-2-table.png)
+
+## 2. Build, and look at the rows
+
+Choose a step by what it does and fill in the form; it offers your own
+columns. Run, then click a step to see the rows before and after it.
+
+![Three cards: Open a table, Keep rows where, Average by group, each with the number of rows that left it, and the rows of the selected step below.](images/composer-3-rows.png)
+
+Look at the rows rather than at the drawing. A wrong step shows there: too
+few rows, a column that is not what you thought. Steps for tables stop when
+they would have to guess, so a word among numbers ends the run instead of
+bending the average.
+
+## 3. Keep what works as one step
+
+The second file is the reason to do this. Without it you set the same steps up
+again and check them again.
+
+![The window "Keep as a step": a name, a sentence, and the settings with one ticked as different the next time.](images/composer-4-keep.png)
+
+Say what it is called, what it does, and what may be different next time. The
+steps fold into one card, and it is in **My steps** from then on.
+
+What you have is a small Python file, and that is what makes it worth keeping:
+
+- **You** open it again as a drawing, change it, and each analysis that uses
+  it is corrected.
+- **A colleague** gets a step that has been checked, by name.
+- **Your own code** imports it.
+- **An AI assistant** finds it with its description and settings. Building
+  from steps that work leaves an assistant fewer ways to go wrong than writing
+  the analysis afresh, and leaves you something you can read:
+
+```python
+import strong_specimens  # the file in your steps folder
+from talkpipe import catalog
+
+found = catalog.can_follow('INPUT FROM readTable[path="friday.csv"]')
+print([c.name for c in found if c.name == "strong_specimens"])
+```
+
+## 4. Take it with you
+
+The drawing stays in the Composer. **Use It…** writes what leaves it: a folder
+with the analysis as a Python function. The copy is run on its own, outside
+the Composer, and its rows are compared with the ones you saw.
+
+![The window "Use it": the copy gave the same rows as here, followed by the ways to use it under two headings, "Use it in something else" and "It does the whole job".](images/composer-5-use.png)
+
+**If it is part of something larger**, import it. It takes a file name, a list
+of rows or a pandas DataFrame:
+
+```python
+import pandas as pd
+from strong_mean import strong_mean
+
+table = pd.DataFrame(strong_mean(pd.read_csv("friday.csv")))
+```
+
+**If it is the whole answer**, talkpipe runs it: a small window to choose a
+file and save the table, a command for a scheduler, or a web page when it
+takes what someone types.
+
+## When a step asks a language model
+
+The second example sorts support messages into groups and has the right answer
+beside each. **Check** counts:
+
+![The Check view: "29 of 40 right. Always answering 'bug' would get 12.", and the rows it got wrong.](images/composer-6-check.png)
+
+Without known answers a model's results look equally good whether they are
+right or not, so label a few dozen rows by hand first. Change the
+instructions, run again, and compare.
+
+## Next
+
+- Every detail: [ChatterLang Composer](../api-reference/chatterlang-composer.md)
+- Why it works this way: [The design of the Composer](../architecture/composer-design.md)
+- Writing steps in code: [Extending TalkPipe](../architecture/extending-talkpipe.md)

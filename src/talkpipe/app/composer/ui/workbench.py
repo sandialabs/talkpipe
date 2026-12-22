@@ -702,9 +702,14 @@ class Workbench:
         before = self._rows_before(line[0])
         samples = [r for r in (before.rows[:3] if before else []) if "value" not in r]
 
+        emitted = window.scene.items_by_id[line[-1].id].emits or ""
+        gives = "dict[str, Any]" if emitted.startswith("dict[") else "Any"
+
         def write(name: str, about: str, chosen: list[Setting], examples: bool) -> str:
             rows = samples if examples else []
-            return write_step(name, about, line, chosen, rows, checked, window.my_steps)
+            return write_step(
+                name, about, line, chosen, rows, checked, window.my_steps, gives
+            )
 
         dialog = KeepDialog(
             line,
@@ -881,7 +886,14 @@ class Workbench:
             line, own, checked = self._step_now()
             others = {k: p for k, p in window.my_steps.items() if k != name}
             text = write_step(
-                name, kept.about, line, own, kept.examples, checked, others
+                name,
+                kept.about,
+                line,
+                own,
+                kept.examples,
+                checked,
+                others,
+                kept.gives,
             )
         except CannotKeep as e:
             QMessageBox.information(window, "Save the step", str(e))

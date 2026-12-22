@@ -1,4 +1,4 @@
-# Recipes, saving and export
+# Recipes, files and plugins
 
 ## Recipes
 
@@ -7,8 +7,8 @@ no model: filter numbers, tidy text, count words, find and search files, a
 fork, a loop, and five that [ask and show](topic:asking). The rest use one: ask a model, chat, summarize files, score
 items, index documents and ask questions of them, a fork, a loop.
 *Add to workflow* puts one beside what is on the canvas,
-*Replace workflow* starts over with it. Either is one Undo step. A recipe is
-a starting point: change its steps like any others.
+*Replace workflow* starts over with it. Either is one Undo step. Change its steps like
+any others.
 
 ## Saving
 
@@ -17,8 +17,8 @@ they sit, and the serve settings. That is the file the composer opens again.
 
 ## Export
 
-The **Export** tab shows the workflow in a form to use elsewhere, kept up to
-date as you edit:
+**Use It…** is the usual way out: see [Taking it with you](topic:using).
+The **Export** tab has other forms, kept up to date as you edit:
 
 - **ChatterLang script**, for `chatterlang_script --script file`.
 - **Python (pipe API)**, the same pipeline built with TalkPipe's classes.

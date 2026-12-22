@@ -10,7 +10,7 @@
 
 "Read these reports, have a model score every passage, keep the risky ones, and index everything for search." In TalkPipe that is a **pipeline**: a chain of small steps, each taking items from the one before and handing its results to the next. Build it whichever way suits you:
 
-- **Draw it** in the **ChatterLang Composer**, a desktop app: drag steps onto a canvas, link them, fill in a form, try it with Run, then export the script (or the Python, or a shell command) for your application.
+- **Draw it** in the **ChatterLang Composer**, a desktop app: open your data, add steps and see the rows at each one, keep the steps that work as steps of your own, and take the result away as a Python function (or a script, or a command) for your application.
 - **Write it** as a short **ChatterLang** script, the text form the Composer shows as you draw.
 - **Code it** in **Python**, chaining the same steps with `|`.
 
@@ -18,9 +18,9 @@ All three are the same pipeline. A script runs from the command line, from Pytho
 
 **Every step says what it takes and what it gives.** `readFile` takes file paths and emits records with `content`, `source` and `title`; `llmScore` emits a score and an explanation, or adds them to the record it was given. TalkPipe uses these declared types to show **what can come next** while you build, and to point out a step that cannot work **before anything runs**, with the line and column of the mistake. That works the same whether you are dragging steps onto a canvas or an AI agent is assembling the pipeline for you.
 
-<center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: three short pipelines on a canvas, each step card showing the type of item it emits, the selected step's received and emitted types in the side panel, and the component list marking which search segments fit after it"></center>
+<center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: a table is opened, filtered and averaged by three cards on a canvas, each saying how many rows left it, with the rows after the selected step underneath and an offer to keep the two steps as one"></center>
 
-*The Composer: reports are read and split into passages, one pipeline scores them with a model and another embeds and stores them. Each card shows what its step emits; the list on the left marks in green what fits after the selected step and in red what does not; the ChatterLang script underneath is always in step with the drawing, ready to export.*
+*The Composer: a table of test results is opened, filtered and averaged. Each card says how many rows left it and the rows themselves are underneath. Steps that work are kept as one step of your own, and the whole leaves the Composer as a Python function.*
 
 **Who it's for:** engineers, researchers and analysts who want AI pipelines (RAG, batch scoring, document and web ingestion, agents, automation) that they can read, rerun and hand to someone else, without giving up ordinary Python when they need it. TalkPipe stays close to code and scripts; the Composer is a way into them, not a replacement.
 
@@ -374,9 +374,9 @@ pip install "talkpipe[composer]"
 chatterlang_composer
 ```
 
-The Composer is a visual editor for ChatterLang: it is where you design a pipeline, and your application is where it runs. Drag sources and segments onto the canvas and link them; the component list marks what fits after the selected step, and the panel on the right edits its parameters and shows what it receives and emits. Forks, loops and variables are drawn too. To test as you go, **Run** executes the workflow and shows its output, and **Serve** tries it behind a web form and API. When it does what you want, the **Export** tab gives it to you in the form your application needs: the ChatterLang script (to compile in Python or run with `chatterlang_script`), Python that builds it with the Pipe API, a Python function, a shell command, or a compose service. The ChatterLang script is always visible below the canvas, and **Paste Script** or **File ▸ Import Script** turns an existing script into a drawing. To start from something that works, open the **Recipes** tab: a chat, a file summarizer, scoring, a news digest, indexing and asking your own documents, forks and loops.
+The Composer is where you work a pipeline out; your application is where it runs. Open your data, add steps from a list grouped by what they do, press **Run**, and look at the rows before and after each one. When a few steps work together, **Keep as a Step…** makes them one step of your own: a small Python file that the next workflow, your own code or an AI agent can use as it is. When the whole does what you want, **Use It…** writes it as a Python function in a folder, runs that copy outside the Composer to show that it gives the same rows, and offers the ways to use it. If it is the entire answer, talkpipe runs it for you: in a small window, as a command, or as a web page. The ChatterLang script is always there beside the rows, and **Paste Script** turns an existing one into a drawing.
 
-See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, plugins and settings.
+[From a table to something you use](docs/guides/composer-from-data-to-code.md) shows the whole path in pictures. See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, plugins and settings.
 
 # Detailed Examples
 

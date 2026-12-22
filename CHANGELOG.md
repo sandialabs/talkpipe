@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **The Composer is organised around your data.** The empty canvas asks what
+  you have: a table, documents, text, a script, a step someone sent, or an
+  example with its data. A table is shown as it was read, with its header
+  row, number columns and empty cells, before it becomes a step. Steps are
+  listed by what they are for and searched in everyday words, and forms offer
+  the columns there are.
+- **The Composer shows the rows at every step.** After a run, *Rows* shows
+  what the selected step was given and what it passed on, each card says how
+  many rows left it, and rows from before a change are marked. A run can
+  start from the selected step with the rows already there (F8), or use
+  twenty rows picked at random. *Check* compares a column of answers with
+  known ones, beside what always giving the most common answer would score.
+- **Steps that work can be kept as one step.** *Keep as a Step…* writes them
+  as a Python file with typed settings, a docstring and example rows, listed
+  under *My steps* from then on. It opens on a canvas again, and works in
+  scripts, in other programs and through `talkpipe.catalog`.
+- **Use It… takes the analytic out of the Composer.** It writes a folder with
+  the workflow as a Python function of a file, a list of rows or a DataFrame,
+  runs that copy in a process of its own, says whether it gave the same rows,
+  and offers the ways to use it: in code, as a .zip for a colleague, in a
+  small window, as a command, or as a web page.
+- **The Composer helps with what is missing.** A step that needs a language
+  model and has none asks which to use; a step no component covers becomes a
+  request for an AI assistant with your column names in it; and *Paste
+  Script* finds the script inside an assistant's answer.
+- **New steps for tables**: `readTable`, `keepWhere`, `summarizeBy`,
+  `sortBy` and `asNumbers`. They stop at a column that is not there or a word
+  among numbers instead of guessing, and count empty cells. `readDocuments`
+  reads a folder of documents.
+- **New steps for model answers**: `classify` puts each row under one of your
+  labels, `findInText` finds facts with the sentence each came from and flags
+  numbers that are not in the text, and `compareAnswers` counts how many
+  answers match known ones.
 - **`LanceDBDocumentStore.update_document` no longer loses the document.**
   Called without a vector, it deleted the row before reading the old vector
   from it, so it returned `False` and the document was gone. A new vector of

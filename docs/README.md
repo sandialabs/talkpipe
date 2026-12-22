@@ -8,7 +8,7 @@ TalkPipe builds AI workflows as pipelines: chains of small steps that stream ite
 New to TalkPipe? Start here for installation, basic concepts, and your first pipeline.
 
 ### 🎨 [ChatterLang Composer](api-reference/chatterlang-composer.md)
-Prefer to build by drag and drop? The Composer is a desktop app for designing pipelines: place steps on a canvas, see which ones fit after the step you selected, fill in a form, test with Run, and export the script, Python or shell command for your application. Its Recipes tab has working starters, and the ChatterLang script is always shown beside the drawing (`pip install "talkpipe[composer]"`). Steps can ask you for a file or a choice while a workflow runs and show a gauge, progress or a table on its Dashboard: see [What a run asks and shows](api-reference/chatterlang-composer.md#what-a-run-asks-and-shows).
+Prefer to see what you are doing? The Composer is a desktop app for working a pipeline out: open your data, add steps, see the rows at each one, keep what works as steps of your own, and take the result away as a Python function, a script or a command (`pip install "talkpipe[composer]"`). Start with [From a table to something you use](guides/composer-from-data-to-code.md). Steps can ask you for a file or a choice while a workflow runs and show a gauge, progress or a table on its Dashboard: see [What a run asks and shows](api-reference/chatterlang-composer.md#what-a-run-asks-and-shows).
 
 ### 🔎 [Declared input and output types](architecture/types.md)
 What each component takes and emits, the check that runs when a pipeline is put together, and `talkpipe.catalog`, which tells an editor or an AI agent which segments can come next and with which parameters.
@@ -38,6 +38,7 @@ Real-world usage examples and tutorials:
 ### 📚 [API Reference](api-reference/)
 Complete documentation for all TalkPipe commands and components:
 - [ChatterLang Composer](api-reference/chatterlang-composer.md) - Desktop application for building, running and serving pipelines by drag and drop (`talkpipe[composer]`)
+- [The design of the Composer](architecture/composer-design.md) - Whom it is for and why it works the way it does
 - [chatterlang_serve](api-reference/chatterlang-server.md) - Run a script as an API endpoint with a customizable web interface
 - [ChatterLang Workbench](api-reference/chatterlang-workbench.md) - Deprecated browser-based editor; use the Composer
 - [ChatterLang Script Runner](api-reference/chatterlang-script.md) - Run a script from the command line

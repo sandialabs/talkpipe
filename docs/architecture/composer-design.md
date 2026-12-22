@@ -1,0 +1,107 @@
+# The design of the Composer
+
+Why the [Composer](../api-reference/chatterlang-composer.md) works the way it
+does, for people who will change it.
+
+## Whom it is for
+
+Three people were kept in mind, and their needs pull in different directions:
+
+- a **software engineer** who builds analytic tools from modular code,
+- a **materials scientist** who is expert in their field, has no background
+  in software, and leans on AI assistants to build tools,
+- a **data scientist** who is new to language models and doubts their value.
+
+The three were played by AI agents working separately. Each did two jobs of
+its own in the earlier version and wrote a report without seeing the others';
+then they argued about a proposal until none had an objection left. They
+stand in for users and do not replace them: try changes on real ones.
+
+## What was wrong
+
+All three met the same things first: an empty canvas, a list of about a
+hundred components named for programmers, and a run that finished "without
+printing anything". Beyond that they differed:
+
+- **Engineer**: nothing on screen said what you would *end up with*; the
+  export and the modules, which are the product, were behind other things.
+- **Materials scientist**: got wrong numbers and was not told. Columns of a
+  CSV were text, so 872 passed a filter for "greater than 1000".
+- **Data scientist**: a model scored 40 of 40 because the composer had put the
+  known answer in the prompt. The honest score was 29.
+
+## The three ideas
+
+### 1. The data leads
+
+You start with your data, and see it at every step. The next thing to do is
+visible because the last thing you did is: a table in front of you suggests
+"keep the strong ones" in a way an empty canvas never does.
+
+So: the empty canvas asks what you have; steps are grouped by purpose and
+named by what they do; forms offer your columns; each run keeps the rows at
+every step.
+
+**Wrong must not look right.** What is known to be wrong stops the run (text
+compared with a number, a column that does not exist, the answers shown to
+the model). What needs judgement is said beside the rows (empty cells, a
+score no better than guessing). The guards are in the steps, not in the
+window, so they are still there after export.
+
+### 2. A step you kept is a unit you can use again
+
+A talkpipe pipeline is already made of units that recombine. The Composer
+makes it cheap to add your own, at the moment it is worth it: after a run
+that worked, it offers to keep the steps as one.
+
+- **For a person**, a kept step is checked once and used many times. The
+  second file takes a minute, and a correction reaches every analysis.
+- **For an agent**, it is a component with a name, a sentence, typed settings
+  and example rows, found through `talkpipe.catalog` like any other. An agent
+  that assembles tested steps has less to get wrong than one that writes the
+  analysis afresh each time, and what it did can be read.
+
+One Python file is the whole of it. There is no second format that could
+disagree with the code: the Composer reads the drawing back out of the file.
+
+### 3. The Composer is a means to an end
+
+The product is what leaves it. *Use It…* says so in its first sentence, runs
+the exported copy in a process of its own and compares the rows, because an
+export nobody has tried is a promise. Then two questions decide what is next:
+
+- **Is it part of something larger?** Then it is a function to import.
+- **Is it the whole answer?** Then talkpipe runs it: a small window, a
+  command, or a web page.
+
+## Where they disagreed
+
+| Question | Views | Settled as |
+|---|---|---|
+| What to call it | data scientist: a kept step is a *piece*; the others: a *step* like any other | *step*, under *My steps* |
+| Show the script and the code? | engineer and data scientist: it is why they trust the canvas; scientist: never make it my question | a tab beside the rows |
+| What a kept step is | engineer: one Python file; data scientist: a folder with the drawing, examples and scores | one Python file, with example rows and the last check in it |
+| Is checking answers part of this? | engineer: a second product; data scientist: belongs in front | a third view of the rows, no more |
+| How to state a score | data scientist: against a baseline; scientist: lost at that word | "29 of 40 right. Always answering 'bug' would get 12." |
+| Correct a kept step for everyone? | engineer: yes, and say so; the others: not my old results without asking | ask, naming the analyses open here that use it |
+| Which way out comes first | program, other files or a colleague, one each | all shown, under two questions: part of something, or the whole job |
+
+## Left for later
+
+Plots, joining two tables, forks and loops inside a kept step, dropping one
+card on another to swap it, and turning a check's score into a test.
+
+## Where things are
+
+| Module (`talkpipe.app.composer`) | What it does |
+|---|---|
+| `keep`, `pipe_form` | write a kept step, and read it back |
+| `use` | write the analytic's folder |
+| `watch`, `rows` | keep and hand back the rows at each step of a run |
+| `purposes` | the groups, titles and search words |
+| `ui.workbench` | what ties a run, its rows and the kept steps to the window |
+| `ui.start`, `ui.rows`, `ui.keep`, `ui.using` | the start page, the rows, and the two windows |
+
+The steps for tables are in `talkpipe.pipe.tables`, and what runs an exported
+function as a command or a window is in `talkpipe.app.rows_app` and
+`rows_window`. Neither needs the Composer.

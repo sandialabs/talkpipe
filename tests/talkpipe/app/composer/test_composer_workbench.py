@@ -327,7 +327,7 @@ def test_steps_are_kept_folded_opened_changed_and_used(strong, monkeypatch):
     before = rows_at(strong, "summarizeBy")
     keep(strong)
     file = settings.my_steps_folder() / "strong_ones.py"
-    assert file.exists()
+    assert "-> Iterator[dict[str, Any]]:" in file.read_text()
     assert [n.name for n in strong.workflow.chains()[0]] == ["readTable", "strong_ones"]
     assert strong.picker.tree.topLevelItem(0).text(0) == "My steps"
     assert strong.picker.tree.topLevelItem(0).child(0).text(0) == "Strong ones"

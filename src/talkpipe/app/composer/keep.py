@@ -85,6 +85,8 @@ class KeptStep:
     checked: Checked | None = None
     #: The code has changed since ``checked``.
     changed: bool = False
+    #: The type of what it passes on, as its annotation says.
+    gives: str = "Any"
     #: Why the file can no longer be drawn; empty when it can.
     not_drawn: str = ""
 
@@ -160,9 +162,11 @@ def write_step(
     examples: Sequence[dict[str, Any]] = (),
     checked: Checked | None = None,
     kept: dict[str, Path] | None = None,
+    gives: str = "Any",
 ) -> str:
     """The Python file of a step of the user's own. ``kept`` are the files of
-    the steps kept before, for one that is among the steps."""
+    the steps kept before, for one that is among the steps; ``gives`` is the
+    type of what it passes on, which tells what can follow it."""
     imports = Imports()
     imports.name("collections.abc", "Iterable")
     imports.name("collections.abc", "Iterator")
@@ -201,7 +205,7 @@ def write_step(
         '"""\n\n'
         + "\n".join(imports.lines())
         + f'\n\n\n@register_segment("{name}")\n@segment()\n'
-        f"def {name}(\n    items: Iterable[Any],\n{parameters}) -> Iterator[Any]:\n"
+        f"def {name}(\n    items: Iterable[Any],\n{parameters}) -> Iterator[{gives}]:\n"
         f'    """{said}"""\n'
         f"    steps = (\n        {body}\n    )\n    yield from steps(items)\n"
     )
@@ -339,6 +343,8 @@ def read_step(text: str) -> KeptStep:
     if function is None:
         return KeptStep("", not_drawn="it does not define a step")
     step = KeptStep(function.name, ast.get_docstring(function) or "")
+    if isinstance(function.returns, ast.Subscript):
+        step.gives = ast.unparse(function.returns.slice)
     for statement in tree.body:
         if isinstance(statement, ast.Assign) and isinstance(
             statement.targets[0], ast.Name

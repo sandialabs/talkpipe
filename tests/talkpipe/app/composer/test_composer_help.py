@@ -125,7 +125,7 @@ def test_help_opens_on_f1_and_follows_links(window, app, monkeypatch):
     assert helper.isVisible()
     assert not helper.isModal()
     assert helper.name == "start"
-    assert "A first pipeline" in helper.page.toPlainText()
+    assert "Open your data" in helper.page.toPlainText()
 
     helper.follow(QUrl("topic:models"))
     assert helper.name == "models"

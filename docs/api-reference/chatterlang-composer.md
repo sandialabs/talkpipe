@@ -1,27 +1,117 @@
 # ChatterLang Composer
 
-**`chatterlang_composer`** - A desktop application for building TalkPipe
-workflows by drag and drop. You place sources and segments on a canvas, link
-them into pipelines (with forks, loops and variables where you need them),
-set their parameters in a form, and try the result with Run or Serve,
-without writing ChatterLang by hand. The workflow is meant to end up in your
-application: [Export](#the-plugins-it-comes-with) gives it to you as a ChatterLang script,
-Python code, a shell command or a compose service. The script is always
-shown, so the app also works as a way to learn the language.
+**`chatterlang_composer`** - A desktop application for working out an analytic
+and taking it with you. You open your data, add steps, and see the rows at
+every step until they are right. Steps that work are kept as steps of your
+own, to use again. The finished analytic leaves the composer as a Python
+function for your application, or runs as it is through one of talkpipe's
+applications. The ChatterLang script is always shown, so it also works as a
+way to learn the language.
 
 To start it: `pip install "talkpipe[composer]"`, then `chatterlang_composer`
 (details under [Install](#install)), and follow [A first pipeline](#a-first-pipeline).
 
-![The composer with a three-chain workflow: one pipeline reads and splits reports into @passages, one scores the passages with a model, one embeds and stores them. Each step card shows the type of item it emits; the selected addToLanceDB step lists what it receives, needs and emits.](images/chatterlang-composer.png)
+![The composer with a table opened, filtered and averaged. Each card shows its settings and how many rows left it; the rows after the selected step are underneath, and a bar offers to keep the two steps as one.](images/chatterlang-composer.png)
 
-*Reports are read and split into passages kept in the variable `@passages`;
-one pipeline has a model score each passage, the other embeds and stores
-them. Every card shows the type of item its step emits (`→ ExtractionResult
-{content: str, …}`), and `readFile`'s amber border says its input only *may*
-fit: `echo` emits plain strings, which may or may not be file paths.
-`addToLanceDB` is selected, so the panel on the right lists what it receives
-and needs, and the component list marks each search segment for the
-position after it: green fits, red (struck through) does not.*
+*A table of tensile tests is opened, filtered and averaged by heat
+treatment. The cards say what each step does and how many rows left it, the
+rows themselves are underneath, and since the run went well the composer
+offers to keep the two steps as one.*
+
+To see the whole path with pictures, read
+[From a table to something you use](../guides/composer-from-data-to-code.md).
+This page is the reference. The reasons behind the design are in
+[The design of the Composer](../architecture/composer-design.md).
+
+## From data to something you use
+
+1. **Open data.** *Open data* on the toolbar, or a button on the empty
+   canvas, takes a table (CSV, TSV, JSON, JSON lines, and Excel when
+   `openpyxl` is installed), a folder of documents, text you paste, a step
+   someone sent, a script, or an example. A table is shown first as it was
+   read: the row that holds the column names (lines above it are common in
+   files from instruments), which columns are numbers, which have empty cells.
+2. **Add steps.** The component list is grouped by purpose and searched in
+   everyday words. *▾* beside a parameter offers the columns there are.
+3. **Run and look.** The **Rows** tab shows the selected step's rows *Before*
+   and *After*. Rows from before a change are marked as such. *Run from This
+   Step* (F8) reuses the rows before it, and *Try 20 Rows* takes the same
+   random twenty each time. A run that would mislead does not start: a
+   required setting is missing, a filter compares text with a number, a model
+   would be shown the column with the right answer.
+4. **Check a model.** *Check* compares a column of answers with one that is
+   known to be right, says how many are right and how many the most common
+   answer alone would get, lists the wrong rows, and keeps the counts of
+   earlier runs.
+5. **Keep steps.** *Keep as a Step…* (Ctrl+K) makes one step of several. See
+   [Steps of your own](#steps-of-your-own).
+6. **Use it.** *Use It…* (Ctrl+E) takes the analytic out of the composer. See
+   [Taking it with you](#taking-it-with-you).
+
+A step no component covers can be written with an AI assistant: *Ask an AI
+assistant for it…*, shown under the search box when nothing is found, copies a
+request with the columns there are, the steps that exist and the form an
+answer must have. **Paste Script** takes the script out of an assistant's
+answer, with or without the talk around it.
+
+### Steps of your own
+
+A kept step is a file in your steps folder (`~/my_steps` unless you change
+it): one function with a docstring, whose settings are its parameters.
+
+```python
+@register_segment("strong_specimens")
+@segment()
+def strong_specimens(
+    items: Iterable[Any],
+    limit: Annotated[int, "The least yield, in MPa"] = 900,
+) -> Iterator[dict[str, Any]]:
+    """Mean yield of the strong specimens, by heat treatment."""
+    steps = (
+        keepWhere(column="Yield MPa", compare=">", value=limit)
+        | summarizeBy(by="Heat treatment", value="Yield MPa")
+    )
+    yield from steps(items)
+```
+
+The Python is the drawing: double-clicking the card opens these steps on a
+canvas, with the rows the step was given, and saving writes the file. A file
+edited beyond this form still works, and opens as code. Because it is an
+ordinary registered segment, the same file serves the composer, a script
+(`--load-module`), another Python program (`import`) and an assistant that
+looks for components with `talkpipe.catalog`.
+
+*Checked* results are kept in the file too, with the data, the model and the
+date, and stop applying when the steps are changed. Saving a changed step
+names the analyses open here that use it, and offers a new name instead, so
+an older analysis can stay as it was. *Replace with* on a card's menu lists
+steps that take and give the same kind of item; settings of the same name are
+kept.
+
+A step with a fork, a loop or a source inside it cannot be kept yet.
+
+### Taking it with you
+
+*Use It…* writes a folder (under `~/my_analyses` unless you change it):
+
+| File | What it is |
+|------|------------|
+| `strong_mean.py` | the analytic as a function; run as a program, it reads a file and writes a table |
+| `strong_specimens.py` | the steps of your own that it uses |
+| `strong_mean.script` | the same as ChatterLang |
+| `READ ME.txt`, launchers | how to run it, and files to double-click that open the small window |
+
+The copy is then run in a process of its own on the rows the composer had,
+and the window says whether it gave the same ones. The function takes a file
+name, a list of rows, or a pandas DataFrame, and returns a list of rows.
+
+When the analytic is the whole solution, talkpipe runs it: `python
+strong_mean.py data.csv` for a scheduler, `python
+strong_mean.py --window` for a small window (choose a file, Run, save the table), or
+`chatterlang_serve` for a web page, when the workflow takes what someone types.
+
+A workflow with a fork or a loop is written as a script only. The **Export**
+panel has the other forms.
 
 What makes it more than a diagram editor: talkpipe components declare what
 they require and what they emit, and the composer uses that to show **what
