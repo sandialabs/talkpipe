@@ -52,6 +52,7 @@ What you have is a small Python file, and that is what makes it worth keeping:
   from steps that work leaves an assistant fewer ways to go wrong than writing
   the analysis afresh, and leaves you something you can read:
 
+<!-- doc-example: skip -->
 ```python
 import strong_specimens  # the file in your steps folder
 from talkpipe import catalog
@@ -71,6 +72,7 @@ the Composer, and its rows are compared with the ones you saw.
 **If it is part of something larger**, import it. It takes a file name, a list
 of rows or a pandas DataFrame:
 
+<!-- doc-example: skip -->
 ```python
 import pandas as pd
 from strong_mean import strong_mean

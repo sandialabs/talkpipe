@@ -15,6 +15,7 @@ Most analyses are one part of something larger.
 - **In your code**: an ordinary function. Give it a file name, a list of
   rows or a pandas DataFrame; it returns a list of rows.
 
+  <!-- doc-example: skip -->
   ```python
   from strong_mean import strong_mean
 

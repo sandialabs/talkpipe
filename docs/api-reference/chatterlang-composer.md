@@ -60,6 +60,13 @@ A kept step is a file in your steps folder (`~/my_steps` unless you change
 it): one function with a docstring, whose settings are its parameters.
 
 ```python
+from collections.abc import Iterable, Iterator
+from talkpipe.chatterlang.registry import register_segment
+from talkpipe.pipe.core import segment
+from talkpipe.pipe.tables import keepWhere, summarizeBy
+from typing import Annotated, Any
+
+
 @register_segment("strong_specimens")
 @segment()
 def strong_specimens(
