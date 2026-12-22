@@ -32,6 +32,20 @@ from talkpipe.util.config import reset_config
 
 
 @pytest.fixture(autouse=True)
+def _own_folders(tmp_path_factory):
+    """Steps kept and analyses saved by a test go to folders of its own."""
+    if importlib.util.find_spec("PySide6") is None:
+        yield
+        return
+    from talkpipe.app.composer import settings
+
+    home = tmp_path_factory.mktemp("home")
+    settings.set_my_steps_folder(home / "my_steps")
+    settings.set_my_analyses_folder(home / "my_analyses")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _fresh_configuration():
     """The composer reads talkpipe's configuration (what the settings give a
     parameter), which talkpipe caches with the environment of the moment;

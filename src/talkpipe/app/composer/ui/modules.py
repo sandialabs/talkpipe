@@ -65,6 +65,27 @@ def count_to(
     yield from range(1, limit + 1)
 '''
 
+#: What "Write a step for it" starts from.
+STEP_TEMPLATE = '''"""A step of my own for talkpipe."""
+
+from collections.abc import Iterable, Iterator
+from typing import Annotated, Any
+
+from talkpipe import register_segment, segment
+
+
+@register_segment("{name}")
+@segment()
+def {name}(
+    items: Iterable[Any],
+    column: Annotated[str, "The column to work on"] = "",
+) -> Iterator[Any]:
+    """{about}."""
+    for item in items:
+        # item is a row: a dict from column name to value
+        yield item
+'''
+
 _PATH_ROLE = Qt.ItemDataRole.UserRole
 
 

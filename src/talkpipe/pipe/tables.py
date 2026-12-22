@@ -10,20 +10,18 @@ column and the value, a column that is not there stops it with the ones that
 are, and an empty cell is left out and counted, never taken for zero.
 Turning text into numbers is a step of its own, ``asNumbers``.
 
-``as_rows`` and ``rows_command`` let a function made of these steps take a
-file, a list of rows or a DataFrame, and run from the command line.
+``as_rows`` lets a function made of these steps take a file, a list of rows or
+a DataFrame; ``talkpipe.app.rows_app`` runs such a function from the command
+line or in a small window.
 """
 
-import argparse
 import csv
-import inspect
 import io
 import json
 import logging
 import math
 import re
 import statistics
-import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
@@ -99,13 +97,13 @@ def cell(row: Any, column: str) -> Any:
         return row[column]
     value = extract_property(row, column, default=_MISSING)
     if value is _MISSING:
-        names = _columns(row)
+        names = columns_of(row)
         there = f" The columns are: {', '.join(names)}." if names else ""
         raise ValueError(f"There is no column '{column}'.{there}")
     return value
 
 
-def _columns(row: Any) -> list[str]:
+def columns_of(row: Any) -> list[str]:
     if isinstance(row, Mapping):
         return [str(name) for name in row]
     fields = getattr(type(row), "model_fields", None)
@@ -177,6 +175,15 @@ def _grid(path: Path, sheet: str = "") -> list[list[Any]]:
     return list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
 
 
+def raw_lines(path: str | Path, sheet: str = "") -> list[list[Any]]:
+    """A file's cells line by line, as they are, to choose ``header_row`` by.
+    Empty for a file that has no such line (JSON)."""
+    file = Path(path).expanduser()
+    if file.suffix.lower() in (".jsonl", ".ndjson", ".json"):
+        return []
+    return _grid(file, sheet)
+
+
 def guess_header_row(path: str | Path, sheet: str = "") -> int:
     """Which line of a file has the column names, counted from 1.
 
@@ -184,10 +191,9 @@ def guess_header_row(path: str | Path, sheet: str = "") -> int:
     taken to be on the first line that is as wide as the table and holds no
     number. A guess: show it to a person, and keep what they say.
     """
-    file = Path(path).expanduser()
-    if file.suffix.lower() in (".jsonl", ".ndjson", ".json"):
-        return 1
-    lines = [[c for c in line if not is_blank(c)] for line in _grid(file, sheet)[:200]]
+    lines = [
+        [c for c in line if not is_blank(c)] for line in raw_lines(path, sheet)[:200]
+    ]
     widths = Counter(len(line) for line in lines if len(line) > 1)
     if not widths:
         return 1
@@ -608,7 +614,7 @@ def compareAnswers(
         }
 
 
-# -- as functions and commands -----------------------------------------------------
+# -- outside a workflow -----------------------------------------------------------
 
 
 def as_rows(data: Any, header_row: int = 1, sheet: str = "") -> Iterator[Any]:
@@ -628,75 +634,5 @@ def as_rows(data: Any, header_row: int = 1, sheet: str = "") -> Iterator[Any]:
 def result_columns(rows: Iterable[Any]) -> list[str]:
     """The columns of a result, in the order they first appear."""
     return list(
-        dict.fromkeys(name for row in rows for name in _columns(row) or ["result"])
+        dict.fromkeys(name for row in rows for name in columns_of(row) or ["result"])
     )
-
-
-def write_rows(rows: Sequence[Any], file: Any) -> None:
-    """Write rows as CSV to an open file. A result that is no row is a table
-    of one column, ``result``."""
-    names = result_columns(rows)
-    writer = csv.writer(file)
-    writer.writerow(names)
-    for row in rows:
-        values = _as_dict(row) or {"result": row}
-        writer.writerow([values.get(name) for name in names])
-
-
-def _as_dict(row: Any) -> Row:
-    if isinstance(row, Mapping):
-        return {str(k): v for k, v in row.items()}
-    return {name: getattr(row, name, None) for name in _columns(row)}
-
-
-def rows_command(function: Callable[..., Iterable[Any]]) -> None:
-    """Run a function of a table from the command line.
-
-    ``python heat_means.py tensile.csv --limit 900 -o means.csv`` calls
-    ``heat_means("tensile.csv", limit=900)``: the function's other parameters
-    are options, with its own defaults. The result is written as CSV, to the
-    screen without ``-o``.
-    """
-    _, *settings = inspect.signature(function).parameters.values()
-    parser = argparse.ArgumentParser(description=inspect.getdoc(function))
-    parser.add_argument("file", nargs="+", help="the file or files to work on")
-    parser.add_argument("-o", "--output", help="write the result to this CSV file")
-    for setting in settings:
-        default = setting.default
-        given = isinstance(default, int | float) and not isinstance(default, bool)
-        parser.add_argument(
-            f"--{setting.name.replace('_', '-')}",
-            default=default,
-            type=_option(default) if given or isinstance(default, bool) else str,
-            help=f"default: {default}",
-        )
-    options = vars(parser.parse_args())
-    files, output = options.pop("file"), options.pop("output")
-    result = []
-    try:
-        for name in files:
-            for row in function(name, **options):
-                shown = _as_dict(row) or {"result": row}
-                result.append({"file": name, **shown} if len(files) > 1 else shown)
-    except (ValueError, OSError, ImportError) as e:
-        parser.exit(1, f"Stopped: {e}\n")
-    if output:
-        with open(output, "w", newline="", encoding="utf-8") as f:
-            write_rows(result, f)
-        print(f"{len(result)} rows written to {output}")
-    else:
-        write_rows(result, sys.stdout)
-
-
-def _option(default: Any) -> Callable[[str], Any]:
-    def read(text: str) -> Any:
-        if isinstance(default, bool):
-            if text.lower() in ("true", "false"):
-                return text.lower() == "true"
-            raise argparse.ArgumentTypeError("true or false")
-        number = to_number(text)
-        if number is None:
-            raise argparse.ArgumentTypeError(f"{text!r} is not a number")
-        return number
-
-    return read

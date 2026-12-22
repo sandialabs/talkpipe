@@ -5,6 +5,8 @@ On a Mac, Ctrl is the Command key.
 ## Running
 
 - **F5** Run
+- **Ctrl+Shift+F5** Try 20 rows
+- **F8** Run from the selected step
 - **Ctrl+F5** Run with Config (choose extra module files first)
 - **F6** Serve
 - **Shift+F5** Stop
@@ -12,6 +14,7 @@ On a Mac, Ctrl is the Command key.
 
 ## Editing
 
+- **Ctrl+K** Keep as a step
 - **Ctrl+Z**, **Ctrl+Y** Undo, Redo
 - **Delete** Remove the selected step or link
 - **Ctrl+Shift+V** Paste Script
@@ -32,6 +35,7 @@ On a Mac, Ctrl is the Command key.
 
 ## Files and help
 
+- **Ctrl+E** Use it: take the analysis out of the composer
 - **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** New (in a new tab),
   Open, Save, Save As
 - **Ctrl+W** Close the tab

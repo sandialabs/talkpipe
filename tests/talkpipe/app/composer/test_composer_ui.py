@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from talkpipe.app.composer import components
 from talkpipe.app.composer.app import main
 from talkpipe.app.composer.model import Workflow, WorkflowError
+from talkpipe.app.composer.purposes import title_of
 from talkpipe.app.composer.script import Reference
 from talkpipe.app.composer.ui.canvas import NODE_HEIGHT, NODE_WIDTH
 from talkpipe.app.composer.ui.main_window import MainWindow
@@ -252,7 +253,7 @@ def test_palette_marks_what_fits_after_the_selected_step(window):
     assert picker.fit_of(window.library[("segment", "llmPrompt")]).status == "yes"
     assert picker.fit_of(window.library[("segment", "scale")]).status == "no"
     assert picker.fit_of(window.library[("segment", "lambda")]).status == "unknown"
-    assert "After <b>readFile</b>" in picker.context.text()
+    assert "After <b>Read each file</b>" in picker.context.text()
     shown = picker.visible_names("segment")
     assert shown.index("llmPrompt") < shown.index("scale")  # fitting first
     picker.only_fitting.setChecked(True)
@@ -263,7 +264,7 @@ def test_palette_marks_what_fits_after_the_selected_step(window):
     # with nothing selected the list is about the last step of the pipeline
     window.scene.clearSelection()
     assert picker.fit_of(window.library[("segment", "scale")]).status == "no"
-    assert "After <b>readFile</b> (the last step, as none is selected)" in (
+    assert "After <b>Read each file</b> (the last step, as none is selected)" in (
         picker.context.text()
     )
 
@@ -282,8 +283,9 @@ def test_dragging_shows_the_fit_on_the_step_it_would_attach_to(window):
 
 def test_an_attached_segment_is_pointed_at_the_content(window):
     _, _, prompt = chain(window, "echo", "readFile", "llmPrompt")
-    assert prompt.params == {"field": "content"}
-    assert 'llmPrompt[field="content"]' in window.script.text
+    # one file after another: the model is not to remember the one before
+    assert prompt.params == {"field": "content", "multi_turn": False}
+    assert 'llmPrompt[multi_turn=False, field="content"]' in window.script.text
     assert window.inspector.editors["field"].text() == "content"
     assert not window.inspector.suggest.isVisibleTo(window.inspector)
 
@@ -296,7 +298,7 @@ def test_a_mismatch_is_shown_on_the_step_and_listed(window):
     assert item.severity == "mismatch"
     assert window.problems.count() == 1
     assert "set_as" in window.inspector.issues.text()
-    assert "Problems (1)" in window.tabs.tabText(1)
+    assert "Problems (1)" in window.tabs.tabText(2)
     window.inspector.set_value("set_as", "")
     assert item.severity is None
     assert window.problems.count() == 0
@@ -317,7 +319,7 @@ def test_a_cleared_suggestion_is_offered_again(window):
     assert window.inspector.suggest.isVisibleTo(window.inspector)
     assert 'field="content"' in window.inspector.suggest.text()
     window.inspector.suggest.click()
-    assert prompt.params == {"field": "content"}
+    assert prompt.params["field"] == "content"
 
 
 def test_clicking_a_component_shows_its_help_before_it_is_used(window):
@@ -874,6 +876,7 @@ def test_the_component_panel_keeps_its_width(window, app):
     window.show()
     app.processEvents()
     before = window.picker.width()
+    window.picker.explain.trigger()
     chain(window, "echo", "print")  # the legend appears with the selection
     app.processEvents()
     assert window.picker.legend.isVisibleTo(window)
@@ -1078,7 +1081,12 @@ def test_an_opened_workflows_modules_are_only_loaded_when_agreed(
 def test_run_and_serve_have_drop_downs(window):
     run = [a.text() for a in window.run_button.menu().actions()]
     serve = [a.text() for a in window.serve_button.menu().actions()]
-    assert run == ["▶ Run", "Run with Config…"]
+    assert run == [
+        "▶ Run",
+        "Try 20 Rows",
+        "Run from This Step",
+        "Run with Config…",
+    ]
     assert serve == ["⇄ Serve", "Serve Settings…"]
     assert window.run_button.defaultAction() is window.run_action
 
@@ -1257,8 +1265,9 @@ def forked(window):
 
 def test_the_component_list_offers_flow_constructs(window):
     picker = window.picker
-    assert picker.tree.topLevelItem(0).text(0) == "Flow"
-    assert picker.visible_names("fork") == ["Variable", "Fork", "Loop"]
+    last = picker.tree.topLevelItem(picker.tree.topLevelItemCount() - 1)
+    assert {last.child(i).text(0) for i in range(3)} == {"Variable", "Fork", "Loop"}
+    assert set(picker.visible_names("fork")) == {"Variable", "Fork", "Loop"}
     picker.search.setText("loop")
     assert "Loop" in picker.visible_names("loop")
     picker.show_component("loop", "Loop")
@@ -1439,7 +1448,7 @@ def test_types_flow_through_forks_variables_and_loops(window):
     window.scene.select(kept.id)
     assert "After <b>@x</b>" in window.picker.context.text()
     window.scene.select(next(iter(flow.loops)))
-    assert window.picker.context.text().startswith("Drag a source")
+    assert window.picker.context.text().startswith("Start with your data")
 
 
 def test_a_loop_frame_holds_the_pipelines_that_start_in_it(window, app):
@@ -1744,8 +1753,7 @@ def test_the_drawing_tools_sit_in_the_corner_of_the_canvas(window, app):
     assert view.zoom() == pytest.approx(1.25)
 
     # none of them, nor Delete, is on the toolbar any more
-    [bar] = window.findChildren(QToolBar)
-    on_bar = bar.actions()
+    on_bar = [a for bar in window.findChildren(QToolBar) for a in bar.actions()]
     for action in (
         window.tidy_action,
         window.zoom_in_action,
@@ -2025,9 +2033,9 @@ def test_the_list_can_show_what_comes_before_a_step(window, app):
     app.processEvents()
     assert picker.follows.isChecked()
     assert picker.follows.isEnabled()
-    picker.precedes.click()
+    picker.precedes.trigger()
     assert window.list_before
-    assert "Before <b>readFile</b>" in picker.context.text()
+    assert "Before <b>Read each file</b>" in picker.context.text()
     # listFiles emits the paths it asks for; a plain string may be one
     assert picker.fit_of(lib[("segment", "listFiles")]).shade == "yes"
     assert picker.fit_of(lib[("source", "echo")]).shade == "possible"
@@ -2035,10 +2043,10 @@ def test_the_list_can_show_what_comes_before_a_step(window, app):
     # what a pass-through emits depends on what it is given
     assert picker.fit_of(lib[("segment", "print")]).status == "unknown"
     assert "Emits this" in picker._items[("segment", "listFiles")].toolTip(0)
-    assert not picker._groups["source"].isHidden()
-    assert picker._groups["source"].isExpanded()
+    assert not picker._groups["Start with"].isHidden()
+    assert picker._groups["Start with"].isExpanded()
     shown = picker.visible_names("segment")
-    assert shown.index("listFiles") < shown.index("llmEmbed")
+    assert {"listFiles", "llmEmbed"} <= set(shown)
     picker.only_fitting.setChecked(True)
     assert "rss" not in picker.visible_names("source")
     assert "echo" in picker.visible_names("source")
@@ -2066,14 +2074,14 @@ def test_the_list_can_show_what_comes_before_a_step(window, app):
     # a source has nothing before it: the list is of what follows, and fixed
     assert not picker.precedes.isEnabled()
     assert picker.follows.isChecked()
-    assert "After <b>echo</b>" in picker.context.text()
+    assert "After <b>Fixed values</b>" in picker.context.text()
     assert picker.fit_of(lib[("segment", "listFiles")]).status == "yes"
     assert window.list_before  # the choice is kept for the next segment
     window.scene.select(reader.id)
     app.processEvents()
     assert picker.precedes.isEnabled()
     assert picker.precedes.isChecked()
-    assert "Before <b>readFile</b>" in picker.context.text()
+    assert "Before <b>Read each file</b>" in picker.context.text()
 
     # a step between two others
     picker.activated.emit("segment", "firstN")
@@ -2098,7 +2106,7 @@ def test_with_nothing_selected_the_list_is_about_the_ends_of_the_pipeline(window
     window.scene.clearSelection()
     app.processEvents()
     assert picker.follows.isEnabled()
-    assert "After <b>readFile</b> (the last step" in picker.context.text()
+    assert "After <b>Read each file</b> (the last step" in picker.context.text()
     assert picker.fit_of(lib[("segment", "llmPrompt")]).status == "yes"
     # a double click continues the pipeline from there
     picker.activated.emit("segment", "llmPrompt")
@@ -2106,10 +2114,10 @@ def test_with_nothing_selected_the_list_is_about_the_ends_of_the_pipeline(window
     assert [n.name for n in window.workflow.chains()[0]][-1] == "llmPrompt"
 
     window.scene.clearSelection()
-    picker.precedes.click()
+    picker.precedes.trigger()
     app.processEvents()
     # it starts with a source, which nothing can come before
-    assert "starts with <b>echo</b>" in picker.context.text()
+    assert "starts with <b>Fixed values</b>" in picker.context.text()
     assert picker.fit_of(lib[("segment", "listFiles")]) is None
     assert picker.precedes.isEnabled()  # still switchable
 
@@ -2118,19 +2126,18 @@ def test_with_nothing_selected_the_list_is_about_the_ends_of_the_pipeline(window
     window.scene.add_component("segment", "readFile", QPointF(300, 40))
     window.scene.clearSelection()
     app.processEvents()
-    assert "Before <b>readFile</b> (the first step" in picker.context.text()
+    assert "Before <b>Read each file</b> (the first step" in picker.context.text()
     assert picker.fit_of(lib[("segment", "listFiles")]).shade == "yes"
-    picker.follows.click()
-    assert "After <b>readFile</b> (the last step" in picker.context.text()
+    picker.follows.trigger()
+    assert "After <b>Read each file</b> (the last step" in picker.context.text()
 
 
-def test_what_can_come_before_is_the_first_of_the_two_switches(window):
+def test_how_the_list_is_marked_is_chosen_from_its_menu(window):
     picker = window.picker
-    picker.resize(320, 600)
-    picker.show()
-    QApplication.processEvents()
-    assert picker.precedes.x() < picker.follows.x()
-    assert picker.follows.isChecked()  # what can follow is still the default
+    offered = picker.more.menu().actions()
+    assert {picker.follows, picker.precedes, picker.only_fitting} < set(offered)
+    assert picker.follows.isChecked()  # what can follow is the default
+    assert not picker.legend.isVisibleTo(window)
 
 
 def test_each_tab_is_a_workflow_of_its_own(window, tmp_path):
@@ -2680,6 +2687,7 @@ def test_a_source_and_a_model_are_chosen_from_a_list(window, monkeypatch):
     models = offered("model")
     assert list(models)[:3] == ["Dr. Eliza  (eliza)", "a  (ollama)", "b  (ollama)"]
     models["a  (ollama)"].trigger()
+    step.params.pop("multi_turn", None)  # set when it was added
     assert step.params == {"source": "ollama", "model": "a"}
     assert 'model="a"' in window.script_view.toPlainText()
     # the sources are the registered ones; the models follow the source
@@ -2864,7 +2872,7 @@ def test_replacing_a_component_is_a_prominent_note_not_an_error(
     assert window.modules_panel.rows()[0].components == (
         "print (replaces the built-in segment)"
     )
-    assert "print (replaces the built-in segment)" in [
+    assert f"{title_of('print')} (replaces the built-in segment)" in [
         item.text(0) for item in window.picker._items.values()
     ]
     component = window.library[("segment", "print")]

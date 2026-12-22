@@ -10,27 +10,28 @@ from __future__ import annotations
 
 import html
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
 from PySide6.QtCore import QEvent, QMimeData, QObject, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QKeyEvent
+from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QFont, QKeyEvent
 from PySide6.QtWidgets import (
-    QButtonGroup,
-    QCheckBox,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
     QSplitter,
     QTextBrowser,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
+from talkpipe.app.composer import purposes
 from talkpipe.app.composer.components import Component, Fit
 from talkpipe.app.composer.script import format_value
 from talkpipe.app.composer.ui import theme
@@ -101,9 +102,21 @@ class Palette(QWidget):
     direction_changed = Signal(bool)
     #: The module file named in a component's help was clicked: its path.
     module_clicked = Signal(str)
+    #: Nothing answers the search: write a step for what was asked, or put a
+    #: request for it together for an AI assistant.
+    step_wanted = Signal(str)
+    request_wanted = Signal(str)
 
-    def __init__(self, components: Sequence[Component]) -> None:
+    def __init__(
+        self,
+        components: Sequence[Component],
+        mine: Collection[str] = (),
+        status_of: Callable[[str], str] = lambda _name: "",
+    ) -> None:
         super().__init__()
+        #: The names of the steps the user has kept.
+        self._mine = frozenset(mine)
+        self._status_of = status_of
         self._components = list(components)
         self._fits: dict[tuple[str, str], Fit] | None = None
         self._after: str | None = None
@@ -112,7 +125,7 @@ class Palette(QWidget):
         self._items: dict[tuple[str, str], QTreeWidgetItem] = {}
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search components")
+        self.search.setPlaceholderText("What do you want to do? average, filter, csv…")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._apply_filter)
         # Enter or Down in the search box goes on to the matches
@@ -123,34 +136,64 @@ class Palette(QWidget):
         self.context.setObjectName("muted")
         self.context.setWordWrap(True)
 
-        # which side of the step the list is about
-        self.follows = QPushButton("What can follow")
+        # for whoever looks closer: which side of the step the list is about,
+        # what the colours mean, and leaving out what does not fit
+        self.follows = QAction("Mark what can come after the step", self)
         self.follows.setToolTip(
             "Mark each component by whether it can take what the step emits."
         )
-        self.precedes = QPushButton("What can come before")
+        self.precedes = QAction("Mark what can come before the step", self)
         self.precedes.setToolTip(
             "Mark each component by whether it emits what the step needs. "
             "A source has nothing before it."
         )
-        self._direction = QButtonGroup(self)
-        for button in (self.follows, self.precedes):
-            button.setCheckable(True)
-            self._direction.addButton(button)
+        self._direction = QActionGroup(self)
+        for action in (self.follows, self.precedes):
+            action.setCheckable(True)
+            self._direction.addAction(action)
         self.follows.setChecked(True)
-        self._direction.buttonClicked.connect(
-            lambda button: self.direction_changed.emit(button is self.precedes)
+        self._direction.triggered.connect(
+            lambda action: self.direction_changed.emit(action is self.precedes)
         )
-        direction = QHBoxLayout()
-        direction.setSpacing(0)
-        direction.addWidget(self.precedes)
-        direction.addWidget(self.follows)
-
-        self.only_fitting = QCheckBox("Hide what does not fit")
+        self.only_fitting = QAction("Hide what does not fit", self)
+        self.only_fitting.setCheckable(True)
         self.only_fitting.toggled.connect(self._apply_filter)
+        self.explain = QAction("Explain the colours", self)
+        self.explain.setCheckable(True)
+        self.explain.toggled.connect(lambda _: self._show_legend())
+        self.more = QToolButton()
+        self.more.setText("⋯")
+        self.more.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        self.more.setToolTip("How the list is marked")
+        self.more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(self.more)
+        menu.addActions([self.follows, self.precedes])
+        menu.addSeparator()
+        menu.addActions([self.only_fitting, self.explain])
+        self.more.setMenu(menu)
+
+        self.nothing = QLabel()
+        self.nothing.setWordWrap(True)
+        self.write_it = QPushButton("Write a step for it…")
+        self.write_it.setToolTip(
+            "Start a Python file with one step in it. It appears here when you save it."
+        )
+        self.write_it.clicked.connect(lambda: self.step_wanted.emit(self._asked()))
+        self.request_it = QPushButton("Copy a request for your AI assistant…")
+        self.request_it.clicked.connect(lambda: self.request_wanted.emit(self._asked()))
+        self.none_found = QWidget()
+        column = QVBoxLayout(self.none_found)
+        column.setContentsMargins(0, 0, 0, 0)
+        for widget in (self.nothing, self.write_it, self.request_it):
+            column.addWidget(widget)
+        self.none_found.hide()
 
         self.tree = _Tree()
         self.tree.setHeaderHidden(True)
+        self.tree.setColumnCount(2)  # what it is called here, and in code
+        self.tree.header().setStretchLastSection(True)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tree.setIndentation(12)
         self.tree.setDragEnabled(True)
         self.tree.setRootIsDecorated(True)
         self.tree.setUniformRowHeights(True)
@@ -166,32 +209,36 @@ class Palette(QWidget):
         bold = QFont()
         bold.setBold(True)
         self._groups: dict[str, QTreeWidgetItem] = {}
-        for kinds, title in (
-            (("variable", "fork", "loop"), "Flow"),
-            (("source",), "Sources"),
-            (("segment",), "Segments"),
-        ):
+        for title in purposes.GROUPS:
             group = QTreeWidgetItem([title])
             group.setFont(0, bold)
             group.setFlags(Qt.ItemFlag.ItemIsEnabled)
             self.tree.addTopLevelItem(group)
-            self._groups.update(dict.fromkeys(kinds, group))
+            group.setFirstColumnSpanned(True)
+            self._groups[title] = group
         for component in self._components:
             mark = ""
             if component.out_of_sync:
                 mark = " (out of sync)"
             elif component.replaces:
                 mark = f" (replaces {component.replaces})"
-            item = _Item([component.name + mark])
+            title = purposes.title_of(component.name, component.kind)
+            item = _Item(
+                [title + mark, "" if title == component.name else component.name]
+            )
+            item.setForeground(1, QBrush(QColor(theme.MUTED_COLOUR)))
             item.setData(0, _COMPONENT_ROLE, component)
             item.setFlags(
                 Qt.ItemFlag.ItemIsEnabled
                 | Qt.ItemFlag.ItemIsSelectable
                 | Qt.ItemFlag.ItemIsDragEnabled
             )
-            self._groups[component.kind].addChild(item)
+            group_name = purposes.group_of(component, component.name in self._mine)
+            self._groups[group_name].addChild(item)
             self._items[(component.kind, component.name)] = item
-        self.tree.expandAll()
+        self._fold()
+        self.tree.resizeColumnToContents(0)
+        self.tree.setColumnWidth(0, min(self.tree.columnWidth(0), 230))
 
         # two rows: five entries in one would set the pane's minimum width
         legend = QGridLayout()
@@ -208,9 +255,12 @@ class Palette(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
-        layout.addWidget(self.search)
-        layout.addLayout(direction)
+        top = QHBoxLayout()
+        top.addWidget(self.search, 1)
+        top.addWidget(self.more)
+        layout.addLayout(top)
         layout.addWidget(self.context)
+        layout.addWidget(self.none_found)
         split = QSplitter(Qt.Orientation.Vertical)
         split.addWidget(self.tree)
         split.addWidget(self.help)
@@ -218,7 +268,6 @@ class Palette(QWidget):
         split.setStretchFactor(1, 2)
         split.setChildrenCollapsible(False)
         layout.addWidget(split, 1)
-        layout.addWidget(self.only_fitting)
         layout.addWidget(self.legend)
         self._context: tuple[Any, ...] | None = None
         self.set_context(None, None)
@@ -270,15 +319,16 @@ class Palette(QWidget):
         where = ""
         if after is not None:
             where = f"{side} <b>{html.escape(after)}</b>"
-            if inferred:
-                end = "first" if self._before else "last"
-                where += f" (the {end} step, as none is selected)"
+        said = ""
+        if after is not None and inferred:
+            end = "first" if self._before else "last"
+            where += f" (the {end} step, as none is selected)"
         if message:
             text = message
         elif after is None:
             text = (
-                "Drag a source onto the canvas to start a pipeline, then "
-                "select a step to see what can follow it."
+                "Start with your data: double-click how to open it, or drag it "
+                "onto the canvas."
             )
         elif self._fits is None:
             text = where
@@ -292,13 +342,17 @@ class Palette(QWidget):
             yes, anything = "made for it", "take anything"
             if self._before:
                 yes, anything = "emit what it asks for", "emit something it takes"
-            text = (
-                f"{where}: {counts['yes']} {yes}, {counts['any']} {anything}, "
-                f"{counts['possible']} may fit, {counts['no']} do not"
+            text = f"{where}: double-click a step to add it."
+            said = (
+                f"{counts['yes']} {yes}, {counts['any']} {anything}, "
+                f"{counts['possible']} may fit, {counts['no']} do not."
             )
         self.context.setText(text)
+        self.context.setToolTip(said)
+        if not self._asked():
+            self._fold()
         self.only_fitting.setEnabled(self._fits is not None)
-        self.legend.setVisible(self._fits is not None)
+        self._show_legend()
         for status, entry in self._legend.items():
             entry.setText(
                 f'<span style="color:{theme.FIT_COLOURS[status]}">&#9679;</span> '
@@ -307,12 +361,19 @@ class Palette(QWidget):
             entry.setToolTip(
                 (theme.BEFORE_HELP if self._before else theme.FIT_HELP)[status]
             )
-        for kind in ("source", "segment"):
-            self._groups[kind].sortChildren(0, Qt.SortOrder.AscendingOrder)
-        # after a step only segments can follow: fold the sources away
-        self._groups["source"].setExpanded(after is None or self._before)
+        for group in self._groups.values():
+            group.sortChildren(0, Qt.SortOrder.AscendingOrder)
         self._apply_filter()
         self._show_help()
+
+    def _show_legend(self) -> None:
+        self.legend.setVisible(self.explain.isChecked() and self._fits is not None)
+
+    def _fold(self) -> None:
+        """Every group open but the long ones for later."""
+        for title, group in self._groups.items():
+            later = title == purposes.START and self._after is not None
+            group.setExpanded(title != purposes.OTHER and (self._before or not later))
 
     def _label(self, shade: str) -> str:
         if self._before and shade in theme.BEFORE_LABELS:
@@ -353,15 +414,24 @@ class Palette(QWidget):
         item.setToolTip(0, self._tooltip(component, fit))
         # sort key: fitting first, then by name
         rank = theme.FIT_ORDER[fit.shade] if fit else 0
-        item.setData(0, _SORT_ROLE, f"{rank}{component.name.lower()}")
+        item.setData(
+            0,
+            _SORT_ROLE,
+            f"{rank}{purposes.order_of(component):03}{component.name.lower()}",
+        )
         return fit
 
     def _tooltip(self, component: Component, fit: Fit | None) -> str:
-        lines = [f"<b>{html.escape(component.name)}</b>"]
+        title = purposes.title_of(component.name, component.kind)
+        lines = [f"<b>{html.escape(title)}</b>"]
+        if title != component.name:
+            lines[0] += f" &nbsp;<code>{html.escape(component.name)}</code>"
         if component.summary:
             lines.append(html.escape(component.summary))
         if component.module:
             # the href is not read: the click is about the component shown
+            if component.name in self._mine:
+                lines.append(html.escape(self._status_of(component.name)))
             lines.append(
                 f'<i>From</i> <a href="#module">{html.escape(component.module)}</a>'
             )
@@ -461,18 +531,29 @@ class Palette(QWidget):
 
     # -- filtering ---------------------------------------------------------
 
+    def _asked(self) -> str:
+        return self.search.text().strip()
+
     def _apply_filter(self) -> None:
-        needle = self.search.text().strip().lower()
+        asked = self._asked()
         hide_unfit = self.only_fitting.isChecked() and self._fits is not None
+        found = 0
         for component in self._components:
             item = self._items[(component.kind, component.name)]
-            # an empty needle is in every name
-            matches = (
-                needle in component.name.lower() or needle in component.summary.lower()
-            )
+            matches = bool(purposes.matches(component, asked))
+            found += matches
             fit = self.fit_of(component)
             unfit = hide_unfit and fit is not None and fit.status == "no"
             item.setHidden(not matches or unfit)
+        for group in self._groups.values():
+            children = [group.child(i) for i in range(group.childCount())]
+            group.setHidden(all(c is None or c.isHidden() for c in children))
+        if asked:
+            self.tree.expandAll()
+        else:
+            self._fold()
+        self.none_found.setVisible(bool(asked) and not found)
+        self.nothing.setText(f"No step here is for “{html.escape(asked)}”.")
 
     def _activate(self, item: QTreeWidgetItem | None) -> None:
         component = item.data(0, _COMPONENT_ROLE) if item is not None else None
@@ -484,14 +565,14 @@ class Palette(QWidget):
         self._activate(self.tree.currentItem())
 
     def focus_first_match(self) -> None:
-        """Move from the search box to the list, onto the first component
-        shown (or the highlighted one, if it is still shown)."""
+        """Move from the search box to the list, onto the step that answers
+        the search best (or the highlighted one, if it is still shown)."""
         current = self.tree.currentItem()
         if self.current_component() is None or current is None or current.isHidden():
-            for kind in ("loop", "source", "segment"):
-                shown = self._shown(kind)
-                if shown and self._groups[kind].isExpanded():
-                    self.tree.setCurrentItem(shown[0])
+            for component in purposes.search(self._components, self._asked()):
+                item = self._items[(component.kind, component.name)]
+                if not item.isHidden() and (self._asked() or component.kind != "loop"):
+                    self.tree.setCurrentItem(item)
                     break
         self.tree.setFocus()
 
@@ -507,11 +588,16 @@ class Palette(QWidget):
         return super().eventFilter(watched, event)
 
     def visible_names(self, kind: str) -> list[str]:
-        """Names currently shown under one group, in display order."""
-        return [child.text(0) for child in self._shown(kind)]
-
-    def _shown(self, kind: str) -> list[QTreeWidgetItem]:
-        """The entries shown under one group, in display order."""
-        group = self._groups[kind]
-        children = [group.child(i) for i in range(group.childCount())]
-        return [c for c in children if c is not None and not c.isHidden()]
+        """The components of a kind now shown, in display order."""
+        flow = ("variable", "fork", "loop")
+        kinds = flow if kind in flow else (kind,)
+        found = []
+        for group in self._groups.values():
+            for at in range(group.childCount()):
+                child = group.child(at)
+                if child is None or child.isHidden():
+                    continue
+                component = child.data(0, _COMPONENT_ROLE)
+                if component.kind in kinds:
+                    found.append(component.name)
+        return found

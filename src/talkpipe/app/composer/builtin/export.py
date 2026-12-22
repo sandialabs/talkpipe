@@ -7,15 +7,11 @@ pipeline, a Python function, a shell command, or a compose service.
 
 from __future__ import annotations
 
-import ast
-import builtins
 import json
 import keyword
 import re
 import shlex
-from importlib import import_module
 from pathlib import Path, PureWindowsPath
-from typing import Any
 
 from PySide6.QtGui import QFontDatabase, QGuiApplication, QShowEvent
 from PySide6.QtWidgets import (
@@ -33,7 +29,13 @@ from PySide6.QtWidgets import (
 
 import talkpipe
 from talkpipe.app.composer.api import Composer
-from talkpipe.app.composer.model import Loop, Node, Run, Workflow, branches_at, flatten
+from talkpipe.app.composer.model import Loop, Run, Workflow, flatten
+from talkpipe.app.composer.pipe_form import (
+    CONFIG_KEY,
+    Imports,
+    NoPipeForm,
+    expression,
+)
 from talkpipe.app.composer.script import Reference, _writable, workflow_script
 
 SCRIPT = "ChatterLang script"
@@ -55,12 +57,6 @@ IMAGE = f"{IMAGE_REPOSITORY}:latest"
 SERVE_PORT = 2025
 EMPTY = "There is nothing to export yet: add a source and some segments."
 
-_CONFIG_KEY = re.compile(r"\$([A-Za-z][A-Za-z0-9_]*)")
-_VARIABLE = re.compile(r"@[A-Za-z_][A-Za-z0-9_]*")
-_BUILTINS = frozenset(dir(builtins))
-#: The options of a fork the pipe API takes, besides its mode.
-_FORK_OPTIONS = {"max_queue_size", "num_threads"}
-
 
 def identifier(name: str) -> str:
     """``name`` as a Python name: ``"My flow.tpflow"`` gives ``my_flow``."""
@@ -68,10 +64,6 @@ def identifier(name: str) -> str:
     if stem[0].isdigit() or keyword.iskeyword(stem):
         stem = f"workflow_{stem}"
     return stem
-
-
-class _NoPipeForm(Exception):
-    """Why the workflow cannot be written with the pipe API alone."""
 
 
 def _pipelines(workflow: Workflow) -> list[Run]:
@@ -95,7 +87,7 @@ def config_keys(workflow: Workflow) -> list[str]:
     found: dict[str, None] = {}
     for node in (*workflow.nodes.values(), *workflow.loops.values()):
         for value in node.params.values():
-            if isinstance(value, Reference) and (match := _CONFIG_KEY.fullmatch(value)):
+            if isinstance(value, Reference) and (match := CONFIG_KEY.fullmatch(value)):
                 found.setdefault(match.group(1))
     return list(found)
 
@@ -112,127 +104,14 @@ def _config_notes(workflow: Workflow) -> list[str]:
     ]
 
 
-class _Imports:
-    """The names the generated code imports, each under a name of its own."""
-
-    def __init__(self) -> None:
-        self.names: dict[tuple[str, str], str] = {}
-
-    def name(self, module: str, attribute: str) -> str:
-        """The local name for ``module.attribute``, importing it if new."""
-        key = (module, attribute)
-        if key not in self.names:
-            local = attribute + "_" if attribute in _BUILTINS else attribute
-            while local in self.names.values():
-                local += "_"
-            self.names[key] = local
-        return self.names[key]
-
-    def lines(self) -> list[str]:
-        by_module: dict[str, list[str]] = {}
-        for (module, attribute), local in self.names.items():
-            by_module.setdefault(module, []).append(
-                attribute if local == attribute else f"{attribute} as {local}"
-            )
-        return [
-            f"from {module} import {', '.join(sorted(names))}"
-            for module, names in sorted(by_module.items())
-        ]
-
-
-def _location(node: Node) -> tuple[str, str]:
-    """The module and name a step's component is imported from."""
-    from talkpipe.chatterlang import registry
-
-    found = (
-        registry.input_registry if node.kind == "source" else registry.segment_registry
-    )
-    component = found.all.get(node.name)
-    if component is None:
-        raise _NoPipeForm(f"{node.name} is not installed here")
-    candidates = [(component.__module__, component.__qualname__)]
-    entry = found.list_entry_points().get(node.name, "")
-    if ":" in entry:
-        module, _, attribute = entry.partition(":")
-        candidates.append((module, attribute))
-    for module, attribute in candidates:
-        if not attribute.isidentifier() or keyword.iskeyword(attribute):
-            continue
-        try:
-            if getattr(import_module(module), attribute, None) is component:
-                return module, attribute
-        except ImportError:
-            continue
-    raise _NoPipeForm(f"{node.name} cannot be imported by name")
-
-
-def _value(value: Any, imports: _Imports) -> str:
-    """A parameter's value as Python source."""
-    if isinstance(value, Reference):
-        if key := _CONFIG_KEY.fullmatch(value):
-            imports.name("talkpipe.util.config", "get_config")
-            return f"config[{key.group(1)!r}]"
-        if _VARIABLE.fullmatch(value):
-            raise _NoPipeForm("a parameter reads a variable")
-        try:
-            return repr(ast.literal_eval(value))
-        except (ValueError, SyntaxError):
-            raise _NoPipeForm("a parameter holds a list ChatterLang reads") from None
-    if value == "<content>":
-        raise _NoPipeForm('a parameter is "<content>", which ChatterLang resolves')
-    return repr(value)
-
-
-def _call(node: Node, imports: _Imports) -> str:
-    local = imports.name(*_location(node))
-    arguments = ", ".join(
-        f"{name}={_value(value, imports)}"
-        for name, value in node.params.items()
-        if value is not None
-    )
-    return f"{local}({arguments})"
-
-
-def _fork(node: Node, branches: list[Run], imports: _Imports, indent: str) -> str:
-    fork = imports.name("talkpipe.pipe.fork", "fork")
-    mode = imports.name("talkpipe.pipe.fork", "ForkMode")
-    options = {k: v for k, v in node.params.items() if v is not None}
-    # ChatterLang's fork broadcasts unless told otherwise
-    chosen = str(options.pop("mode", "broadcast")).upper()
-    if chosen not in ("BROADCAST", "ROUND_ROBIN") or set(options) - _FORK_OPTIONS:
-        raise _NoPipeForm("the fork has options the pipe API does not take")
-    inner = indent + "    "
-    lines = [f"{fork}("]
-    lines += [f"{inner}{_expression(branch, imports, inner)}," for branch in branches]
-    lines.append(f"{inner}mode={mode}.{chosen},")
-    lines += [f"{inner}{k}={_value(v, imports)}," for k, v in options.items()]
-    lines.append(f"{indent})")
-    return "\n".join(lines)
-
-
-def _expression(run: Run, imports: _Imports, indent: str) -> str:
-    """A run of steps as one ``a(...) | b(...)`` expression."""
-    parts: list[str] = []
-    for index, entry in enumerate(run):
-        if isinstance(entry, list):
-            continue
-        if entry.kind == "variable":
-            raise _NoPipeForm("it uses variables")
-        if entry.kind == "fork":
-            parts.append(_fork(entry, branches_at(run, index), imports, indent))
-        else:
-            parts.append(_call(entry, imports))
-    return f"\n{indent}| ".join(parts)
-
-
-def _pipe_form(workflow: Workflow, imports: _Imports) -> str:
-    """The whole workflow as one expression. Raises ``_NoPipeForm``."""
+def _pipe_form(workflow: Workflow, imports: Imports) -> str:
+    """The whole workflow as one expression. Raises ``NoPipeForm``."""
     if workflow.loops:
-        raise _NoPipeForm("it has a loop")
+        raise NoPipeForm("it has a loop")
     pipelines = [run for run in _pipelines(workflow) if run]
     if len(pipelines) != 1:
-        raise _NoPipeForm("it is made of several pipelines")
-    return _expression(pipelines[0], imports, "    ")
+        raise NoPipeForm("it is made of several pipelines")
+    return expression(pipelines[0], imports, "    ")
 
 
 def _script_literal(script: str) -> str:
@@ -241,7 +120,7 @@ def _script_literal(script: str) -> str:
     return f'"""\\\n{script}\n"""'
 
 
-def _loaders(workflow: Workflow, imports: _Imports) -> list[str]:
+def _loaders(workflow: Workflow, imports: Imports) -> list[str]:
     """A line loading each of the workflow's extra modules."""
     return [
         f"{imports.name('talkpipe.util.config', 'load_module_file')}"
@@ -250,10 +129,10 @@ def _loaders(workflow: Workflow, imports: _Imports) -> list[str]:
     ]
 
 
-def _compiling(workflow: Workflow) -> tuple[_Imports, list[str], str]:
+def _compiling(workflow: Workflow) -> tuple[Imports, list[str], str]:
     """New imports, the lines loading the workflow's extra modules, and the
     statement that compiles ``SCRIPT`` into ``pipeline``."""
-    imports = _Imports()
+    imports = Imports()
     once = _loaders(workflow, imports)
     compiler = imports.name("talkpipe.chatterlang", "compile")
     return imports, once, f"pipeline = {compiler}(SCRIPT)"
@@ -263,11 +142,11 @@ def _building(workflow: Workflow) -> tuple[list[str], list[str]]:
     """The import lines, and the statements that set up what the file needs
     and leave the pipeline in ``pipeline``: with the pipe API where the
     workflow allows it, else by compiling its script."""
-    imports = _Imports()
+    imports = Imports()
     body = _loaders(workflow, imports)
     try:
         expression = _pipe_form(workflow, imports)
-    except _NoPipeForm as reason:
+    except NoPipeForm as reason:
         # start again so the classes the pipe form got as far as are not
         # left imported and unused
         imports, body, compiling = _compiling(workflow)

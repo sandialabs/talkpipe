@@ -7,9 +7,11 @@ type inference.
 from __future__ import annotations
 
 import contextlib
+import inspect
 import json
 import logging
 import time
+import typing
 import warnings
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
@@ -59,6 +61,8 @@ class Param:
     configured_default: str = ""
     #: "path" or "url" for text that is a file's path or a web address.
     format: str = ""
+    #: The values it can have, when there are only these.
+    choices: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -196,6 +200,23 @@ def _from_module(kind: Registered, name: str) -> tuple[str, str, str]:
     return "", "", ""
 
 
+def _choices(kind: Registered, name: str) -> dict[str, tuple[str, ...]]:
+    """The parameters that take one of a few texts (``Literal``), and which."""
+    component = _registries()[kind].all.get(name)
+    taker = getattr(component, "_original_func", None) or component
+    found = {}
+    try:
+        for param in inspect.signature(taker).parameters.values():
+            note = param.annotation
+            if typing.get_origin(note) is typing.Annotated:
+                note = typing.get_args(note)[0]
+            if typing.get_origin(note) is typing.Literal:
+                found[param.name] = tuple(map(str, typing.get_args(note)))
+    except (TypeError, ValueError):
+        pass  # no signature to read: the parameter is typed in as text
+    return found
+
+
 @lru_cache(maxsize=1)
 def load_components() -> tuple[Component, ...]:
     """Every source and segment registered with talkpipe, plugins included.
@@ -211,6 +232,8 @@ def load_components() -> tuple[Component, ...]:
         found: dict[tuple[str, str], Component] = {}
         for item in items:
             kind: Registered = "source" if item.is_source else "segment"
+            first = (item.chatterlang_name or item.name).split(",")[0].strip()
+            choices = _choices(kind, first)
             params = tuple(
                 Param(
                     p.name,
@@ -221,6 +244,7 @@ def load_components() -> tuple[Component, ...]:
                     p.configured_by or "",
                     p.configured_default or "",
                     p.format or "",
+                    choices.get(p.name, ()),
                 )
                 for p in item.parameters
                 if p.name not in HIDDEN_PARAMS

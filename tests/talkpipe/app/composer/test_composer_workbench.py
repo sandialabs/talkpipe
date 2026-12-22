@@ -1,0 +1,532 @@
+"""The way through the window: data in, the rows at every step, a step of
+your own, and out. No display, no model."""
+
+import csv
+import json
+import time
+import zipfile
+
+import pytest
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from talkpipe.app.composer import settings
+from talkpipe.app.composer.examples import EXAMPLES
+from talkpipe.app.composer.importer import script_in, workflow_from_script
+from talkpipe.app.composer.ui.main_window import MainWindow
+from talkpipe.app.composer.ui.start import OpenTable
+from talkpipe.app.composer.ui.workbench import request_text
+
+FILE = "Machine 7\n\nheat,y\nA,872\nB,1105\nB,\nB,998\n"
+
+
+@pytest.fixture(scope="session")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def window(app):
+    w = MainWindow(load_plugins=False)
+    w.confirm_discard = False
+    yield w
+    w.close()
+    w.deleteLater()
+
+
+@pytest.fixture
+def table(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text(FILE)
+    return str(path)
+
+
+def settle(done, seconds=60):
+    end = time.monotonic() + seconds
+    while not done():
+        assert time.monotonic() < end, "it took too long"
+        QApplication.processEvents()
+        time.sleep(0.01)
+    QApplication.processEvents()
+
+
+def ran(window):
+    settle(lambda: not window.runner.is_running())
+
+
+def shown(window):
+    return {item.node.name: item.rows for item in window.scene.items_by_id.values()}
+
+
+def by_name(window, name):
+    return next(n for n in window.workflow.nodes.values() if n.name == name)
+
+
+def rows_at(window, name):
+    return window.workbench.bench().rows[by_name(window, name).id].rows
+
+
+@pytest.fixture
+def strong(window, table):
+    """A filter and an average on the table, run once."""
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{table}", header_row=3] '
+        '| keepWhere[column="y", compare=">", value=900] '
+        '| summarizeBy[by="heat", value="y", stats="count,mean"]',
+        True,
+    )
+    window.run()
+    ran(window)
+    return window
+
+
+def test_an_empty_canvas_asks_what_there_is(window):
+    cover = window.view.cover
+    assert cover.isVisibleTo(window.view)
+    assert len(cover.examples) == len(EXAMPLES)
+    cover.blank.click()
+    assert not cover.isVisibleTo(window.view)
+
+
+def test_opening_a_table_shows_it_first_and_then_its_rows(window, table):
+    window.workbench.open_table(table)
+    dialog = window.workbench.dialog
+    assert isinstance(dialog, OpenTable)
+    assert dialog.header.value() == 3  # guessed: the machine's lines are above
+    assert "Read as numbers: y." in dialog.said.text()
+    assert "'y' is empty in 1 row." in dialog.said.text()
+    dialog.header.setValue(4)  # wrong: the first row is taken for names
+    assert "872" in dialog.table.table.columns
+    dialog.lines.cellClicked.emit(2, 0)
+    dialog.accept()
+    ran(window)
+    assert shown(window) == {"readTable": "4 rows"}
+    assert not window.view.cover.isVisibleTo(window.view)
+    assert window.workbench.pane.after.table.columns == ["heat", "y"]
+
+
+def test_a_file_that_is_no_table_is_refused(window, tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text("{")
+    dialog = OpenTable(str(bad))
+    assert dialog.problem
+    assert not dialog.use.isEnabled()
+
+
+def test_a_run_leaves_the_rows_at_every_step(strong):
+    assert shown(strong) == {
+        "readTable": "4 rows",
+        "keepWhere": "2 rows",
+        "summarizeBy": "1 row",
+    }
+    keep = by_name(strong, "keepWhere")
+    strong.scene.select(keep.id)
+    pane = strong.workbench.pane
+    pane.show_view("Before")
+    assert len(pane.before.table.rows) == 4
+    pane.show_view("After")
+    assert [r["y"] for r in pane.after.table.rows] == [1105, 998]
+    # the form offers the columns there are
+    menu = strong.inspector.lists_of_columns["column"]
+    menu.aboutToShow.emit()
+    assert [(a.text(), a.isChecked()) for a in menu.actions()] == [
+        ("heat", False),
+        ("y", True),
+    ]
+    assert (
+        [a.text() for a in strong.inspector.lists["compare"].actions()]
+        if ("compare" in strong.inspector.lists)
+        else True
+    )
+
+
+def test_a_change_marks_what_is_from_before_it_and_runs_from_there(strong):
+    keep, last = by_name(strong, "keepWhere"), by_name(strong, "summarizeBy")
+    strong.scene.select(keep.id)
+    strong.inspector.set_value("value", "1000")
+    items = strong.scene.items_by_id
+    assert [i.stale for i in items.values()] == [False, True, True]
+    assert strong.workbench.cannot_start(last.id)  # what is before it is old
+    assert not strong.workbench.cannot_start(keep.id)
+    assert strong.run_from_action.isEnabled()
+    strong.run_from_action.trigger()
+    ran(strong)
+    assert not any(i.stale for i in items.values())
+    assert rows_at(strong, "summarizeBy") == [
+        {"heat": "B", "count": 1, "mean": 1105.0, "blanks": 0}
+    ]
+
+
+def test_starting_again_from_kept_rows_gives_the_same_each_time(window, table):
+    # lambda with set_as writes into the row it is given: the rows kept
+    # before it must not have its column
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{table}", header_row=3] '
+        '| lambda[expression="1", set_as="new"]',
+        True,
+    )
+    window.run()
+    ran(window)
+    assert "new" not in rows_at(window, "readTable")[0]
+    window.scene.select(by_name(window, "lambda").id)
+    found = []
+    for _ in range(2):
+        window.workbench.run_from_selected()
+        ran(window)
+        found.append(rows_at(window, "lambda"))
+    assert found[0] == found[1]
+    assert "new" in found[0][0]
+    assert "new" not in rows_at(window, "readTable")[0]
+
+
+def test_a_step_that_stops_is_selected_and_says_why(window, table):
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{table}", header_row=3] '
+        '| keepWhere[column="Y", compare=">", value=900] | print',
+        True,
+    )
+    window.run()
+    ran(window)
+    assert window.scene.selected_node().name == "keepWhere"
+    assert "Y" in window.workbench.pane.note.text()
+    assert window.tabs.currentWidget() is window.workbench.pane
+
+
+def test_numbers_as_text_are_noticed_and_read(window, tmp_path):
+    path = tmp_path / "n.jsonl"
+    path.write_text("".join(json.dumps({"y": v}) + "\n" for v in ("9", "10")))
+    window.composer.import_script(f'INPUT FROM readTable[path="{path}"]', True)
+    window.scene.select(by_name(window, "readTable").id)
+    window.run()
+    ran(window)
+    pane = window.workbench.pane
+    assert "numbers written as text" in pane.note.text()
+    pane.fix.click()
+    assert by_name(window, "asNumbers").params == {"columns": "y"}
+    window.run()
+    ran(window)
+    assert [r["y"] for r in rows_at(window, "asNumbers")] == [9, 10]
+
+
+def test_a_few_rows_are_the_same_few_each_time(window, tmp_path):
+    path = tmp_path / "many.csv"
+    path.write_text("n\n" + "".join(f"{i}\n" for i in range(200)))
+    window.composer.import_script(f'INPUT FROM readTable[path="{path}"]', True)
+    picked = []
+    for _ in range(2):
+        window.run_few_action.trigger()
+        ran(window)
+        picked.append([r["n"] for r in rows_at(window, "readTable")])
+    assert picked[0] == picked[1]
+    assert len(picked[0]) == 20
+    assert picked[0][-1] > 20  # not just the first ones
+
+
+def test_a_model_is_never_told_the_right_answer(window, tmp_path):
+    path = tmp_path / "a.csv"
+    path.write_text("text,label\nx,good\ny,bad\n")
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{path}"] '
+        '| fillTemplate[template="{text} is {label}", set_as="asked"] '
+        '| llmPrompt[model="Dr. Eliza", source="eliza", field="asked", set_as="said"]',
+        True,
+    )
+    window.workbench.choose_answer("label")
+    window.run()
+    ran(window)
+    assert "label" in window.output.toPlainText()
+    assert "llmPrompt" not in window.workbench.bench().rows
+    by_name(window, "fillTemplate").params["template"] = "{text}?"
+    window.refresh()
+    window.run()
+    ran(window)
+    assert len(rows_at(window, "llmPrompt")) == 2
+
+
+def test_the_answers_are_counted_and_the_last_count_is_kept(window, tmp_path):
+    path = tmp_path / "a.csv"
+    path.write_text("text,label\nx,1\ny,1\nz,2\n")
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{path}"] | lambda[expression="1", set_as="mine"]',
+        True,
+    )
+    window.workbench.choose_answer("label")
+    window.scene.select(by_name(window, "lambda").id)
+    window.run()
+    ran(window)
+    window.workbench.pane.show_view("Check")
+    window.workbench.show_rows()
+    check = window.workbench.pane.check
+    assert "2 of 3 right" in check.result.text()
+    assert "no better than always giving the same answer" in check.about.text()
+    window.run()
+    ran(window)
+    assert "run 1: 2 of 3 right" in check.about.text()
+
+
+def test_what_is_not_ready_is_not_run(window, table):
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{table}"] | keepWhere', True
+    )
+    window.run()
+    assert not window.runner.is_running()
+    assert window.scene.selected_node().name == "keepWhere"
+    assert window.tabs.currentWidget() is window.problems
+
+
+def test_a_model_step_without_a_model_asks_for_one(window, table, monkeypatch):
+    from talkpipe.app.composer.ui import choose_model, workbench
+
+    monkeypatch.setattr(workbench, "get_config", dict)
+    monkeypatch.setattr(
+        choose_model.MODEL_LISTS,
+        "get",
+        lambda *_: [("eliza", "Dr. Eliza"), ("ollama", "small")],
+    )
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{table}", header_row=3] '
+        '| classify[field="heat", labels="a,b"]',
+        True,
+    )
+    window.run()
+    dialog = window.workbench.dialog
+    assert not window.runner.is_running()
+    assert dialog.models.count() == 1  # a scripted stand-in is not offered
+    assert not dialog.use.isEnabled()
+    dialog.models.setCurrentRow(0)
+    assert dialog.chosen() == ("small", "ollama")
+    started = []
+    monkeypatch.setattr(window.workbench, "run", lambda *_: started.append(True))
+    dialog.accept()
+    assert by_name(window, "classify").params["model"] == "small"
+    assert started
+
+
+# -- steps of the user's own ----------------------------------------------------
+
+
+def keep(window, name="Strong ones"):
+    window.workbench.keep()
+    dialog = window.workbench.dialog
+    dialog.name.setText(name)
+    dialog.about.setText("Mean of the strong ones.")
+    tick, called, about = dialog.settings.rows[2]
+    tick.setChecked(True)
+    called.setText("limit")
+    about.setText("The least yield")
+    dialog.accept()
+
+
+def test_a_good_run_offers_to_keep_the_steps(strong):
+    banner = strong.workbench.banner
+    assert "Keep these 2 steps as one" in banner.text.text()
+    banner.buttons[1].click()
+    assert not banner.text.text()
+
+
+def test_steps_are_kept_folded_opened_changed_and_used(strong, monkeypatch):
+    before = rows_at(strong, "summarizeBy")
+    keep(strong)
+    file = settings.my_steps_folder() / "strong_ones.py"
+    assert file.exists()
+    assert [n.name for n in strong.workflow.chains()[0]] == ["readTable", "strong_ones"]
+    assert strong.picker.tree.topLevelItem(0).text(0) == "My steps"
+    assert strong.picker.tree.topLevelItem(0).child(0).text(0) == "Strong ones"
+    assert rows_at(strong, "strong_ones") == before  # no need to run again
+    strong.run()
+    ran(strong)
+    assert rows_at(strong, "strong_ones") == before
+
+    # inside it, with the rows it is given
+    outer = strong.tab
+    one = by_name(strong, "strong_ones")
+    strong.workbench.open_step(one.id)
+    assert strong.tab is not outer
+    assert "inside" in strong.workbench.banner.text.text()
+    strong.run()
+    ran(strong)
+    assert shown(strong) == {"keepWhere": "2 rows", "summarizeBy": "1 row"}
+    inner = by_name(strong, "keepWhere")
+    strong.scene.select(inner.id)
+    strong.inspector.set_value("value", "1000")
+    assert strong.dirty
+    assert strong.workbench.users_of("strong_ones") == [outer.name]
+    strong.save()
+    assert not strong.dirty
+    assert '"The least yield"] = 1000' in file.read_text()
+
+    # and the analysis that uses it does what it does now
+    strong.show_tab(outer)
+    strong.run()
+    ran(strong)
+    assert rows_at(strong, "strong_ones")[0]["count"] == 1
+    # opening it again goes to the tab that has it
+    strong.workbench.open_step(one.id)
+    assert len(strong.tabs_open()) == 2
+
+
+def test_a_name_that_is_taken_is_refused(strong):
+    strong.workbench.keep()
+    dialog = strong.workbench.dialog
+    dialog.name.setText("sort by")
+    assert dialog.save.isEnabled()
+    dialog.name.setText("print")
+    assert not dialog.save.isEnabled()
+    assert "already has a step called print" in dialog.problem.text()
+
+
+def test_undo_takes_the_steps_back_out(strong):
+    keep(strong)
+    strong.undo()
+    assert [n.name for n in strong.workflow.chains()[0]] == [
+        "readTable",
+        "keepWhere",
+        "summarizeBy",
+    ]
+
+
+def test_only_the_steps_that_are_used_go_into_a_run(strong):
+    keep(strong)
+    file = str(settings.my_steps_folder() / "strong_ones.py")
+    assert file in strong.workbench.modules_to_run()
+    strong.new_tab()
+    assert file in strong.all_modules()
+    assert file not in strong.workbench.modules_to_run()
+
+
+def test_a_step_someone_sent_joins_the_users_own(window, tmp_path, monkeypatch):
+    sent = tmp_path / "sent.py"
+    sent.write_text(
+        "from talkpipe import register_segment, segment\n\n\n"
+        '@register_segment("same")\n@segment()\ndef same(items):\n'
+        '    """Nothing changes."""\n    yield from items\n'
+    )
+    window.workbench.open_sent(str(sent))
+    assert "same" in window.my_steps
+    told = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: told.append(a[2]))
+    window.workbench.open_sent(str(sent))
+    assert "already have a step called same" in told[0]
+    other = tmp_path / "other.py"
+    other.write_text("x = 1\n")
+    window.workbench.open_sent(str(other))
+    assert "does not define a step" in told[1]
+
+
+def test_a_step_is_replaced_by_one_that_does_the_same_kind_of_thing(strong):
+    keep_step = by_name(strong, "keepWhere")
+    names = [c.name for c in strong.workbench.alternatives(keep_step)]
+    assert "sortBy" in names
+    assert "readTable" not in names
+    menu = strong.workbench.menu_for(keep_step.id)
+    assert "Replace with" in [a.text() for a in menu.actions()]
+    strong.workbench.replace_step(keep_step.id, "sortBy")
+    assert by_name(strong, "sortBy").params == {"column": "y"}  # what both have
+
+
+# -- taking it away ----------------------------------------------------------------
+
+
+def test_the_copy_is_saved_tried_and_compared(strong, tmp_path):
+    keep(strong)
+    strong.run()
+    ran(strong)
+    strong.use_dialog()
+    dialog = strong.workbench.dialog
+    dialog.name.setText("Strong mean")
+    assert not dialog.ways.isVisibleTo(dialog)
+    dialog.save_it()
+    settle(lambda: dialog.save.isEnabled())
+    assert dialog.verdict.text() == (
+        "The copy works on its own. It gave the same 1 row as here."
+    )
+    folder = settings.my_analyses_folder() / "strong_mean"
+    assert {p.name for p in folder.glob("*.*")} >= {
+        "strong_mean.py",
+        "strong_ones.py",
+        "strong_mean.script",
+        "READ ME.txt",
+    }
+    assert "strong_mean(" in dialog.snippet.toPlainText()
+    assert str(folder) in dialog.command.text()
+    assert not dialog.buttons["Serve it"].isEnabled()
+
+    dialog.zip_to(tmp_path / "send.zip")
+    with zipfile.ZipFile(tmp_path / "send.zip") as sent:
+        names = sent.namelist()
+        text = "".join(sent.read(n).decode() for n in names if not n.endswith("/"))
+    assert "strong_mean/strong_mean.py" in names
+    assert str(tmp_path) not in text  # neither the data nor where it is
+    dialog.reject()
+
+
+def test_a_copy_that_differs_says_so(strong):
+    strong.use_dialog()
+    dialog = strong.workbench.dialog
+    dialog.name.setText("x")
+    head = by_name(strong, "readTable")
+    with open(head.params["path"], "a", newline="") as f:
+        csv.writer(f).writerow(["C", 2000])  # the file has changed since the run
+    dialog.save_it()
+    settle(lambda: dialog.save.isEnabled())
+    assert "It gave 2 rows, and here there were 1" in dialog.verdict.text()
+    dialog.reject()
+
+
+def test_a_workflow_with_a_fork_is_saved_as_a_script(window):
+    window.composer.import_script(
+        "INPUT FROM range[lower=0, upper=3] | fork(firstN, firstN)", True
+    )
+    window.use_dialog()
+    dialog = window.workbench.dialog
+    assert "fork" in dialog.refused
+    dialog.name.setText("forked")
+    dialog.save_it()
+    folder = settings.my_analyses_folder() / "forked"
+    assert "fork(" in (folder / "forked.script").read_text()
+    assert "chatterlang_script --script" in dialog.command.text()
+    dialog.reject()
+
+
+# -- with an assistant ---------------------------------------------------------------
+
+
+def test_a_script_is_found_in_what_an_assistant_says():
+    script = 'INPUT FROM echo[data="a|b"]\n| print'
+    for text in (
+        script,
+        f"Sure! Here it is:\n\n```\n{script}\n```\nIt prints.",
+        f"Here it is:\n{script}\nHope that helps.",
+    ):
+        assert len(workflow_from_script(script_in(text)).nodes) == 2
+    assert script_in("no script here") == "no script here"
+
+
+def test_a_request_has_what_an_assistant_needs(window):
+    text = request_text("Convert ksi to MPa", ["y"], [])
+    assert '@register_segment("convert_ksi_to_mpa")' in text
+    assert "these columns: y" in text
+    assert "Three of them" not in text
+    assert '"y": 1' in request_text("x", ["y"], [{"y": 1}])
+    window.picker.search.setText("zzzz")
+    assert window.picker.none_found.isVisibleTo(window)
+    window.picker.request_it.click()
+    assert window.workbench.dialog is not None
+    window.workbench.dialog.reject()
+
+
+def test_a_step_is_started_for_what_was_not_found(window, monkeypatch):
+    opened = []
+    monkeypatch.setattr(window, "edit_modules", opened.extend)
+    window.new_step_for("Convert ksi")
+    assert "convert_ksi" in window.my_steps
+    assert opened[0].endswith("convert_ksi.py")
+
+
+@pytest.mark.parametrize("index", range(len(EXAMPLES)))
+def test_every_example_opens_and_has_its_file(window, index):
+    window.workbench.open_example(index)
+    head = window.workflow.chains()[0][0]
+    assert OpenTable(head.params["path"]).problem == ""
+    answer = EXAMPLES[index].answer
+    assert window.workflow.settings.get("answer", "") == answer
+    assert not window.problems.count()

@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from talkpipe import compile
+from talkpipe.app.rows_app import rows_command, write_rows
 from talkpipe.pipe import tables
 from talkpipe.pipe.tables import (
     answers_agree,
@@ -15,11 +16,9 @@ from talkpipe.pipe.tables import (
     guess_header_row,
     keepWhere,
     readTable,
-    rows_command,
     sortBy,
     summarizeBy,
     to_number,
-    write_rows,
 )
 
 TENSILE = """Instron 5985

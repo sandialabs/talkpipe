@@ -170,7 +170,7 @@ def test_searching_the_help_narrows_the_pages(window):
     assert not any(item.isHidden() for item in helper._items.values())
 
 
-def test_recipes_is_the_tab_in_front_when_the_composer_opens(window, app):
+def test_recipes_wait_behind_the_selected_step(window, app):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QLabel
@@ -178,15 +178,17 @@ def test_recipes_is_the_tab_in_front_when_the_composer_opens(window, app):
     window.show()
     composer = window.composer
     recipes.plugin(composer)
-    # a pane added later does not take the place
     composer.add_pane("Assistant", QLabel("hello"))
     app.processEvents()
     pane = next(p for p in composer.panes() if p.windowTitle() == "Recipes")
     step = window.docks["Selected step"]
-    assert not pane.visibleRegion().isEmpty()
-    assert step.visibleRegion().isEmpty()
+    assert pane.visibleRegion().isEmpty()
+    assert not step.visibleRegion().isEmpty()
 
-    # and a click on a step still shows its form
+    # with them in front, a click on a step still shows its form
+    pane.raise_()
+    app.processEvents()
+    assert step.visibleRegion().isEmpty()
     node = composer.add_step("echo", kind="source")
     centre = window.view.mapFromScene(
         window.scene.items_by_id[node].sceneBoundingRect().center()
@@ -207,6 +209,8 @@ def test_a_step_added_from_the_component_list_shows_its_form(window, app):
     app.processEvents()
     pane = next(p for p in composer.panes() if p.windowTitle() == "Recipes")
     step = window.docks["Selected step"]
+    pane.raise_()
+    app.processEvents()
     assert step.visibleRegion().isEmpty()
 
     window.scene.drop_component("source", "echo", QPointF(200, 200))

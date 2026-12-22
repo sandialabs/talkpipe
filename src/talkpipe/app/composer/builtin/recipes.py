@@ -397,5 +397,5 @@ class RecipesPane(QWidget):
 def plugin(composer: Composer) -> RecipesPane:
     pane = RecipesPane(composer)
     # where to begin: in front when the composer opens
-    composer.add_pane("Recipes", pane, front=True)
+    composer.add_pane("Recipes", pane)
     return pane

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QSettings
 
 _MODULES = "modules"
 _RECENT = "recent"
+_MY_STEPS = "my_steps"
+_MY_ANALYSES = "my_analyses"
 #: How many files File ▸ Open Recent lists.
 RECENT_LIMIT = 10
 
@@ -51,7 +55,30 @@ def set_recent_files(paths: list[str]) -> None:
     _save(_RECENT, paths)
 
 
-def _save(key: str, paths: list[str]) -> None:
+def _save(key: str, value: str | list[str]) -> None:
     store = _store()
-    store.setValue(key, list(paths))
+    store.setValue(key, value)
     store.sync()
+
+
+def my_steps_folder() -> Path:
+    """Where the steps the user keeps are: a Python file each."""
+    return _folder(_MY_STEPS)
+
+
+def set_my_steps_folder(path: str | Path) -> None:
+    _save(_MY_STEPS, str(path))
+
+
+def my_analyses_folder() -> Path:
+    """Where "Use it…" saves: a folder for each analysis."""
+    return _folder(_MY_ANALYSES)
+
+
+def set_my_analyses_folder(path: str | Path) -> None:
+    _save(_MY_ANALYSES, str(path))
+
+
+def _folder(key: str) -> Path:
+    named = _store().value(key, "")
+    return Path(str(named)) if named else Path.home() / key

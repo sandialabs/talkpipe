@@ -2,6 +2,7 @@
 reads, and what the settings already provide."""
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from talkpipe.app.composer import components
@@ -37,8 +38,10 @@ def test_a_step_is_pointed_at_the_right_part_of_its_input(window):
     # a path on its own needs no pointing at
     assert params(window, read) == {}
     # prose for the model, the file's path for a reader
+    # (which is asked about one item at a time, and must not remember the last)
     assert params(window, composer.add_step("llmPrompt", after=read)) == {
-        "field": "content"
+        "field": "content",
+        "multi_turn": False,
     }
     other = composer.add_step("echo", kind="source", params={"data": "*.md"})
     reader = composer.add_step(
@@ -59,14 +62,14 @@ def test_a_link_made_by_hand_fills_in_the_parameters_too(window):
     chosen = composer.add_step("llmScore", params={"field": "title"})
     assert params(window, loose) == {}
     assert window.scene.connect_nodes(read, loose)
-    assert params(window, loose) == {"field": "content"}
+    assert params(window, loose) == {"field": "content", "multi_turn": False}
     assert "field" in window.statusBar().currentMessage()
     # one step back: the link and what it set
     window.undo()
     assert params(window, loose) == {}
     # a value the user chose is not replaced
     assert window.scene.connect_nodes(read, chosen)
-    assert params(window, chosen) == {"field": "title"}
+    assert params(window, chosen) == {"field": "title", "multi_turn": False}
 
 
 def test_the_form_says_what_the_settings_already_provide(window, app, monkeypatch):
@@ -150,12 +153,16 @@ def test_the_list_tells_made_for_this_from_takes_anything(window, app):
     assert not anything.font(0).bold()
     assert "Made for this" in made.toolTip(0)
     assert "Takes anything" in anything.toolTip(0)
-    assert "made for it" in palette.context.text()
-    assert "take anything" in palette.context.text()
+    assert "made for it" in palette.context.toolTip()
+    assert "take anything" in palette.context.toolTip()
     # those made for the item are listed before those that take anything
-    group = made.parent()
-    order = [group.child(i).text(0) for i in range(group.childCount())]
-    assert order.index("splitText") < order.index("log")
+    group = palette._items[("segment", "toList")].parent()
+    fits = [
+        palette.fit_of(group.child(i).data(0, Qt.ItemDataRole.UserRole))
+        for i in range(group.childCount())
+    ]
+    ranks = [theme.FIT_ORDER[fit.shade] for fit in fits if fit is not None]
+    assert ranks == sorted(ranks)
 
 
 def test_print_diagprint_and_firstn_are_made_for_whatever_a_step_emits(window, app):
@@ -180,7 +187,4 @@ def test_print_diagprint_and_firstn_are_made_for_whatever_a_step_emits(window, a
         item = palette._items[("segment", name)]
         assert item.font(0).bold()
         assert "Made for this" in item.toolTip(0)
-        group = item.parent()
-        order = [group.child(i).text(0) for i in range(group.childCount())]
-        assert order.index(name) < order.index("log")
     assert set(theme.FIT_COLOURS) == set(theme.FIT_LABELS) == set(theme.FIT_HELP)

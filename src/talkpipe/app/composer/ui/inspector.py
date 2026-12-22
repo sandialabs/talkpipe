@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import html
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from functools import partial
 from typing import Any
 
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from talkpipe.app.composer.components import HIDDEN_PARAMS, Component, Param
 from talkpipe.app.composer.model import Node
+from talkpipe.app.composer.purposes import title_of
 from talkpipe.app.composer.script import parse_value, value_text
 from talkpipe.app.composer.ui.dialogs import TextDialog
 from talkpipe.app.composer.ui.environment import shown
@@ -135,6 +136,17 @@ def source_first(params: Iterable[Param]) -> list[Param]:
             ordered.remove(source)
             ordered.insert(ordered.index(model), source)
     return ordered
+
+
+def _names_columns(param: Param) -> bool:
+    """The parameter says which column, or which part of an item, to read."""
+    return param.name in ("field", "field_list") or (
+        param.name != "set_as" and param.description.startswith("The column")
+    )
+
+
+def _several(param: Param) -> bool:
+    return param.name == "field_list" or "separated by commas" in param.description
 
 
 def _is_long(param: Param) -> bool:
@@ -309,10 +321,13 @@ class Inspector(QWidget):
         #: (step, parameter) being typed into when ``params_changed`` fires,
         #: so a run of keystrokes can be undone as one change; else None.
         self.typing: tuple[str, str] | None = None
+        #: The columns of the rows a step receives, by its id; set by the window.
+        self.columns_of: Callable[[str], list[str]] = lambda _node_id: []
         self._annotations: dict[str, str] = {}
         self._suggestion: dict[str, Any] = {}
         #: The lists of sources and models in the form, by parameter name.
         self.lists: dict[str, QMenu] = {}
+        self.lists_of_columns: dict[str, QMenu] = {}
         MODEL_LISTS.listed.connect(self._fill_lists)
 
         self.title = QLabel()
@@ -394,7 +409,7 @@ class Inspector(QWidget):
                 "variable": f"@{node.name}  ·  variable",
                 "fork": "fork",
                 "loop": "Loop",
-            }.get(node.kind, f"{node.name}  ·  {node.kind}")
+            }.get(node.kind, title_of(node.name, node.kind))
         )
         if component is None:
             self.summary.setText(
@@ -404,6 +419,7 @@ class Inspector(QWidget):
             self.params_title.setVisible(False)
             return
         self.summary.setText(component.summary or "No description.")
+        self.title.setToolTip(f"{node.name}, a {node.kind}")
         # a parameter the step carries but the component does not take (a
         # typo in a pasted script, say) gets a row too, so it can be cleared
         strays = [
@@ -473,12 +489,43 @@ class Inspector(QWidget):
         field.changed.connect(lambda p=param, f=field: self._typed(p, f))
         field.finished.connect(self.editing_finished)
         field.grow.connect(lambda text, p=param: self._grow(p, text))
+        if param.choices:
+            menu = field.add_list("Choose from what it can be")
+            for choice in param.choices:
+                menu.addAction(choice, partial(self.set_value, param.name, choice))
+        elif _names_columns(param) and self.node is not None:
+            menu = field.add_list("Choose a column")
+            menu.aboutToShow.connect(lambda p=param, m=menu: self._fill_columns(p, m))
+            self.lists_of_columns[param.name] = menu
         if param.configured_by in ROLES and not _is_long(param):
             what = ROLES[param.configured_by][0]
             menu = field.add_list(f"Choose a {what} from a list")
             menu.aboutToShow.connect(lambda p=param: self._fill_list(p))
             self.lists[param.name] = menu
         return field
+
+    def _fill_columns(self, param: Param, menu: QMenu) -> None:
+        """The columns there are, a tick on the ones chosen; where a step
+        takes several, choosing one adds it to or takes it out of the list."""
+        menu.clear()
+        name, node = param.name, self.node
+        columns = self.columns_of(node.id) if node is not None else []
+        if not columns:
+            menu.addAction("Run the steps before it once to see the columns")
+            menu.actions()[0].setEnabled(False)
+            return
+        chosen = [c.strip() for c in str(self._value(name) or "").split(",")]
+        for column in columns:
+            action = menu.addAction(column)
+            action.setCheckable(True)
+            action.setChecked(column in chosen)
+            wanted = column
+            if _several(param):
+                kept = [c for c in chosen if c and c != column]
+                wanted = ",".join(kept if column in chosen else [*kept, column])
+            action.triggered.connect(
+                lambda _=False, text=wanted: self.set_value(name, text)
+            )
 
     # -- choosing a source or a model from a list --------------------------
 

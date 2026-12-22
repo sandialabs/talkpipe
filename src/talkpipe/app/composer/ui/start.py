@@ -1,0 +1,234 @@
+"""What an empty canvas shows: the question of what there is to work on.
+
+Everybody starts from data they have, so that is what is asked. Opening a
+table shows it first, with the line the column names are on, since that is
+where a file from an instrument goes wrong.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from talkpipe.app.composer.examples import EXAMPLES
+from talkpipe.app.composer.rows import Row, how_many, some_not_numbers
+from talkpipe.app.composer.ui.rows import RowsTable
+from talkpipe.pipe.tables import (
+    guess_header_row,
+    is_blank,
+    is_number,
+    raw_lines,
+    read_table,
+    result_columns,
+)
+
+
+class StartPage(QFrame):
+    #: What was chosen: "table", "folder", "text", "file" or "blank".
+    chosen = Signal(str)
+    example_chosen = Signal(int)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("start")
+        question = QLabel("What do you have?")
+        question.setObjectName("question")
+        column = QVBoxLayout()
+        column.setSpacing(8)
+        column.addWidget(question)
+        self.buttons: dict[str, QPushButton] = {}
+        for name, text in (
+            ("table", "A table  (CSV or Excel)"),
+            ("folder", "A folder of papers or reports"),
+            ("text", "Text to paste"),
+            ("file", "A step or analysis someone sent me"),
+        ):
+            button = QPushButton(text)
+            button.setObjectName("choice")
+            button.clicked.connect(lambda _=False, n=name: self.chosen.emit(n))
+            column.addWidget(button)
+            self.buttons[name] = button
+        nothing = QLabel("Nothing yet, show me one:")
+        nothing.setObjectName("muted")
+        column.addSpacing(8)
+        column.addWidget(nothing)
+        self.examples = []
+        for index, example in enumerate(EXAMPLES):
+            button = QPushButton(example.title)
+            button.setObjectName("example")
+            button.setToolTip(example.about)
+            button.clicked.connect(
+                lambda _=False, at=index: self.example_chosen.emit(at)
+            )
+            column.addWidget(button)
+            self.examples.append(button)
+        self.blank = QPushButton("Start with an empty canvas")
+        self.blank.setObjectName("link")
+        self.blank.clicked.connect(lambda: self.chosen.emit("blank"))
+        column.addSpacing(8)
+        column.addWidget(self.blank, 0, Qt.AlignmentFlag.AlignLeft)
+
+        self.about = QLabel(
+            "<b>1. Build it here.</b> Add steps one at a time and look at your own "
+            "rows before and after each.<br><br>"
+            "<b>2. Keep the steps that work.</b> A few steps become one step with a "
+            "name. It is a small Python file, so you, a colleague or an AI "
+            "assistant can put it to work in the next analysis.<br><br>"
+            "<b>3. Take it away and use it.</b> In a program or a notebook, on "
+            "your other files, or in a colleague's hands, without this window."
+        )
+        self.about.setWordWrap(True)
+        self.about.setMaximumWidth(330)
+        self.about.setTextFormat(Qt.TextFormat.RichText)
+        inner = QHBoxLayout()
+        inner.setSpacing(48)
+        inner.addStretch(1)
+        inner.addLayout(column)
+        inner.addWidget(self.about, 0, Qt.AlignmentFlag.AlignVCenter)
+        inner.addStretch(1)
+        layout = QVBoxLayout(self)
+        layout.addStretch(1)
+        layout.addLayout(inner)
+        layout.addStretch(2)
+
+
+class TextToPaste(QDialog):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Text to work on")
+        self.edit = QPlainTextEdit()
+        self.edit.setPlaceholderText("Paste or type the text here.")
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Use this text")
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.edit)
+        layout.addWidget(self.buttons)
+        self.resize(560, 380)
+
+
+_USED = QColor("#dcfce7")
+_ABOVE = QColor("#f1f2f4")
+
+
+class OpenTable(QDialog):
+    """A table before it is used: which line has the column names, and what
+    each column was read as."""
+
+    def __init__(self, path: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.path = path
+        self.setWindowTitle(f"Open {Path(path).name}")
+        #: Why the file cannot be read; empty when it can.
+        self.problem = ""
+        self.rows: list[Row] = []
+        self.header = QSpinBox()
+        self.header.setRange(1, 200)
+        self.lines = QTableWidget()
+        self.lines.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.lines.verticalHeader().setDefaultSectionSize(20)
+        self.lines.horizontalHeader().hide()
+        self.lines.cellClicked.connect(lambda row, _c: self.header.setValue(row + 1))
+        ask = QHBoxLayout()
+        ask.addWidget(QLabel("The column names are on line"))
+        ask.addWidget(self.header)
+        ask.addWidget(QLabel("(click the line below if that is not right)"))
+        ask.addStretch(1)
+        self.ask = QWidget()
+        self.ask.setLayout(ask)
+        self.said = QLabel()
+        self.said.setWordWrap(True)
+        self.said.setTextFormat(Qt.TextFormat.PlainText)
+        self.table = RowsTable()
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.use = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.use.setText("Use this table")
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.ask)
+        layout.addWidget(self.lines, 2)
+        layout.addWidget(QLabel("<b>It will be read like this:</b>"))
+        layout.addWidget(self.table, 3)
+        layout.addWidget(self.said)
+        layout.addWidget(self.buttons)
+        self.resize(820, 640)
+        try:
+            self._show_lines()
+            self.header.setValue(guess_header_row(path))
+        except (OSError, ValueError, ImportError) as e:
+            self.problem = str(e)
+        self.header.valueChanged.connect(lambda _: self._read())
+        self._read()
+
+    def _show_lines(self) -> None:
+        lines = raw_lines(self.path)[:30]
+        self.ask.setVisible(bool(lines))
+        self.lines.setVisible(bool(lines))
+        self.lines.setRowCount(len(lines))
+        self.lines.setColumnCount(max((len(line) for line in lines), default=0))
+        for at, line in enumerate(lines):
+            for column, value in enumerate(line):
+                text = "" if value is None else str(value)
+                self.lines.setItem(at, column, QTableWidgetItem(text))
+
+    def _read(self) -> None:
+        self.rows = []
+        try:
+            self.rows = read_table(self.path, self.header.value())
+            self.problem = ""
+        except (OSError, ValueError, ImportError) as e:
+            self.problem = str(e)
+        for at in range(self.lines.rowCount()):
+            for column in range(self.lines.columnCount()):
+                cell = self.lines.item(at, column)
+                if cell is not None:
+                    names, above = self.header.value() - 1, at < self.header.value() - 1
+                    cell.setBackground(
+                        _USED if at == names else _ABOVE if above else QColor("white")
+                    )
+        self.table.show_rows(self.rows[:200])
+        self.said.setText(self.problem or self.reading())
+        self.use.setEnabled(not self.problem and bool(self.rows))
+
+    def reading(self) -> str:
+        """What was found: how many rows, and what each column holds."""
+        kinds: dict[str, list[str]] = {"numbers": [], "text": []}
+        notes = []
+        for name in result_columns(self.rows):
+            full = [r[name] for r in self.rows if not is_blank(r.get(name))]
+            numbers = bool(full) and all(is_number(v) for v in full)
+            kinds["numbers" if numbers else "text"].append(name)
+            odd = some_not_numbers(self.rows, name)
+            if odd:
+                notes.append(
+                    f"'{name}' is nearly all numbers but was read as text because of "
+                    f"'{odd[0][:40]}'."
+                )
+            blank = len(self.rows) - len(full)
+            if blank and full:
+                notes.append(f"'{name}' is empty in {how_many(blank)}.")
+        said = [how_many(len(self.rows)) + "."]
+        said += [f"Read as {k}: {', '.join(v)}." for k, v in kinds.items() if v]
+        return " ".join([*said, *notes])

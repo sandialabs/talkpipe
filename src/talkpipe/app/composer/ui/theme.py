@@ -135,6 +135,25 @@ QLabel#title { font-size: 15px; font-weight: 600; }
 QLabel#muted { color: #6b7280; }
 QLabel#issue { color: #9b1c1c; background: #fdecec; border: 1px solid #f5b5b5;
     border-radius: 4px; padding: 6px; }
+QLabel#warning { color: #713f12; background: #fef6dc; border: 1px solid #ecd48a;
+    border-radius: 4px; padding: 6px; }
+QLabel#good { color: #14532d; background: #dcfce7; border: 1px solid #86d9a5;
+    border-radius: 4px; padding: 6px; }
+QLabel#chain { background: #f5f6f8; border: 1px solid #cfd4dc; border-radius: 4px;
+    padding: 8px; }
+QFrame#banner { background: #dcfce7; border-bottom: 1px solid #86d9a5; }
+QFrame#start { background: #f5f6f8; }
+QLabel#question { font-size: 22px; font-weight: 600; }
+QPushButton#choice, QPushButton#example { background: #ffffff; text-align: left;
+    border: 1px solid #c3c8d1; border-radius: 6px; padding: 10px 16px; }
+QPushButton#choice { font-size: 15px; min-width: 300px; }
+QPushButton#example { color: #1a73e8; padding: 7px 16px; }
+QPushButton#choice:hover, QPushButton#example:hover { border-color: #1a73e8;
+    background: #eef4fe; }
+QPushButton#link { color: #1a73e8; border: none; background: transparent;
+    padding: 2px; text-decoration: underline; }
+QToolButton#go { background: #1f9d55; color: #ffffff; font-weight: 600; }
+QToolButton#go:disabled { background: #b9c1c9; }
 QPushButton#suggest { color: #14532d; background: #dcfce7; border: 1px solid #86d9a5;
     border-radius: 4px; padding: 5px 8px; text-align: left; }
 """

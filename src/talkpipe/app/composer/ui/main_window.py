@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QTabWidget,
@@ -59,9 +60,11 @@ from talkpipe.app.composer.components import (
     Fit,
     FitStatus,
 )
-from talkpipe.app.composer.importer import add_script
+from talkpipe.app.composer.importer import add_script, script_in
+from talkpipe.app.composer.keep import python_name
 from talkpipe.app.composer.model import Kind, Loop, Node, Workflow, WorkflowError
 from talkpipe.app.composer.plugins import PluginInfo
+from talkpipe.app.composer.purposes import title_of
 from talkpipe.app.composer.runner import WIDGETS, Checker, Runner
 from talkpipe.app.composer.script import (
     Reference,
@@ -81,8 +84,15 @@ from talkpipe.app.composer.ui.dialogs import (
 from talkpipe.app.composer.ui.environment import used_keys
 from talkpipe.app.composer.ui.help import HelpWindow
 from talkpipe.app.composer.ui.inspector import Inspector
-from talkpipe.app.composer.ui.modules import MODULE_TEMPLATE, ModuleRow, ModulesPanel
+from talkpipe.app.composer.ui.modules import (
+    MODULE_TEMPLATE,
+    STEP_TEMPLATE,
+    ModuleRow,
+    ModulesPanel,
+)
 from talkpipe.app.composer.ui.palette import Palette, suggestion_text
+from talkpipe.app.composer.ui.using import UseDialog
+from talkpipe.app.composer.ui.workbench import A_FEW, Workbench
 
 FILE_FILTER = "talkpipe workflows (*.tpflow);;All files (*)"
 OPEN_FILTER = (
@@ -276,12 +286,15 @@ class MainWindow(QMainWindow):
         self.declined_modules: set[str] = set()
         #: The project's modules as its file has them.
         self._saved_modules: list[str] = []
+        #: The rows at each step, the user's own steps, and Use it….
+        self.workbench = Workbench(self)
         self.module_problems = components.load_modules(self.all_modules())
 
         self.library: dict[tuple[str, str], Component] = self._load_library()
 
         self.picker = self._make_palette()
         self.inspector = Inspector()
+        self.inspector.columns_of = self.workbench.columns_before
         #: What plugins work with; see talkpipe.app.composer.api.
         self.composer = Composer(self)
         self.plugins: list[PluginInfo] = []
@@ -339,7 +352,13 @@ class MainWindow(QMainWindow):
             lambda index: self.close_tab(self.tabs_open()[index])
         )
         self.canvases.tabBarDoubleClicked.connect(lambda _index: self.rename_dialog())
-        self.setCentralWidget(self.canvases)
+        centre = QWidget()
+        column = QVBoxLayout(centre)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(self.workbench.banner)
+        column.addWidget(self.canvases, 1)
+        self.setCentralWidget(centre)
 
     # -- tabs --------------------------------------------------------------
 
@@ -391,6 +410,7 @@ class MainWindow(QMainWindow):
             lambda key, widget, props: self._on_shown(key, widget, props, tab)
         )
         self._tabs[tab.view] = tab
+        self.workbench.tab_added(tab)
         self.run_pages.addWidget(tab.run_page)
         self.dashboards.addWidget(tab.dashboard)
         self.canvases.addTab(tab.view, tab.name)
@@ -449,6 +469,7 @@ class MainWindow(QMainWindow):
         del self._tabs[tab.view]
         self.run_pages.removeWidget(tab.run_page)
         self.dashboards.removeWidget(tab.dashboard)
+        self.workbench.tab_closed(tab)
         for gone in (tab.view, tab.run_page, tab.dashboard, tab.runner):
             gone.deleteLater()
         return True
@@ -513,8 +534,8 @@ class MainWindow(QMainWindow):
         self.problems.itemClicked.connect(self._on_problem_clicked)
         #: The output and the input box of each tab; the one in front shows.
         self.run_pages = QStackedWidget()
-        run_panel = QWidget()
-        run_layout = QVBoxLayout(run_panel)
+        self.run_panel = QWidget()
+        run_layout = QVBoxLayout(self.run_panel)
         run_layout.setContentsMargins(4, 4, 4, 4)
         self.prompt_line = QLineEdit()
         self.prompt_line.setFont(_mono())
@@ -539,9 +560,10 @@ class MainWindow(QMainWindow):
         self._set_prompt_active(False)
 
         self.tabs = QTabWidget()
+        self.tabs.addTab(self.workbench.pane, "Rows")
         self.tabs.addTab(self.script_view, "Script")
         self.tabs.addTab(self.problems, "Problems")
-        self.tabs.addTab(run_panel, "Output")
+        self.tabs.addTab(self.run_panel, "Output")
         #: What each tab's run shows; the one in front is on view.
         self.dashboards = QStackedWidget()
         self.tabs.addTab(self.dashboards, "Dashboard")
@@ -560,8 +582,9 @@ class MainWindow(QMainWindow):
             "Modules", self.modules_panel, Qt.DockWidgetArea.BottomDockWidgetArea
         )
         self.tabifyDockWidget(bottom, modules)
+        modules.hide()  # View ▸ Modules, or a step of a module shows it
         bottom.raise_()
-        self.resizeDocks([bottom], [210], Qt.Orientation.Vertical)
+        self.resizeDocks([bottom], [280], Qt.Orientation.Vertical)
 
     def _action(
         self,
@@ -640,8 +663,54 @@ class MainWindow(QMainWindow):
             "Line every pipeline up left to right",
         )
         self.run_action = self._action(
-            "▶ Run", self.run, "F5", "Run the workflow and show its output"
+            "▶ Run", self.run, "F5", "Run the workflow and show the rows at every step"
         )
+        self.run_few_action = self._action(
+            f"Try {A_FEW} Rows",
+            lambda: self.workbench.run(A_FEW),
+            "Ctrl+Shift+F5",
+            f"Run it on {A_FEW} rows picked from the whole file, the same ones each "
+            "time",
+        )
+        self.run_from_action = self._action(
+            "Run from This Step",
+            self.workbench.run_from_selected,
+            "F8",
+            "Use the rows already before the selected step, and run it and the "
+            "steps after it",
+        )
+        self.keep_action = self._action(
+            "Keep as a Step…",
+            self.workbench.keep,
+            "Ctrl+K",
+            "Make one step with a name out of these, to use again here, in your "
+            "own code or by an AI assistant",
+        )
+        self.use_action = self._action(
+            "Use It…",
+            self.use_dialog,
+            "Ctrl+E",
+            "Take the analysis out of the composer: into your own code, to a "
+            "colleague, or to run as it is",
+        )
+        self.request_action = self._action(
+            "Ask an AI Assistant for a Step…",
+            self.workbench.request_step,
+            tip="Put together what an assistant needs to know to write a step "
+            "that fits here",
+        )
+        for action in (self.keep_action, self.use_action):
+            action.setIconText(action.text())  # with its dots, on the toolbar too
+        self.data_menu = QMenu("Open Data", self)
+        for text, what in (
+            ("A Table (CSV or Excel)…", "table"),
+            ("A Folder of Papers or Reports…", "folder"),
+            ("Text…", "text"),
+            ("Something Sent to Me…", "file"),
+        ):
+            self.data_menu.addAction(
+                self._action(text, lambda w=what: self.workbench.open_data(w))
+            )
         self.serve_action = self._action(
             "⇄ Serve",
             self.serve,
@@ -730,23 +799,46 @@ class MainWindow(QMainWindow):
         bar.setObjectName("Main")
         bar.setMovable(False)
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        bar.addActions(
-            [self.new_action, self.open_action, self.save_action, self.paste_action]
-        )
+        data = QToolButton()
+        data.setText("Open data")
+        data.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        data.setMenu(self.data_menu)
+        bar.addWidget(data)
+        bar.addAction(self.save_action)
         bar.addSeparator()
-        self.run_button = self._menu_button(self.run_action, self.run_config_action)
+        self.run_button = self._menu_button(
+            self.run_action,
+            self.run_few_action,
+            self.run_from_action,
+            self.run_config_action,
+        )
+        self.run_button.setObjectName("go")
         self.serve_button = self._menu_button(
             self.serve_action, self.serve_settings_action
         )
         bar.addWidget(self.run_button)
-        bar.addWidget(self.serve_button)
-        bar.addWidget(self.port)
         bar.addAction(self.stop_action)
-        bar.addAction(self.browser_action)
+        space = QWidget()
+        space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        bar.addWidget(space)
+        bar.addActions([self.keep_action, self.use_action])
         self.addToolBar(bar)
+        #: Serving as a web page: out of the way until it is asked for.
+        self.serve_bar = QToolBar("Web Page")
+        self.serve_bar.setObjectName("Web Page")
+        self.serve_bar.setMovable(False)
+        self.serve_bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.serve_bar.addWidget(QLabel(" As a web page: "))
+        self.serve_bar.addWidget(self.serve_button)
+        self.serve_bar.addWidget(self.port)
+        self.serve_bar.addAction(self.browser_action)
+        self.addToolBar(self.serve_bar)
+        self.serve_bar.hide()
 
         file_menu = self.menuBar().addMenu("&File")
-        file_menu.addActions([self.new_action, self.open_action])
+        file_menu.addAction(self.new_action)
+        file_menu.addMenu(self.data_menu)
+        file_menu.addAction(self.open_action)
         #: Workflows and projects opened or saved lately, filled as it opens.
         self.recent_menu = file_menu.addMenu("Open Recent")
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
@@ -755,6 +847,7 @@ class MainWindow(QMainWindow):
             self.save_as_action,
             self.save_project_action,
             self.new_project_action,
+            self.use_action,
             self.import_action,
             self.export_action,
             self.new_module_action,
@@ -768,6 +861,8 @@ class MainWindow(QMainWindow):
         edit_menu.addActions([self.undo_action, self.redo_action])
         edit_menu.addSeparator()
         edit_menu.addActions([self.paste_action, self.delete_action, self.tidy_action])
+        edit_menu.addSeparator()
+        edit_menu.addActions([self.keep_action, self.request_action])
         edit_menu.addSeparator()
         edit_menu.addAction(self.settings_action)
         view_menu = self.view_menu = self.menuBar().addMenu("&View")
@@ -784,9 +879,12 @@ class MainWindow(QMainWindow):
             toggle.setShortcut(QKeySequence(f"Ctrl+{number}"))
             toggle.setStatusTip(f"Show or hide the {dock.windowTitle()} panel")
             view_menu.addAction(toggle)
+        view_menu.addAction(self.serve_bar.toggleViewAction())
         run_menu = self.menuBar().addMenu("&Run")
         for action in (
             self.run_action,
+            self.run_few_action,
+            self.run_from_action,
             self.run_config_action,
             self.serve_action,
             self.serve_settings_action,
@@ -826,7 +924,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.out_of_sync)
         self.statusBar().showMessage("Ready")
 
-    def _menu_button(self, action: QAction, extra: QAction) -> QToolButton:
+    def _menu_button(self, action: QAction, *extra: QAction) -> QToolButton:
         """A toolbar button that does ``action``, with a drop-down beside it
         offering ``action`` and ``extra``."""
         button = QToolButton()
@@ -834,7 +932,7 @@ class MainWindow(QMainWindow):
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         menu = QMenu(button)
-        menu.addActions([action, extra])
+        menu.addActions([action, *extra])
         button.setMenu(menu)
         return button
 
@@ -844,10 +942,18 @@ class MainWindow(QMainWindow):
         """Module files loaded, for every open workflow: the global ones
         from Settings, then the project's."""
         own = [m for m in self.project_modules if m not in self.declined_modules]
-        return list(dict.fromkeys([*settings.global_modules(), *own]))
+        mine = sorted(map(str, settings.my_steps_folder().glob("*.py")))
+        return list(dict.fromkeys([*settings.global_modules(), *own, *mine]))
 
     def _load_library(self) -> dict[tuple[str, str], Component]:
         offered = (*components.flow_components(), *components.load_components())
+        folder = settings.my_steps_folder()
+        #: The steps the user has kept, by name, and the file of each.
+        self.my_steps = {
+            c.name: Path(c.module)
+            for c in offered
+            if c.module and Path(c.module).parent == folder
+        }
         return {(c.kind, c.name): c for c in offered}
 
     def component_for(self, node: Node) -> Component | None:
@@ -855,7 +961,11 @@ class MainWindow(QMainWindow):
         return self.library.get((node.kind, FLOW_NAMES.get(node.kind, node.name)))
 
     def _make_palette(self) -> Palette:
-        picker = Palette(list(self.library.values()))
+        picker = Palette(
+            list(self.library.values()), self.my_steps, self.workbench.status_of
+        )
+        picker.step_wanted.connect(self.new_step_for)
+        picker.request_wanted.connect(self.workbench.request_step)
         picker.activated.connect(self._on_palette_activated)
         picker.direction_changed.connect(self._on_list_direction)
         picker.module_clicked.connect(self.show_module)
@@ -1178,7 +1288,8 @@ class MainWindow(QMainWindow):
             return {}
         fits = components.fits_after(script_into(self.workflow, node.id))
         fit = fits.get(node.name) if fits else None
-        return dict(fit.params) if fit and fit.status != "no" else {}
+        found = dict(fit.params) if fit and fit.status != "no" else {}
+        return self.workbench.sensible(node, found)
 
     # -- testing steps -----------------------------------------------------
 
@@ -1312,6 +1423,8 @@ class MainWindow(QMainWindow):
                 messages.extend(noted)
                 severity = severity or "possible"
             check, found = self.check_state(node)
+            if check == "untested" and self.workbench.answered(node_id):
+                check, found = "passed", "it answered in the last run"
             if check == "failed":
                 messages.append(f"the test of its service failed: {found}")
             elif check == "untested":
@@ -1364,7 +1477,10 @@ class MainWindow(QMainWindow):
         self.input_box.setVisible(self.needs_input())
         self.prompt_row.setVisible(self.has_prompt() or self.runner.interactive)
         count = self.problems.count()
-        self.tabs.setTabText(1, f"Problems ({count})" if count else "Problems")
+        self.tabs.setTabText(
+            self.tabs.indexOf(self.problems),
+            f"Problems ({count})" if count else "Problems",
+        )
         self.scene.refresh_links()
         self.scene.update()
         self._update_selection()
@@ -1494,7 +1610,11 @@ class MainWindow(QMainWindow):
         if node is None:
             self.picker.set_context(None, None)
             return
-        label = self.workflow.label(node.id)
+        label = (
+            title_of(node.name, node.kind)
+            if node.kind in ("source", "segment")
+            else (self.workflow.label(node.id))
+        )
         if not before:
             self.picker.set_context(
                 self.fits_after_node(node.id), label, inferred=inferred
@@ -1520,6 +1640,7 @@ class MainWindow(QMainWindow):
 
     def _update_selection(self) -> None:
         self._update_list()
+        self.workbench.refresh()
         self._update_test_actions()
         node = self.scene.selected_node()
         if node is None:
@@ -1629,6 +1750,7 @@ class MainWindow(QMainWindow):
         suggestion = {
             k: v for k, v in self.suggestion_for(node).items() if k not in node.params
         }
+        node.params.update(self.workbench.forgets(node))
         if suggestion:
             node.params.update(suggestion)
             self._shown_node = None  # the form must show the new values
@@ -1701,6 +1823,7 @@ class MainWindow(QMainWindow):
         if not self._may_discard():
             return
         self.path = None
+        self.workbench.workflow_replaced()
         self.scene.set_workflow(Workflow())
         self._clear_output()
         self.view.reset_zoom()
@@ -1741,6 +1864,7 @@ class MainWindow(QMainWindow):
         # own: they are the project's now, and no longer saved with it
         named = workflow.modules
         workflow.settings.pop("modules", None)
+        self.workbench.workflow_replaced()
         self.scene.set_workflow(workflow)
         self._clear_output()
         # fitted once the window and the tab are shown: before that the view
@@ -1975,7 +2099,9 @@ class MainWindow(QMainWindow):
             )
 
     def save(self) -> None:
-        if self.path is None:
+        if self.workbench.bench().kept is not None:
+            self.workbench.save_step()  # a step of the user's own: to its file
+        elif self.path is None:
             self.save_as_dialog()
         else:
             self._write(self.save_to, self.path)
@@ -2016,6 +2142,8 @@ class MainWindow(QMainWindow):
         # the form belongs to the workflow, not to its steps
         target = Workflow(settings=self.workflow.settings) if replace else self.workflow
         added = add_script(target, text)
+        if replace:
+            self.workbench.workflow_replaced()
         self.scene.set_workflow(target)
         if replace:
             self.path = None
@@ -2069,7 +2197,7 @@ class MainWindow(QMainWindow):
 
         def accept() -> None:
             try:
-                self.import_script(editor.toPlainText(), replace.isChecked())
+                self.import_script(script_in(editor.toPlainText()), replace.isChecked())
             except WorkflowError as e:
                 problem.setText(str(e))
                 problem.setVisible(True)
@@ -2240,36 +2368,42 @@ class MainWindow(QMainWindow):
         return None
 
     def run(self) -> None:
-        if self.runner.is_running():
-            return
-        if not self.workflow.nodes:
-            self._say("Add a source and some segments first.")
-            return
-        self.inspector.commit()
-        answers = self.ask_each_run()
-        if answers is None:
-            self._say("Not run: a question was cancelled.")
-            return
-        self.tabs.setCurrentIndex(2)
+        self.workbench.run()
+
+    def prepare_output(self) -> None:
+        """Clear what the last run left on show, for a new one."""
         self.output.clear()
         self.tab.dashboard.clear()
         self.tab.printed = self.tab.displayed = self.tab.prompted = False
         self.tab.cancelled = False
-        stdin = None
-        if self.needs_input():
-            typed = self.input_box.toPlainText()
-            # an empty box is no items, not one empty item
-            stdin = typed + "\n" if typed.strip() else ""
-        self.runner.run(
-            self.script.text, stdin, modules=self.all_modules(), environment=answers
-        )
-        if stdin == "":
-            self.tab.printed = True  # the silence is explained here
-            self._append_output(
-                "The input box is empty, so this workflow received no items. "
-                "Type its input under this output, one item per line, and "
-                "run again.\n\n"
+
+    def use_dialog(self) -> None:
+        self.inspector.commit()
+        if self.workflow.nodes:
+            dialog = UseDialog(self)
+            self.workbench.dialog = dialog
+            dialog.open()
+
+    def new_step_for(self, wanted: str) -> None:
+        """Start the file of a step for what was searched for and not found."""
+        name = python_name(wanted) or "my_step"
+        folder = settings.my_steps_folder()
+        target = folder / f"{name}.py"
+        if name in self.workbench.taken_names():
+            self._say(f"There is a step called {name} already.")
+            return
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                STEP_TEMPLATE.format(name=name, about=wanted.strip().capitalize()),
+                encoding="utf-8",
             )
+        except OSError as e:
+            QMessageBox.warning(self, "Could not save", f"{target}: {e.strerror or e}")
+            return
+        self.reload_library()
+        self.edit_modules([str(target)])
+        self._say(f"{target} has a step to fill in. Save it, and it is used here.")
 
     def serve(self) -> None:
         if self.runner.is_running():
@@ -2294,7 +2428,8 @@ class MainWindow(QMainWindow):
         if answers is None:
             self._say("Not served: a question was cancelled.")
             return
-        self.tabs.setCurrentIndex(2)
+        self.serve_bar.show()
+        self.tabs.setCurrentWidget(self.run_panel)
         self.output.clear()
         form = self.form_config()
         self.runner.serve(
@@ -2428,6 +2563,8 @@ class MainWindow(QMainWindow):
         self._show_running()
         if tab is self.tab:
             self._set_prompt_active(False)
+        if mode == "run" and not tab.runner.stopped:
+            self.workbench.finished(tab, code)
         if tab.runner.stopped:  # asked for: its exit code is not a failure
             self._told("Server stopped" if mode == "serve" else "Run stopped", tab)
             if mode == "run":

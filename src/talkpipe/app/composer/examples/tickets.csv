@@ -1,0 +1,41 @@
+id,message,team
+K01,I was charged twice for the March invoice.,billing
+K02,The report page shows an error when I click Export.,bug
+K03,I can't sign in after changing my phone.,access
+K04,Do you have an office in Denver?,other
+K05,Please send a receipt with our tax number on it.,billing
+K06,The chart is blank unless I reload the page.,bug
+K07,My colleague needs permission to see the shared folder.,access
+K08,Why did my subscription go up this month?,billing
+K09,"Search finds nothing, even for files I can see in the list.",bug
+K10,The password reset email never arrives.,access
+K11,"Loved the webinar, will there be another?",other
+K12,We cancelled in June but were billed in July.,billing
+K13,Dates are off by one day in the exported file.,bug
+K14,It says my account is locked.,access
+K15,Can we switch from monthly to yearly payment?,billing
+K16,The app closes when I rotate the tablet.,bug
+K17,Please remove a former employee from our team.,access
+K18,Can you recommend a book on statistics?,other
+K19,Uploading a file over 10 MB stops at 99%.,bug
+K20,The discount code was not applied to my order.,billing
+K21,"I get ""not authorized"" on the reports tab.",access
+K22,How do I get a refund for an unused seat?,billing
+K23,The totals in the table do not match the sum of the rows.,bug
+K24,Two-factor codes are rejected as expired.,access
+K25,Who should I write to about a conference sponsorship?,other
+K26,"Our card expired, where do I enter the new one?",billing
+K27,Sorting by name puts lower case after upper case.,bug
+K28,I was logged out and my user name is not recognised.,access
+K29,The notification sound plays twice.,bug
+K30,The invoice has the wrong company address.,billing
+K31,Are you hiring data analysts?,other
+K32,How do I give an auditor read-only entry for a week?,access
+K33,Undo removes two steps instead of one.,bug
+K34,I need last year's invoices for our accountant.,billing
+K35,The invitation link says it was already used.,access
+K36,Printing cuts off the right-hand column.,bug
+K37,What does the name of your product mean?,other
+K38,We were charged for ten users and only have six.,billing
+K39,I can open the project but not edit it.,access
+K40,The page takes a minute to load since yesterday.,bug

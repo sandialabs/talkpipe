@@ -160,6 +160,7 @@ where = ["src"]
 # type checkers use talkpipe's own annotations instead of treating it as Any.
 "talkpipe" = ["py.typed"]
 "talkpipe.app.composer.help" = ["*.md"]
+"talkpipe.app.composer.examples" = ["*.csv"]
 "talkpipe.app" = [
     "static/*.png", "static/*.ico",
     "static/workbench/*.html", "static/workbench/*.css", "static/workbench/*.js",

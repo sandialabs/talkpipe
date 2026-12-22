@@ -1,5 +1,7 @@
 """The plugin surface: loading plugins, the Composer API and extra panes."""
 
+import time
+
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
@@ -386,7 +388,11 @@ def test_a_run_is_reported_through_signals(window, app):
     composer.import_script('INPUT FROM echo[data="hello"] | print', replace=True)
     composer.run()
     assert composer.is_running()
-    assert window.runner.process.waitForFinished(60000)
+    # the run and the window talk to each other: the window must be free to
+    deadline = time.monotonic() + 60
+    while composer.is_running() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
     app.processEvents()
     assert events == [("started", "run"), ("run", 0)]
     assert "hello" in "".join(text)

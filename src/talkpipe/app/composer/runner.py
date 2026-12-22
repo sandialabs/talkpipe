@@ -1,6 +1,7 @@
 """Running a workflow, or serving it, in a process of its own.
 
-A run uses talkpipe's ``chatterlang_script``; serving uses
+A run uses talkpipe's ``chatterlang_script`` (through ``composer.child``,
+which adds what keeps each step's items); serving uses
 ``chatterlang_serve``, which puts the workflow behind a web form and a JSON
 endpoint. Either way the script goes to a child Python process, so a slow or
 crashing pipeline never takes the editor with it and can be stopped.
@@ -26,10 +27,11 @@ from typing import Any
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 from PySide6.QtNetwork import QHostAddress, QTcpServer, QTcpSocket
 
-from talkpipe.app.composer.child import RESULT_MARK
+from talkpipe.app.composer import watch
+from talkpipe.app.composer.child import PROBE_VARIABLE, RESULT_MARK
 from talkpipe.pipe.interact import BUILTIN_ASKS, BUILTIN_SHOWS, CHANNEL_VARIABLE
 
-_RUN = "from talkpipe.app.chatterlang_script import main; main()"
+_RUN = "from talkpipe.app.composer.child import run; run()"
 #: The questions and displays the composer draws itself (all of talkpipe's
 #: own). A run sends any other widget in its text form.
 WIDGETS = tuple(dict.fromkeys((*BUILTIN_ASKS, *BUILTIN_SHOWS)))
@@ -94,9 +96,13 @@ class Runner(QObject):
     #: The run shows something, or updates it: the display's key, the
     #: widget's name and its properties (a dictionary).
     shown = Signal(str, str, object)
+    #: What has passed a step so far: its id and a dictionary (``watch``):
+    #: ``count``, why it ``failed``, why its items are ``not_kept``.
+    watched = Signal(str, object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self._folder: tempfile.TemporaryDirectory[str] | None = None
         self.mode = ""
         #: The last process was ended by ``stop`` rather than on its own.
         self.stopped = False
@@ -124,6 +130,19 @@ class Runner(QObject):
 
     def is_running(self) -> bool:
         return self.process.state() != QProcess.ProcessState.NotRunning
+
+    @property
+    def folder(self) -> Path:
+        """Where runs leave each step's items: one folder for as long as the
+        workflow is open, so a run can start from an earlier one's."""
+        if self._folder is None:
+            self._folder = tempfile.TemporaryDirectory(prefix="talkpipe-composer-")
+        return Path(self._folder.name)
+
+    def discard_items(self) -> None:
+        if self._folder is not None:
+            self._folder.cleanup()
+            self._folder = None
 
     def _write_temp(self, text: str, suffix: str) -> str:
         handle, path = tempfile.mkstemp(prefix="talkpipe-composer-", suffix=suffix)
@@ -175,8 +194,11 @@ class Runner(QObject):
         stdin_text: str | None = None,
         modules: Sequence[str] = (),
         environment: Mapping[str, str] | None = None,
+        probe: str = "",
     ) -> None:
         """Run ``script`` to completion.
+
+        ``probe`` is a script to try first: see ``composer.script``.
 
         ``stdin_text`` feeds a workflow that starts with a segment, one input
         item per line. ``environment`` is added to the process's own. What
@@ -186,6 +208,12 @@ class Runner(QObject):
         if self.is_running():
             return
         path = self._write_script(script)
+        environment = {
+            **(environment or {}),
+            watch.FOLDER_VARIABLE: str(self.folder),
+        }
+        if probe:
+            environment[PROBE_VARIABLE] = self._write_temp(probe, ".script")
         self._start(
             "run", run_command(path, stdin_text is not None, modules), environment
         )
@@ -234,7 +262,8 @@ class Runner(QObject):
                     self._drop(connection)
                     return
                 self._greeted.add(connection)
-                self._tell(connection, {"op": "welcome", "widgets": self.widgets})
+                drawn = [*self.widgets, watch.WIDGET]
+                self._tell(connection, {"op": "welcome", "widgets": drawn})
                 continue
             widget, props = str(message.get("widget", "")), message.get("props")
             props = props if isinstance(props, dict) else {}
@@ -247,6 +276,8 @@ class Runner(QObject):
                 if widget == "line":
                     self._line = asked
                 self.asked.emit(asked, widget, props)
+            elif op == "show" and widget == watch.WIDGET:
+                self.watched.emit(str(message.get("key", "")), props)
             elif op == "show":
                 self.shown.emit(str(message.get("key", "")), widget, props)
 

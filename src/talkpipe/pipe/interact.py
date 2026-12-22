@@ -496,7 +496,10 @@ class SocketHost(InteractionHost):
 
     def __init__(self, address: str) -> None:
         host, port, token = address.rsplit(":", 2)
+        #: One question at a time, held until it is answered; and one message
+        #: at a time, so what is shown does not wait for an answer.
         self._lock = threading.Lock()
+        self._writing = threading.Lock()
         self._asked = 0
         self._socket = socket.create_connection((host, int(port)), timeout=10)
         self._socket.settimeout(None)
@@ -507,8 +510,10 @@ class SocketHost(InteractionHost):
         self.widgets = set(welcome.get("widgets", ()))
 
     def _send(self, message: dict[str, Any]) -> None:
-        self._file.write(json.dumps(message, default=str).encode("utf-8") + b"\n")
-        self._file.flush()
+        line = json.dumps(message, default=str).encode("utf-8") + b"\n"
+        with self._writing:
+            self._file.write(line)
+            self._file.flush()
 
     def _receive(self) -> dict[str, Any]:
         line = self._file.readline()
@@ -553,7 +558,7 @@ class SocketHost(InteractionHost):
             widget, props = "text", {"title": props.get("title", ""), "text": text}
         message = {"op": "show", "key": update.key, "widget": widget, "props": props}
         # when nobody is looking any more, the pipeline carries on
-        with self._lock, contextlib.suppress(OSError, ValueError):
+        with contextlib.suppress(OSError, ValueError):
             self._send(message)
 
     def close(self) -> None:

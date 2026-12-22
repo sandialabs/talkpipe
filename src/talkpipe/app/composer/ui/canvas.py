@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any, cast
 
-from PySide6.QtCore import QEvent, QLineF, QPointF, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QLineF, QPoint, QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QGraphicsObject,
     QGraphicsPathItem,
     QGraphicsScene,
+    QGraphicsSceneContextMenuEvent,
     QGraphicsSceneDragDropEvent,
     QGraphicsSceneMouseEvent,
     QGraphicsView,
@@ -62,6 +63,7 @@ from talkpipe.app.composer.model import (
     Node,
     Workflow,
 )
+from talkpipe.app.composer.purposes import settings_text, title_of
 from talkpipe.app.composer.script import node_text
 from talkpipe.app.composer.ui import theme
 from talkpipe.app.composer.ui.palette import MIME_TYPE, decode
@@ -121,6 +123,12 @@ class NodeItem(QGraphicsObject):
         #: where the test of the service the step relies on stands; None
         #: for a step that has no such test, or cannot be tested yet
         self.check: CheckState | None = None
+        #: what the last run left here ("3 rows"), and whether that was before
+        #: a change; empty when it has not run
+        self.rows = ""
+        self.stale = False
+        #: a step the user kept: a card with others behind it
+        self.kept = False
         self.drop_hint: FitStatus | None = None
         self.setPos(node.x, node.y)
         self.setFlags(_DRAGGABLE)
@@ -129,7 +137,7 @@ class NodeItem(QGraphicsObject):
     # -- geometry ----------------------------------------------------------
 
     def boundingRect(self) -> QRectF:
-        margin = PORT_RADIUS + 4
+        margin = PORT_RADIUS + 5
         return self.body().adjusted(-margin, -margin, margin, margin)
 
     def body(self) -> QRectF:
@@ -179,6 +187,11 @@ class NodeItem(QGraphicsObject):
         self.setToolTip("\n".join(tip))
         self.update()
 
+    def set_rows(self, text: str, stale: bool = False, kept: bool = False) -> None:
+        if (text, stale, kept) != (self.rows, self.stale, self.kept):
+            self.rows, self.stale, self.kept = text, stale, kept
+            self.update()
+
     def set_drop_hint(self, status: FitStatus | None) -> None:
         if status != self.drop_hint:
             self.drop_hint = status
@@ -195,7 +208,9 @@ class NodeItem(QGraphicsObject):
     # -- painting ----------------------------------------------------------
 
     def title(self) -> str:
-        return f"@{self.node.name}" if self.node.kind == "variable" else self.node.name
+        if self.node.kind == "variable":
+            return f"@{self.node.name}"
+        return title_of(self.node.name, self.node.kind)
 
     def detail(self) -> str:
         """The line under the title of a step with no parameters set."""
@@ -257,6 +272,11 @@ class NodeItem(QGraphicsObject):
             shape.closeSubpath()
         else:
             shape.addRoundedRect(body, 8, 8)
+        if self.kept:
+            painter.setPen(QPen(border, 1.0))
+            painter.setBrush(QColor("#ffffff"))
+            for back in (6.0, 3.0):
+                painter.drawRoundedRect(body.translated(back, back), 8, 8)
         painter.fillPath(shape, QBrush(QColor("#ffffff")))
         clip = QPainterPath()
         clip.addRect(QRectF(0, 0, NODE_WIDTH, HEADER_HEIGHT))
@@ -274,15 +294,16 @@ class NodeItem(QGraphicsObject):
         small = QFont()
         small.setPointSizeF(max(small.pointSizeF() - 1.0, 7.0))
         painter.setFont(small)
-        params = ", ".join(
-            f"{k}={v}" for k, v in self.node.params.items() if v is not None
-        )
+        params = settings_text(self.node.name, self.node.params)
         painter.setPen(QColor(theme.TEXT_COLOUR if params else theme.MUTED_COLOUR))
         _draw_elided(
             painter, QRectF(inset, HEADER_HEIGHT + 3, wide, 20), params or self.detail()
         )
-        emits = f"→ {self.emits}" if self.emits else "→ not known"
-        tone = theme.MUTED_COLOUR
+        emits, tone = self.rows, theme.MUTED_COLOUR
+        if self.rows and self.stale:
+            emits += " · before your change"
+        elif self.rows:
+            tone = theme.FIT_COLOURS["yes"]
         if self.severity == "error":
             emits, tone = "⚠ not known to this talkpipe", theme.FIT_COLOURS["no"]
         elif self.severity == "mismatch":
@@ -524,6 +545,10 @@ class CanvasScene(QGraphicsScene):
     message = Signal(str)
     #: A node was added by a drop or a double click: its id.
     node_added = Signal(str)
+    #: A step was double-clicked: its id.
+    node_opened = Signal(str)
+    #: A menu was asked for on a step: its id and where on the screen.
+    menu_requested = Signal(str, QPoint)
 
     def __init__(self, workflow: Workflow | None = None) -> None:
         super().__init__()
@@ -585,6 +610,10 @@ class CanvasScene(QGraphicsScene):
             i for i in self.selectedItems() if isinstance(i, NodeItem | FrameItem)
         ]
         return chosen[0].node if len(chosen) == 1 else None
+
+    def selected_ids(self) -> list[str]:
+        """The ids of every selected step."""
+        return [i.node.id for i in self.selectedItems() if isinstance(i, NodeItem)]
 
     def select(self, node_id: str | None) -> None:
         self.clearSelection()
@@ -931,6 +960,22 @@ class CanvasScene(QGraphicsScene):
             if clicked and clicked[0].isSelected():
                 self.node_clicked.emit(clicked[0].node.id)
 
+    def mouseDoubleClickEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        under = self._node_at(event.scenePos())
+        if under is not None:
+            self.node_opened.emit(under.node.id)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def contextMenuEvent(self, event: QGraphicsSceneContextMenuEvent) -> None:
+        under = self._node_at(event.scenePos())
+        if under is None:
+            return
+        if not under.isSelected():
+            self.select(under.node.id)
+        self.menu_requested.emit(under.node.id, event.screenPos())
+
     def mouseMoveEvent(self, event: QGraphicsSceneMouseEvent) -> None:
         if self._pending is not None and self._pending_from is not None:
             origin, pos = self._pending_from, event.scenePos()
@@ -1015,6 +1060,7 @@ class CanvasView(QGraphicsView):
     def __init__(self, scene: CanvasScene) -> None:
         super().__init__(scene)
         self.tools: QFrame | None = None
+        self.cover: QWidget | None = None
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setAcceptDrops(True)
         self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
@@ -1033,22 +1079,17 @@ class CanvasView(QGraphicsView):
             painter.drawLine(x, int(rect.top()), x, int(rect.bottom()))
         for y in range(top, int(rect.bottom()) + step, step):
             painter.drawLine(int(rect.left()), y, int(rect.right()), y)
-        scene = self.scene()
-        if (
-            isinstance(scene, CanvasScene)
-            and not scene.workflow.nodes
-            and not scene.workflow.loops
-        ):
-            painter.setPen(QColor(theme.MUTED_COLOUR))
-            font = QFont()
-            font.setPointSizeF(font.pointSizeF() + 3)
-            painter.setFont(font)
-            painter.drawText(
-                self.mapToScene(self.viewport().rect()).boundingRect(),
-                Qt.AlignmentFlag.AlignCenter,
-                "Drag a source from the left to start a pipeline.\n"
-                "Then drag segments onto a step to add them after it.",
-            )
+
+    def set_cover(self, cover: QWidget) -> None:
+        """Lay ``cover`` over the whole canvas: the page an empty one shows."""
+        self.cover = cover
+        cover.setParent(self)
+        self._place_cover()
+
+    def _place_cover(self) -> None:
+        if self.cover is not None:
+            self.cover.setGeometry(self.rect())
+            self.cover.raise_()
 
     def set_tools(self, actions: list[QAction]) -> None:
         """Show buttons for ``actions`` in the bottom right corner of the
@@ -1085,6 +1126,7 @@ class CanvasView(QGraphicsView):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._place_tools()
+        self._place_cover()
 
     def zoom(self) -> float:
         """How large the canvas is drawn: 1.0 is actual size."""

@@ -1,0 +1,174 @@
+"""Taking an analysis out: the code runs on its own, outside the composer."""
+
+import csv
+import json
+import subprocess
+import sys
+
+import pytest
+
+from talkpipe.app.composer import components, use
+from talkpipe.app.composer.importer import workflow_from_script
+from talkpipe.app.composer.keep import Checked, write_step
+
+FILE = "heat,y\nA,872\nB,1105\nB,\nB,998\n"
+
+
+@pytest.fixture
+def table(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text(FILE)
+    return path
+
+
+def analysis(script, name="strong_mean", **more):
+    workflow = workflow_from_script(script)
+    line = [p.node for p in use.parts_of(workflow) if p.taken]
+    return use.Analysis(name, more.pop("about", ""), line, **more)
+
+
+def mean_of(table):
+    return (
+        f'INPUT FROM readTable[path="{table}"] '
+        '| keepWhere[column="y", compare=">", value=900] '
+        '| summarizeBy[by="heat", value="y", stats="count,mean"] | print'
+    )
+
+
+def test_what_only_shows_or_checks_is_left_out(table):
+    script = mean_of(table) + ' | compareAnswers[answer="a", given="b"]'
+    parts = use.parts_of(workflow_from_script(script))
+    assert [p.taken for p in parts] == [True, True, True, False, False]
+    assert "only shows" in parts[3].why
+
+
+def test_the_function_works_on_a_file_rows_or_a_command(table, tmp_path):
+    made = analysis(mean_of(table), about='Mean of the "strong" ones.')
+    made.settings = [s for s in use.settings_for(made.line) if s.name == "value"]
+    made.settings[0].about = "The least yield"
+    folder = tmp_path / "out"
+    code = use.write_folder(made, folder, "1.5")
+    text = code.read_text()
+    assert str(tmp_path) not in text  # nothing of this computer in it
+    assert "composer" not in text
+    told = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from strong_mean import strong_mean as f; import json;"
+                f"print(json.dumps([f({str(table)!r}), f([{{'heat': 'A', 'y': 950}}]),"
+                f" f({str(table)!r}, value=1000)]))"
+            ),
+        ],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    whole, rows, higher = json.loads(told.stdout.splitlines()[-1])
+    assert whole == [{"heat": "B", "count": 2, "mean": 1051.5, "blanks": 0}]
+    assert rows[0]["mean"] == 950
+    assert higher[0]["count"] == 1
+
+    out = folder / "result.csv"
+    command = [sys.executable, str(code), str(table), "--value", "1000", "-o", out]
+    subprocess.run(command, check=True, capture_output=True)
+    with open(out, newline="") as f:
+        assert next(csv.DictReader(f))["mean"] == "1105.0"
+
+
+def test_the_folder_has_a_page_and_something_to_double_click(table, tmp_path):
+    checked = Checked(29, 40, 10, "t.csv", "2026-12-22")
+    made = analysis(mean_of(table), checked=checked, about="Mean yield.")
+    use.write_folder(made, tmp_path / "out", "1.5")
+    page = (tmp_path / "out" / "READ ME.txt").read_text()
+    assert "2. Keep rows where… (column y, compare >, value 900)" in page
+    assert "29 of 40 right" in page
+    assert str(tmp_path) not in page
+    names = {p.name for p in (tmp_path / "out").iterdir()}
+    assert {"Strong mean.bat", "Strong mean.command", "Strong mean.sh"} <= names
+    start = tmp_path / "out" / "Strong mean.sh"
+    assert sys.executable not in start.read_text()
+    assert start.stat().st_mode & 0o100
+    use.write_folder(made, tmp_path / "mine", "1.5", mine=True)
+    assert sys.executable in (tmp_path / "mine" / "Strong mean.sh").read_text()
+
+
+def test_a_step_of_your_own_goes_with_it(table, tmp_path):
+    inner = workflow_from_script("| firstN[n=1]")
+    own = tmp_path / "just_one.py"
+    own.write_text(write_step("just_one", "One.", list(inner.nodes.values())))
+    components.load_modules([str(own)])
+    try:
+        made = analysis(f'INPUT FROM readTable[path="{table}"] | just_one')
+        code = use.write_folder(made, tmp_path / "out", "1.5")
+    finally:
+        components.load_modules([])
+    assert "from just_one import just_one" in code.read_text()
+    told = subprocess.run(
+        [sys.executable, code.name, str(table)],
+        cwd=code.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert told.stdout.split() == ["heat,y", "A,872"]
+
+
+def test_a_workflow_that_starts_with_text_takes_one_text_or_several(tmp_path):
+    made = analysis('| toDict[field_list="_:t"]', name="as_row")
+    code = use.write_folder(made, tmp_path, "1.5")
+    space: dict = {}
+    exec(code.read_text(), space)
+    assert space["as_row"]("a") == [{"t": "a"}]
+    assert len(space["as_row"](["a", "b"])) == 2
+    told = subprocess.run(
+        [sys.executable, str(code)], input="x\n", capture_output=True, text=True
+    )
+    assert told.stdout.strip() == "{'t': 'x'}"
+
+
+def test_a_workflow_that_gets_its_own_data_takes_none(tmp_path):
+    made = analysis("INPUT FROM range[lower=0, upper=3]", name="three")
+    code = use.write_folder(made, tmp_path, "1.5")
+    space: dict = {}
+    exec(code.read_text(), space)
+    assert space["three"]() == [0, 1, 2]
+
+
+def test_what_cannot_be_taken_says_why():
+    with pytest.raises(use.CannotUse, match="nothing to use"):
+        use.parts_of(workflow_from_script("| print").__class__())
+    with pytest.raises(use.CannotUse, match="fork"):
+        use.parts_of(workflow_from_script("| fork(firstN, firstN)"))
+    with pytest.raises(use.CannotUse, match="configuration"):
+        use.analysis_code(analysis("| firstN[n=$many]"))
+
+
+def test_the_model_of_this_computers_settings_is_written_down(monkeypatch):
+    monkeypatch.setattr(
+        use,
+        "get_config",
+        lambda: {"default_model_name": "m", "default_model_source": "s"},
+    )
+    line = list(
+        workflow_from_script('| classify[field="t", labels="a,b"]').nodes.values()
+    )
+    (node,) = use.with_models(line, [line[0].id])
+    assert (node.params["model"], node.params["source"]) == ("m", "s")
+    assert "model" not in line[0].params
+    assert use.Analysis("x", "", [node]).models == ["m (s)"]
+
+
+def test_comparing_the_copy_with_the_composer():
+    mine = [{"a": 1}, {"a": 2}]
+    assert use.compared(mine, list(mine), False) == (
+        True,
+        "It gave the same 2 rows as here.",
+    )
+    assert not use.compared(mine, mine[:1], False)[0]
+    assert not use.compared(mine, [{"a": 1}, {"a": 3}], False)[0]
+    fine, said = use.compared(mine, [{"a": 1}, {"a": 3}], True)
+    assert fine
+    assert said.startswith("1 of 2 rows agree")

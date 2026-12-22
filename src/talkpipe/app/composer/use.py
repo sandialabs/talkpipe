@@ -1,0 +1,373 @@
+"""Taking an analysis out of the composer: a Python function in a file, and
+the folder around it for someone who will not write any. No Qt.
+
+The drawing is where an analysis is built and checked; this is what it is
+built for. The code imports talkpipe and the user's own steps, never the
+composer.
+"""
+
+from __future__ import annotations
+
+import stat
+import sys
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field, replace
+from datetime import date
+from pathlib import Path
+from typing import Literal
+
+from talkpipe.app.composer.keep import Checked, Setting, settings_offered
+from talkpipe.app.composer.model import Node, Workflow
+from talkpipe.app.composer.pipe_form import Imports, NoPipeForm, call_text, literal
+from talkpipe.app.composer.purposes import title_of
+from talkpipe.app.composer.rows import Row
+from talkpipe.app.composer.script import Reference
+from talkpipe.pipe.tables import answers_agree, result_columns
+from talkpipe.util.config import get_config
+from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
+
+#: Sources that read the file or folder named by ``path``.
+FILE_SOURCES = ("readTable", "readDocuments")
+#: Steps that show what passes, for the person at the composer.
+SHOWS = frozenset(
+    [
+        "print",
+        "diagPrint",
+        "showTable",
+        "showImage",
+        "showGauge",
+        "showProgress",
+        "progressTicks",
+        "log",
+    ]
+)
+#: Steps that are about checking the analysis, not part of it.
+CHECKS = frozenset(["compareAnswers"])
+
+Start = Literal["file", "items", "own"]
+
+
+class CannotUse(ValueError):
+    """Why the workflow cannot become a function, for the user."""
+
+
+@dataclass
+class Part:
+    """A step, and whether it goes with the analysis."""
+
+    node: Node
+    taken: bool
+    why: str = ""
+
+
+def line_of(workflow: Workflow) -> list[Node]:
+    """The steps of a workflow that is one straight line."""
+    chains = workflow.chains()
+    if not chains:
+        raise CannotUse("There is nothing to use yet: add some steps first.")
+    several = "This workflow is not one line of steps"
+    if workflow.loops or len(chains) > 1:
+        raise CannotUse(f"{several}: it has a loop or several pipelines.")
+    if any(n.kind in ("fork", "variable") for n in chains[0]):
+        raise CannotUse(f"{several}: it has a fork or a variable.")
+    return chains[0]
+
+
+def start_of(line: Sequence[Node]) -> Start:
+    """What the function is given: a file, items, or nothing, when the
+    workflow gets its data itself (a news feed, say)."""
+    if line[0].kind != "source":
+        return "items"
+    return "file" if line[0].name in FILE_SOURCES else "own"
+
+
+def parts_of(workflow: Workflow) -> list[Part]:
+    """Each step, and a guess whether it is part of the analysis: what only
+    shows rows here, or compares them with known answers, is not."""
+    found = []
+    line = line_of(workflow)
+    for at, node in enumerate(line):
+        if node.name in SHOWS:
+            why = "only shows the rows here; the function returns them"
+        elif node.name in CHECKS and at == len(line) - 1:
+            why = "checks the analysis; it is not part of it"
+        else:
+            why = ""
+        found.append(Part(node, not why, why))
+    return found
+
+
+@dataclass
+class Analysis:
+    """What is to be taken out, and under what name."""
+
+    name: str
+    about: str
+    line: list[Node]
+    settings: list[Setting] = field(default_factory=list)
+    checked: Checked | None = None
+    #: The file it was built on.
+    data: str = ""
+
+    @property
+    def start(self) -> Start:
+        return start_of(self.line)
+
+    @property
+    def models(self) -> list[str]:
+        """The language models it asks."""
+        found = [
+            f"{n.params['model']} ({n.params.get('source') or 'source not set'})"
+            for n in self.line
+            if n.params.get("model")
+        ]
+        return list(dict.fromkeys(found))
+
+
+def with_models(line: Iterable[Node], model_steps: Iterable[str]) -> list[Node]:
+    """``line`` with the model and source that the settings of this computer
+    give written on the steps that ask one: the settings stay behind."""
+    asks = set(model_steps)
+    config = get_config()
+    found = []
+    for node in line:
+        params = dict(node.params)
+        if node.id in asks:
+            for name, key in (
+                ("model", TALKPIPE_MODEL_NAME),
+                ("source", TALKPIPE_SOURCE),
+            ):
+                if not params.get(name) and config.get(key):
+                    params[name] = str(config[key])
+        found.append(replace(node, params=params))
+    return found
+
+
+def settings_for(line: Sequence[Node]) -> list[Setting]:
+    """The settings a caller could be given. How the file is read is always
+    among them, the file itself never: it is what the function is given."""
+    return [s for s in settings_offered(line) if not _is_path(s, line)]
+
+
+def _is_path(setting: Setting, line: Sequence[Node]) -> bool:
+    return setting.step == line[0].id and setting.param == "path"
+
+
+def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
+    """The Python file, and the files of the user's own steps it imports,
+    which must lie beside it."""
+    name, line = analysis.name, analysis.line
+    start = analysis.start
+    imports = Imports(beside=True)
+    imports.name("typing", "Any")
+    if any(isinstance(v, Reference) for n in line for v in n.params.values()):
+        raise CannotUse(
+            "A step reads a setting from your configuration ($…), which stays "
+            "behind. Type the value itself on the step."
+        )
+
+    def own(node: Node) -> dict[str, str]:
+        return {s.param: s.name for s in analysis.settings if s.step == node.id}
+
+    try:
+        calls = [call_text(n, imports, own(n)) for n in line if n.kind != "source"]
+        first = line[0]
+        if start == "file" and first.name == "readTable":
+            imports.name("talkpipe.pipe.tables", "as_rows")
+            read = {**{k: literal(v) for k, v in first.params.items()}, **own(first)}
+            read.pop("path", None)
+            given = "".join(f", {k}={v}" for k, v in read.items())
+            rows = f"as_rows(data{given})"
+        elif start == "file":
+            rows = call_text(first, imports, {**own(first), "path": "data"}) + "()"
+        elif start == "own":
+            rows = call_text(first, imports, own(first)) + "()"
+        else:
+            rows = "[data] if isinstance(data, str) else data"
+    except NoPipeForm as e:
+        raise CannotUse(f"It cannot be written as Python: {e}.") from e
+
+    takes = {
+        "file": "a file, a list of rows or a pandas DataFrame"
+        if first.name == "readTable"
+        else "a folder, or a file",
+        "items": "one text, or a list of items",
+        "own": "",
+    }[start]
+    parameters = [] if start == "own" else ["data: Any"]
+    parameters += [
+        f"{s.name}: {type(s.value).__name__} = {literal(s.value)}"
+        for s in analysis.settings
+    ]
+    about = analysis.about.strip().replace("\\", "\\\\").replace('"""', "'''")
+    said = [about or f"{title_of(name).capitalize()}."]
+    if takes:
+        said.append(f"    ``data`` is {takes}. Returns the rows of the result.")
+    said += [f"    {s.name}: {s.about}" for s in analysis.settings if s.about]
+    if calls:
+        steps = "    steps = (\n        " + "\n        | ".join(calls) + "\n    )\n"
+        steps += f"    return list(steps({rows}))\n"
+    else:
+        steps = f"    return list({rows})\n"
+
+    ending = ""
+    if start == "file":
+        imports.name("talkpipe.app.rows_app", "rows_command")
+        ending = f"    rows_command({name})\n"
+        how = (
+            f"In a program or notebook:  from {name} import {name}\n"
+            f'                           rows = {name}("a file")\n'
+            f"On files, as a command:    python {name}.py a_file -o result.csv\n"
+            f"In a small window:         python {name}.py --window\n"
+        )
+    else:
+        passed = '"some text"' if start == "items" else ""
+        how = (
+            f"In a program or notebook:  from {name} import {name}\n"
+            f"                           rows = {name}({passed})\n"
+        )
+        lines = 'line.rstrip("\\n") for line in sys.stdin' if start == "items" else ""
+        ending = f"    for row in {name}({lines}):\n        print(row)\n"
+    text = (
+        f'"""{title_of(name).capitalize()}.\n\n{how}'
+        + (f"\nChecked: {analysis.checked.text}.\n" if analysis.checked else "")
+        + '"""\n\n'
+        + ("import sys\n" if start == "items" else "")
+        + "\n".join(imports.lines())
+        + f"\n\n\ndef {name}({', '.join(parameters)}) -> list[Any]:\n"
+        + '    """'
+        + "\n\n".join(said[:2])
+        + ("\n\n" + "\n".join(said[2:]) if said[2:] else "")
+        + ('\n    """\n' if len(said) > 1 else '"""\n')
+        + steps
+        + f'\n\nif __name__ == "__main__":\n{ending}'
+    )
+    return text, list(imports.files)
+
+
+def page_text(analysis: Analysis, version: str) -> str:
+    """The page that goes with the folder, for whoever opens it."""
+    name, title = analysis.name, title_of(analysis.name).capitalize()
+    said = [title, "=" * len(title), "", analysis.about.strip() or f"{title}.", ""]
+    said += ["What it does, step by step", "--------------------------"]
+    for number, node in enumerate(analysis.line, 1):
+        given = ", ".join(
+            f"{k} {v}" for k, v in node.params.items() if v is not None and k != "path"
+        )
+        said.append(
+            f"{number}. {title_of(node.name, node.kind)}"
+            + (f" ({given})" if given else "")
+        )
+    said += ["", "Has it been checked?", "--------------------"]
+    if analysis.checked:
+        said.append(
+            f"{analysis.checked.text}. On other data it may do better or worse: "
+            "check a few answers by hand."
+        )
+    else:
+        said.append(
+            "Nobody has compared its results with known answers. Check a few by "
+            "hand before relying on them."
+        )
+    if analysis.models:
+        said += [
+            "",
+            (
+                f"It asks a language model: {', '.join(analysis.models)}. The model must "
+                "be reachable from the computer it runs on, what it reads is sent "
+                "there, and it may not answer the same way twice."
+            ),
+        ]
+    said += ["", "How to use it", "-------------"]
+    if analysis.start == "file":
+        said += [
+            f'Double-click "{title}" in this folder, choose your file and press Run.',
+            "(.bat is for Windows, .command for a Mac, .sh for Linux.)",
+            "",
+            "Or, in a terminal in this folder:",
+            f"    python {name}.py your_file -o result.csv",
+            "",
+        ]
+    said += [
+        "In a Python program or a notebook beside this folder's files:",
+        f"    from {name} import {name}",
+        "",
+        "It needs Python and talkpipe. Once per computer:",
+        '    pip install "talkpipe[composer]"',
+        f"It was made with talkpipe {version} on {date.today().isoformat()}.",
+        "",
+    ]
+    return "\n".join(said)
+
+
+def write_folder(
+    analysis: Analysis, folder: Path, version: str, mine: bool = False
+) -> Path:
+    """Write everything into ``folder``: the function, the user's own steps,
+    a page about it, and what to double-click. Returns the function's file.
+
+    ``mine``: the folder stays on this computer, so what is double-clicked can
+    name the Python the composer runs on."""
+    text, files = analysis_code(analysis)
+    folder.mkdir(parents=True, exist_ok=True)
+    code = folder / f"{analysis.name}.py"
+    code.write_text(text, encoding="utf-8")
+    for file in files:
+        (folder / file.name).write_bytes(file.read_bytes())
+    (folder / "READ ME.txt").write_text(page_text(analysis, version), encoding="utf-8")
+    if analysis.start == "file":
+        write_launchers(analysis.name, folder, sys.executable if mine else "")
+    return code
+
+
+def write_launchers(name: str, folder: Path, python: str = "") -> list[Path]:
+    """What a double click starts on each system: the small window, with the
+    interpreter ``python``, or else the one that is installed there."""
+    title = title_of(name).capitalize()
+    windows = f'"{python}"' if python else "py"
+    unix = f'"{python}"' if python else "python3"
+    bat = f'@echo off\r\n{windows} "%~dp0{name}.py" --window\r\n'
+    bat += "if errorlevel 1 pause\r\n"
+    shell = '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\n'
+    shell += f'exec {unix} "{name}.py" --window\n'
+    found = []
+    for ending, text in ((".bat", bat), (".command", shell), (".sh", shell)):
+        path = folder / f"{title}{ending}"
+        path.write_text(text, encoding="utf-8", newline="")
+        path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        found.append(path)
+    return found
+
+
+def compared(mine: Sequence[Row], copy: Sequence[Row], model: bool) -> tuple[bool, str]:
+    """Whether the copy did what the composer did, and how to say so. An
+    analysis that asks a model may answer differently each time, so there the
+    answers that agree are counted."""
+    rows = f"{len(copy):,} row{'' if len(copy) == 1 else 's'}"
+    if list(mine) == list(copy):
+        return True, f"It gave the same {rows} as here."
+    if len(mine) != len(copy):
+        return False, f"It gave {rows}, and here there were {len(mine):,}."
+    names = result_columns([*mine, *copy])
+    same = sum(
+        all(
+            one.get(n) == other.get(n) or answers_agree(one.get(n), other.get(n))
+            for n in names
+        )
+        for one, other in zip(mine, copy, strict=True)
+    )
+    if model:
+        return True, (
+            f"{same} of {len(copy)} rows agree with the ones here. A model does "
+            "not always answer the same way twice."
+        )
+    return False, f"Only {same} of {len(copy)} rows are the same as here."
+
+
+def new_folder(where: Path, name: str) -> Path:
+    """A folder for the analysis that is not there yet, or that an earlier
+    copy of the same analysis is in."""
+    folder, again = where / name, 2
+    while folder.exists() and not (folder / f"{name}.py").exists():
+        folder, again = where / f"{name}_{again}", again + 1
+    return folder

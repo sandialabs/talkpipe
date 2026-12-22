@@ -31,6 +31,10 @@ _POSITION = re.compile(r" at \d+:\d+$")
 _OPENING = re.compile(r"\s*(INPUT\b|\||CONST\b|SET\b|LOOP\b|NEW\b|@)")
 
 
+_FENCED = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
+_STARTS = re.compile(r"\s*(\||INPUT\s|CONST\s|LOOP\s|NEW\s|\})")
+
+
 def _failed_line(error: Exception, text: str) -> str:
     """Where talkpipe's parser stopped: `` at line 2 ("| print |")``."""
     index = getattr(error, "index", None)
@@ -173,6 +177,29 @@ class _Builder:
                 params = _params(step.params, constants)
                 tails = [self._node(step.operation.name, "segment", params, tails)]
         return tails
+
+
+def script_in(text: str) -> str:
+    """The script in an answer that has more around it, as an AI assistant
+    gives: what is in its first code block, or the lines from the first that
+    starts a pipeline to the last. ``text`` itself when it is a script."""
+    try:
+        workflow_from_script(text)
+        return text
+    except WorkflowError:
+        pass
+    tried = [m.group(1) for m in _FENCED.finditer(text)]
+    lines = text.splitlines()
+    starts = [i for i, line in enumerate(lines) if _STARTS.match(line)]
+    if starts:
+        tried.append("\n".join(lines[starts[0] : starts[-1] + 1]))
+    for found in tried:
+        try:
+            workflow_from_script(found)
+            return found
+        except WorkflowError:
+            continue
+    return text  # its own error is the one to show
 
 
 def add_script(workflow: Workflow, text: str) -> list[Node]:

@@ -1,0 +1,17 @@
+Universal test machine
+Method: ASTM E8/E8M
+Made-up values for this example
+
+Specimen,Heat treatment,Yield MPa,UTS MPa,Elongation %
+T01,annealed,872,948,14.1
+T02,annealed,880,955,13.6
+T03,annealed,866,941,14.8
+T04,annealed,891,962,12.9
+T05,solution treated and aged,1105,1172,9.2
+T06,solution treated and aged,,,8.4
+T07,solution treated and aged,1098,1169,9.8
+T08,solution treated and aged,1121,1190,8.1
+T09,solution treated and aged,998,1064,5.2
+T10,stress relieved,931,1010,11.7
+T11,stress relieved,944,1022,11.2
+T12,stress relieved,927,1003,12.3
