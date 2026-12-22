@@ -15,8 +15,8 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict
 
-from talkpipe.chatterlang.registry import register_segment
-from talkpipe.pipe.core import AbstractFieldSegment, field_segment, segment
+from talkpipe.chatterlang.registry import register_segment, register_source
+from talkpipe.pipe.core import AbstractFieldSegment, field_segment, segment, source
 from talkpipe.pipe.signature import Content, Meta, PathStr, declare_io, field_io
 
 from .html import htmlToText
@@ -25,6 +25,10 @@ logger = logging.getLogger(__name__)
 
 # The declared ExtractionResult fields; anything else in a record is an extra.
 _EXTRACTION_FIELDS = frozenset({"content", "source", "id", "title"})
+
+
+#: Files of rows or records, which ``readDocuments`` leaves to ``readTable``.
+_TABLES = (".csv", ".tsv", ".json", ".jsonl")
 
 
 def _resolve_readable_file(file_path: str | Path) -> Path:
@@ -932,3 +936,27 @@ class ReadFile(AbstractFieldSegment[Any, Any]):
                 f"Skipping file that could not be read: {file_path} "
                 f"({type(exc).__name__}: {exc})"
             )
+
+
+@register_source("readDocuments")
+@source()
+def readDocuments(
+    path: Annotated[PathStr, "A folder, one file, or a pattern such as papers/*.pdf"],
+    recursive: Annotated[bool, "Read the folders inside the folder as well"] = False,
+) -> Iterator[ExtractionResult]:
+    """Read the text of every document in a folder, one item per document.
+
+    Reads text, Markdown, HTML, Word and PDF files (PDF needs
+    ``talkpipe[pypdf]``) in the order of their names; ``source`` is the file each
+    came from. Files of other kinds are left out, and so is a file that cannot be
+    read, which is logged. The rows of a table are read with ``readTable``.
+
+    Raises:
+        FileNotFoundError: If nothing matches ``path``.
+    """
+    files = sorted(
+        listFiles(files_only=True, recursive=recursive)([os.path.expanduser(path)])
+    )
+    if not files:
+        raise FileNotFoundError(f"There are no files in '{path}'.")
+    yield from ReadFile()(f for f in files if not f.lower().endswith(_TABLES))

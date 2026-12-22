@@ -1,0 +1,702 @@
+"""Steps for tables: rows with named columns, read from a file or made by a pipeline.
+
+A row is a dictionary (``{"heat": "A", "yield": 872}``). ``readTable`` makes
+rows of a CSV, TSV, JSON or Excel file, with numbers as numbers and an empty
+cell as ``None``; the segments here keep, sort, summarize and compare them.
+
+They share one rule: **a result that looks right is right.** Where a number
+is compared or calculated with, text stops the run with a message naming the
+column and the value, a column that is not there stops it with the ones that
+are, and an empty cell is left out and counted, never taken for zero.
+Turning text into numbers is a step of its own, ``asNumbers``.
+
+``as_rows`` and ``rows_command`` let a function made of these steps take a
+file, a list of rows or a DataFrame, and run from the command line.
+"""
+
+import argparse
+import csv
+import inspect
+import io
+import json
+import logging
+import math
+import re
+import statistics
+import sys
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from talkpipe.chatterlang.registry import register_segment, register_source
+from talkpipe.pipe.core import segment, source
+from talkpipe.pipe.signature import (
+    INPUT,
+    IO,
+    Params,
+    PathStr,
+    as_type,
+    declare_io,
+    need,
+    need_each,
+)
+from talkpipe.util.data_manipulation import extract_property
+
+logger = logging.getLogger(__name__)
+
+Row = dict[str, Any]
+#: File name endings ``read_table`` reads; anything else is taken for CSV.
+TABLE_SUFFIXES = (".csv", ".tsv", ".tab", ".jsonl", ".ndjson", ".json", ".xlsx")
+_NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+_MISSING = object()
+
+
+# -- values --------------------------------------------------------------------
+
+
+def is_blank(value: Any) -> bool:
+    """An empty cell: ``None``, text with nothing in it, or not-a-number."""
+    if isinstance(value, str):
+        return not value.strip()
+    return value is None or (isinstance(value, float) and math.isnan(value))
+
+
+def is_number(value: Any) -> bool:
+    """A number, a numpy one included; ``True`` and ``False`` are not."""
+    if isinstance(value, bool | str) or value is None:
+        return False
+    try:
+        float(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def to_number(value: Any) -> int | float | None:
+    """The number ``value`` is, or that its text says; ``None`` if neither.
+
+    ``"007"`` is an identifier, not a number, and ``"1,250"`` is 1250 in one
+    country and 1.25 in another, so neither is read as one.
+    """
+    if is_number(value):
+        return value  # type: ignore[no-any-return]  # checked just above
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not _NUMBER.fullmatch(text):
+        return None
+    digits = text.lstrip("+-")
+    if len(digits) > 1 and digits[0] == "0" and digits[1].isdigit():
+        return None
+    return int(text) if digits.isdigit() else float(text)
+
+
+def cell(row: Any, column: str) -> Any:
+    """The value of ``column`` in a row. Raises ``ValueError``, naming the
+    columns there are, when it has none called that."""
+    if isinstance(row, Mapping) and column in row:  # a name may hold a dot
+        return row[column]
+    value = extract_property(row, column, default=_MISSING)
+    if value is _MISSING:
+        names = _columns(row)
+        there = f" The columns are: {', '.join(names)}." if names else ""
+        raise ValueError(f"There is no column '{column}'.{there}")
+    return value
+
+
+def _columns(row: Any) -> list[str]:
+    if isinstance(row, Mapping):
+        return [str(name) for name in row]
+    fields = getattr(type(row), "model_fields", None)
+    if isinstance(fields, dict):
+        return [*fields, *(getattr(row, "model_extra", None) or {})]
+    return []
+
+
+def _not_a_number(column: str, value: Any, doing: str) -> ValueError:
+    if to_number(value) is not None:
+        return ValueError(
+            f"'{column}' holds text, not numbers: {value!r} would be {doing} as "
+            f"text, where '872' comes after '1000'. Put an asNumbers step with "
+            f'columns="{column}" before this one.'
+        )
+    return ValueError(
+        f"'{column}' has a value that is not a number: {value!r}, which cannot "
+        f"be {doing}. If the file has a line of units or notes, set header_row "
+        "where the table is read; to leave such values out, put an asNumbers "
+        f'step with columns="{column}" and otherwise="blank" before this one.'
+    )
+
+
+def _names(listed: str | Iterable[str] | None) -> list[str]:
+    if listed is None:
+        return []
+    parts = listed.split(",") if isinstance(listed, str) else listed
+    return [name for part in parts if (name := part.strip())]
+
+
+# -- reading -------------------------------------------------------------------
+
+
+def _decoded(path: Path) -> str:
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", "replace")  # what Windows programs write
+
+
+def _grid(path: Path, sheet: str = "") -> list[list[Any]]:
+    """The cells of a CSV, TSV or Excel file, line by line."""
+    if path.suffix.lower() == ".xlsx":
+        try:
+            from openpyxl import load_workbook
+        except ImportError:
+            raise ImportError(
+                f"Reading {path.name} needs the openpyxl package. Install it, or "
+                "save the sheet as CSV."
+            ) from None
+        book = load_workbook(path, read_only=True, data_only=True)
+        try:
+            if sheet and sheet not in book.sheetnames:
+                raise ValueError(
+                    f"{path.name} has no sheet '{sheet}'. Its sheets are: "
+                    f"{', '.join(book.sheetnames)}."
+                )
+            page = book[sheet] if sheet else book.worksheets[0]
+            return [list(line) for line in page.iter_rows(values_only=True)]
+        finally:
+            book.close()
+    text = _decoded(path)
+    delimiter = "\t" if path.suffix.lower() in (".tsv", ".tab") else ","
+    if delimiter == ",":
+        # the separator found on the most lines, a comma when it is a tie
+        lines = [line for line in text.splitlines()[:50] if line.strip()]
+        delimiter = max(",;\t|", key=lambda d: sum(d in line for line in lines))
+    return list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+
+
+def guess_header_row(path: str | Path, sheet: str = "") -> int:
+    """Which line of a file has the column names, counted from 1.
+
+    Instruments write lines about the test above the table. The names are
+    taken to be on the first line that is as wide as the table and holds no
+    number. A guess: show it to a person, and keep what they say.
+    """
+    file = Path(path).expanduser()
+    if file.suffix.lower() in (".jsonl", ".ndjson", ".json"):
+        return 1
+    lines = [[c for c in line if not is_blank(c)] for line in _grid(file, sheet)[:200]]
+    widths = Counter(len(line) for line in lines if len(line) > 1)
+    if not widths:
+        return 1
+    wide = max(widths, key=lambda width: (widths[width], width))
+    for number, line in enumerate(lines, 1):
+        if len(line) >= wide and all(to_number(c) is None for c in line):
+            return number
+    return 1
+
+
+def _header(cells: Sequence[Any], width: int) -> list[str]:
+    names: list[str] = []
+    for index in range(width):
+        given = cells[index] if index < len(cells) else None
+        name = "" if is_blank(given) else " ".join(str(given).split())
+        name = name or f"column {index + 1}"
+        base, again = name, 2
+        while name in names:
+            name, again = f"{base} ({again})", again + 1
+        names.append(name)
+    return names
+
+
+def _typed(rows: list[Row]) -> list[Row]:
+    """Text columns that hold only numbers become numbers, column by column:
+    one entry that is not a number leaves the whole column as it is."""
+    for name in dict.fromkeys(key for row in rows for key in row):
+        texts = [row[name] for row in rows if isinstance(row.get(name), str)]
+        full = [text for text in texts if text.strip()]
+        numeric = bool(full) and all(to_number(text) is not None for text in full)
+        for row in rows:
+            value = row.get(name)
+            if isinstance(value, str):
+                if not value.strip():
+                    row[name] = None
+                elif numeric:
+                    row[name] = to_number(value)
+    return rows
+
+
+def read_table(path: str | Path, header_row: int = 1, sheet: str = "") -> list[Row]:
+    """The rows of a CSV, TSV, JSON, JSON Lines or Excel file.
+
+    See the ``readTable`` source, which emits them one by one.
+    """
+    file = Path(path).expanduser()
+    if not file.is_file():
+        raise FileNotFoundError(f"There is no file '{file}'.")
+    suffix = file.suffix.lower()
+    if suffix in (".jsonl", ".ndjson", ".json"):
+        text = _decoded(file)
+        found = (
+            json.loads(text)
+            if suffix == ".json"
+            else [json.loads(line) for line in text.splitlines() if line.strip()]
+        )
+        listed = found if isinstance(found, list) else [found]
+        return [dict(r) if isinstance(r, dict) else {"value": r} for r in listed]
+    if header_row < 1:
+        raise ValueError("header_row counts lines from 1.")
+    grid = _grid(file, sheet)
+    if len(grid) < header_row:
+        raise ValueError(
+            f"{file.name} has {len(grid)} lines, so line {header_row} cannot hold "
+            "the column names."
+        )
+    lines = [line for line in grid[header_row:] if not all(map(is_blank, line))]
+    width = max((len(line) for line in (grid[header_row - 1], *lines)), default=0)
+    names = _header(grid[header_row - 1], width)
+    return _typed(
+        [
+            {n: line[i] if i < len(line) else None for i, n in enumerate(names)}
+            for line in lines
+        ]
+    )
+
+
+@register_source("readTable")
+@source()
+def readTable(
+    path: Annotated[PathStr, "The file: CSV, TSV, JSON, JSON Lines or Excel (.xlsx)"],
+    header_row: Annotated[
+        int, "The line with the column names, counted from 1; what is above is left out"
+    ] = 1,
+    sheet: Annotated[str, "The sheet of an Excel file; empty: the first one"] = "",
+) -> Iterator[dict[str, Any]]:
+    """Read a table from a file, one row at a time, each a dictionary by column name.
+
+    A column that holds only numbers is read as numbers, and an empty cell is
+    ``None``. A column with even one entry that is not a number (a unit, a
+    note) stays text, so nothing is changed or lost without a word; identifiers
+    such as ``007`` stay text as well. The separator of a CSV file (comma,
+    semicolon, tab or bar) is worked out. Excel files need the ``openpyxl``
+    package.
+
+    The whole file is read before the first row is emitted. For files too large
+    for that, and for rows as ``ExtractionResult``, use ``readcsv``.
+
+    Example: ``INPUT FROM readTable[path="tensile.csv"] | print``
+    """
+    yield from read_table(path, header_row, sheet)
+
+
+# -- keeping and changing rows ---------------------------------------------------
+
+Comparison = Literal[
+    "is",
+    "is not",
+    ">",
+    ">=",
+    "<",
+    "<=",
+    "contains",
+    "does not contain",
+    "is blank",
+    "is not blank",
+]
+_SAME_AS = {"=": "is", "==": "is", "!=": "is not", "<>": "is not"}
+_ORDER: dict[str, Callable[[Any, Any], bool]] = {
+    ">": lambda a, b: a > b,
+    ">=": lambda a, b: a >= b,
+    "<": lambda a, b: a < b,
+    "<=": lambda a, b: a <= b,
+}
+_COMPARISONS = tuple(Comparison.__args__)  # type: ignore[attr-defined]  # a Literal
+
+
+def _column_io(p: Params) -> IO:
+    return IO((need(p, "column"),), INPUT)
+
+
+def _columns_io(p: Params) -> IO:
+    return IO(need_each(p, "columns"), INPUT)
+
+
+def _alike(one: Any, other: Any) -> bool:
+    """The same number, or the same text whatever its case and spacing."""
+    first, second = to_number(one), to_number(other)
+    if first is not None and second is not None:
+        return first == second
+    return (
+        " ".join(str(one).split()).casefold() == " ".join(str(other).split()).casefold()
+    )
+
+
+@register_segment("keepWhere")
+@declare_io(_column_io)
+@segment()
+def keepWhere(
+    rows: Iterable[Any],
+    column: Annotated[str, "The column to look at"],
+    compare: Annotated[Comparison, "How to compare it with the value"] = "is",
+    value: Annotated[
+        str | int | float | None, "What to compare with; not used by is blank"
+    ] = None,
+) -> Iterator[Any]:
+    """Keep the rows whose column compares as asked, and drop the others.
+
+    ``compare`` is one of ``is``, ``is not``, ``>``, ``>=``, ``<``, ``<=``,
+    ``contains``, ``does not contain``, ``is blank`` and ``is not blank``.
+    Text is compared whatever its case. A row with an empty cell is never more
+    or less than anything, so ``>`` and its kin leave it out; how many is
+    logged.
+
+    Raises ``ValueError`` when the column is not there, and when text would be
+    ordered against a number: ``"872" > "1000"`` is true of text.
+
+    Example: ``| keepWhere[column="Yield MPa", compare=">", value=1000]``
+    """
+    how = _SAME_AS.get(compare, compare)
+    if how not in _COMPARISONS:
+        raise ValueError(
+            f"compare is {compare!r}. It can be one of: {', '.join(_COMPARISONS)}."
+        )
+    if value is None and "blank" not in how:
+        raise ValueError(f"keepWhere '{how}' needs a value to compare {column!r} with.")
+    number = to_number(value)
+    # text is ordered as text, which is right for dates written year first
+    limit: Any = value if number is None else number
+    blanks = 0
+    for row in rows:
+        found = cell(row, column)
+        blank = is_blank(found)
+        if how in _ORDER:
+            if blank:
+                blanks += 1
+                continue
+            if is_number(limit) and not is_number(found):
+                raise _not_a_number(column, found, "compared")
+            if is_number(found) and not is_number(limit):
+                raise ValueError(
+                    f"'{column}' holds numbers and the value to compare with is "
+                    f"the text {value!r}."
+                )
+            keep = _ORDER[how](found, limit)
+        elif "blank" in how:
+            keep = blank == (how == "is blank")
+        elif "contain" in how:
+            inside = not blank and str(value).casefold() in str(found).casefold()
+            keep = inside == (how == "contains")
+        else:
+            keep = (not blank and _alike(found, value)) == (how == "is")
+        if keep:
+            yield row
+    if blanks:
+        logger.warning(
+            f"keepWhere: {blanks} row{'s' if blanks > 1 else ''} with no "
+            f"'{column}' left out"
+        )
+
+
+@register_segment("asNumbers")
+@declare_io(_columns_io)
+@segment()
+def asNumbers(
+    rows: Iterable[Any],
+    columns: Annotated[str, "The columns to read as numbers, separated by commas"],
+    otherwise: Annotated[
+        Literal["stop", "blank"],
+        "What to do with an entry that is not a number: stop the run, or leave "
+        "the cell empty",
+    ] = "stop",
+) -> Iterator[Any]:
+    """Read text as numbers in the columns named, and pass every row on.
+
+    An entry that is not a number stops the run and is named, unless
+    ``otherwise`` is ``blank``: the cell is then emptied, and how many were is
+    logged. Empty cells stay empty.
+
+    Example: ``| asNumbers[columns="Yield MPa,Elongation"]``
+    """
+    if otherwise not in ("stop", "blank"):
+        raise ValueError(f"otherwise is {otherwise!r}. It can be stop or blank.")
+    names = _names(columns)
+    emptied: Counter[str] = Counter()
+    for row in rows:
+        for name in names:
+            found = cell(row, name)
+            number = None if is_blank(found) else to_number(found)
+            if number is None and not is_blank(found):
+                if otherwise == "stop":
+                    raise ValueError(
+                        f"'{name}' has {found!r}, which is not a number. Set "
+                        "otherwise to blank to leave such cells empty."
+                    )
+                emptied[name] += 1
+            if isinstance(row, dict):
+                row[name] = number
+            else:
+                setattr(row, name, number)
+        yield row
+    for name, count in emptied.items():
+        logger.warning(f"asNumbers: {count} entries of '{name}' left empty")
+
+
+@register_segment("sortBy")
+@declare_io(_column_io)
+@segment()
+def sortBy(
+    rows: Iterable[Any],
+    column: Annotated[str, "The column to sort by"],
+    descending: Annotated[bool, "The largest first"] = False,
+) -> Iterator[Any]:
+    """Sort the rows by a column, once all of them have arrived.
+
+    Rows with an empty cell come last, either way. Raises ``ValueError`` when
+    the column holds both numbers and text.
+    """
+    full: list[tuple[Any, Any]] = []
+    empty = []
+    for row in rows:
+        found = cell(row, column)
+        if is_blank(found):
+            empty.append(row)
+        else:
+            full.append((found, row))
+    numbers = sum(is_number(found) for found, _ in full)
+    if 0 < numbers < len(full):
+        raise _not_a_number(
+            column, next(f for f, _ in full if not is_number(f)), "sorted"
+        )
+    full.sort(key=lambda pair: pair[0], reverse=descending)
+    yield from (row for _, row in full)
+    yield from empty
+
+
+# -- summing up --------------------------------------------------------------------
+
+
+def _p95(numbers: list[Any]) -> Any:
+    return sorted(numbers)[max(0, math.ceil(0.95 * len(numbers)) - 1)]
+
+
+_STATS: dict[str, Callable[[list[Any]], Any]] = {
+    "count": len,
+    "sum": sum,
+    "mean": statistics.fmean,
+    "median": statistics.median,
+    "min": min,
+    "max": max,
+    "sd": lambda numbers: statistics.stdev(numbers) if len(numbers) > 1 else None,
+    "p95": _p95,
+}
+
+
+def _summary_io(p: Params) -> IO:
+    value = p["value"]
+    read = need_each(p, "by")
+    return IO((*read, need(p, "value")) if value else read, _ROW)
+
+
+_ROW = as_type(dict[str, Any])
+
+
+@register_segment("summarizeBy")
+@declare_io(_summary_io)
+@segment()
+def summarizeBy(
+    rows: Iterable[Any],
+    by: Annotated[
+        str, "The column to group by, or several separated by commas; empty: all rows"
+    ] = "",
+    value: Annotated[str, "The column of numbers to summarize; empty: count rows"] = "",
+    stats: Annotated[
+        str,
+        "What to work out, separated by commas: count, sum, mean, median, min, "
+        "max, sd (sample), p95 (nearest rank)",
+    ] = "count,mean,min,max",
+) -> Iterator[dict[str, Any]]:
+    """Count, average and the like, one row for each group.
+
+    ``count`` is how many numbers went into the result. An empty cell is left
+    out, never taken for zero, and ``blanks`` says how many were. Groups come
+    in the order they were first seen; without ``by`` there is one, of all rows.
+
+    Raises ``ValueError`` when ``value`` holds text.
+
+    Example: ``| summarizeBy[by="heat treatment", value="Yield MPa"]``
+    """
+    groups = _names(by)
+    wanted = _names(stats)
+    unknown = [name for name in wanted if name not in _STATS]
+    if unknown:
+        raise ValueError(
+            f"stats has {', '.join(map(repr, unknown))}. It can be: {', '.join(_STATS)}."
+        )
+    numbers: dict[tuple[Any, ...], list[Any]] = {}
+    blanks: Counter[tuple[Any, ...]] = Counter()
+    for row in rows:
+        key = tuple(cell(row, name) for name in groups)
+        kept = numbers.setdefault(key, [])
+        found = cell(row, value) if value else 1
+        if is_blank(found):
+            blanks[key] += 1
+        elif is_number(found):
+            kept.append(found)
+        else:
+            raise _not_a_number(value, found, "calculated with")
+    for key, kept in numbers.items():
+        summary: Row = dict(zip(groups, key, strict=True))
+        if not value:
+            yield {**summary, "count": len(kept)}
+            continue
+        for name in wanted:
+            # nothing to average is no average, not zero
+            summary[name] = _STATS[name](kept) if kept or name == "count" else None
+        yield {**summary, "blanks": blanks[key]}
+
+
+# -- checking against known answers --------------------------------------------------
+
+
+def answers_agree(one: Any, other: Any) -> bool:
+    """Whether two answers are the same: equal numbers, or the same text
+    whatever its case and spacing. An empty answer agrees with nothing."""
+    return not (is_blank(one) or is_blank(other)) and _alike(one, other)
+
+
+@register_segment("compareAnswers")
+@declare_io(lambda p: IO((*need_each(p, "answer"), *need_each(p, "given")), _ROW))
+@segment()
+def compareAnswers(
+    rows: Iterable[Any],
+    answer: Annotated[str, "The column with the right answer"],
+    given: Annotated[str, "The column to check, or several separated by commas"],
+) -> Iterator[dict[str, Any]]:
+    """How many answers are right, one row for each column checked.
+
+    The last row is what always giving the most common answer would get: a
+    result to beat before believing any other. Rows without a right answer are
+    left out; a row with nothing given counts as wrong.
+
+    Example: ``| compareAnswers[answer="label", given="by_model,by_rule"]``
+    """
+    names = _names(given)
+    right: Counter[str] = Counter()
+    truths: Counter[str] = Counter()
+    for row in rows:
+        truth = cell(row, answer)
+        if is_blank(truth):
+            continue
+        truths[" ".join(str(truth).split())] += 1
+        for name in names:
+            right[name] += answers_agree(cell(row, name), truth)
+    total = truths.total()
+    if not total:
+        return
+    common, most = truths.most_common(1)[0]
+    for name, count in [
+        *((n, right[n]) for n in names),
+        (f"always '{common}'", most),
+    ]:
+        yield {
+            "checked": name,
+            "right": count,
+            "of": total,
+            "percent": round(100 * count / total, 1),
+        }
+
+
+# -- as functions and commands -----------------------------------------------------
+
+
+def as_rows(data: Any, header_row: int = 1, sheet: str = "") -> Iterator[Any]:
+    """The rows of whatever holds a table: the path of a file, a pandas
+    DataFrame, one row, or an iterable of rows (each copied, so that a step
+    that adds a column leaves the caller's own rows alone)."""
+    if isinstance(data, str | Path):
+        yield from read_table(data, header_row, sheet)
+    elif hasattr(data, "to_dict") and hasattr(data, "columns"):
+        for row in data.to_dict("records"):
+            yield {k: None if is_blank(v) else v for k, v in row.items()}
+    else:
+        for row in [data] if isinstance(data, Mapping) else data:
+            yield dict(row) if isinstance(row, Mapping) else row
+
+
+def result_columns(rows: Iterable[Any]) -> list[str]:
+    """The columns of a result, in the order they first appear."""
+    return list(
+        dict.fromkeys(name for row in rows for name in _columns(row) or ["result"])
+    )
+
+
+def write_rows(rows: Sequence[Any], file: Any) -> None:
+    """Write rows as CSV to an open file. A result that is no row is a table
+    of one column, ``result``."""
+    names = result_columns(rows)
+    writer = csv.writer(file)
+    writer.writerow(names)
+    for row in rows:
+        values = _as_dict(row) or {"result": row}
+        writer.writerow([values.get(name) for name in names])
+
+
+def _as_dict(row: Any) -> Row:
+    if isinstance(row, Mapping):
+        return {str(k): v for k, v in row.items()}
+    return {name: getattr(row, name, None) for name in _columns(row)}
+
+
+def rows_command(function: Callable[..., Iterable[Any]]) -> None:
+    """Run a function of a table from the command line.
+
+    ``python heat_means.py tensile.csv --limit 900 -o means.csv`` calls
+    ``heat_means("tensile.csv", limit=900)``: the function's other parameters
+    are options, with its own defaults. The result is written as CSV, to the
+    screen without ``-o``.
+    """
+    _, *settings = inspect.signature(function).parameters.values()
+    parser = argparse.ArgumentParser(description=inspect.getdoc(function))
+    parser.add_argument("file", nargs="+", help="the file or files to work on")
+    parser.add_argument("-o", "--output", help="write the result to this CSV file")
+    for setting in settings:
+        default = setting.default
+        given = isinstance(default, int | float) and not isinstance(default, bool)
+        parser.add_argument(
+            f"--{setting.name.replace('_', '-')}",
+            default=default,
+            type=_option(default) if given or isinstance(default, bool) else str,
+            help=f"default: {default}",
+        )
+    options = vars(parser.parse_args())
+    files, output = options.pop("file"), options.pop("output")
+    result = []
+    try:
+        for name in files:
+            for row in function(name, **options):
+                shown = _as_dict(row) or {"result": row}
+                result.append({"file": name, **shown} if len(files) > 1 else shown)
+    except (ValueError, OSError, ImportError) as e:
+        parser.exit(1, f"Stopped: {e}\n")
+    if output:
+        with open(output, "w", newline="", encoding="utf-8") as f:
+            write_rows(result, f)
+        print(f"{len(result)} rows written to {output}")
+    else:
+        write_rows(result, sys.stdout)
+
+
+def _option(default: Any) -> Callable[[str], Any]:
+    def read(text: str) -> Any:
+        if isinstance(default, bool):
+            if text.lower() in ("true", "false"):
+                return text.lower() == "true"
+            raise argparse.ArgumentTypeError("true or false")
+        number = to_number(text)
+        if number is None:
+            raise argparse.ArgumentTypeError(f"{text!r} is not a number")
+        return number
+
+    return read

@@ -1185,3 +1185,21 @@ def test_extract_pdf_releases_reader(tmp_path):
         # any further gc.collect() here
         alive = [o for o in gc.get_objects() if isinstance(o, PdfReader)]
         assert alive == []
+
+
+def test_read_documents_reads_a_folder_and_leaves_tables_out(tmp_path):
+    from talkpipe.data.extraction import readDocuments
+
+    (tmp_path / "b.txt").write_text("two")
+    (tmp_path / "a.md").write_text("one")
+    (tmp_path / "rows.csv").write_text("x\n1\n")
+    (tmp_path / "photo.xyz").write_text("?")
+    (tmp_path / "inner").mkdir()
+    (tmp_path / "inner" / "c.txt").write_text("three")
+
+    found = list(readDocuments(path=str(tmp_path))())
+    assert [d.content for d in found] == ["one", "two"]
+    assert found[0].source.endswith("a.md")
+    assert len(list(readDocuments(path=str(tmp_path), recursive=True)())) == 3
+    with pytest.raises(FileNotFoundError, match="no files"):
+        list(readDocuments(path=str(tmp_path / "none"))())

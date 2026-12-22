@@ -1,0 +1,357 @@
+"""Steps for tables: a result that looks right is right, or the run stops."""
+
+import io
+import sys
+
+import pytest
+
+from talkpipe import compile
+from talkpipe.pipe import tables
+from talkpipe.pipe.tables import (
+    answers_agree,
+    as_rows,
+    asNumbers,
+    compareAnswers,
+    guess_header_row,
+    keepWhere,
+    readTable,
+    rows_command,
+    sortBy,
+    summarizeBy,
+    to_number,
+    write_rows,
+)
+
+TENSILE = """Instron 5985
+Method: ASTM E8
+Operator: JK
+
+Specimen,Heat treatment,Yield MPa
+T1,annealed,872
+T2,annealed,880
+T3,STA,1105
+T4,STA,
+T5,STA,998
+"""
+
+
+@pytest.fixture
+def tensile(tmp_path):
+    path = tmp_path / "tensile.csv"
+    path.write_text(TENSILE)
+    return path
+
+
+def rows_of(tensile):
+    return list(readTable(path=str(tensile), header_row=5)())
+
+
+def test_a_column_of_numbers_is_read_as_numbers_and_a_blank_as_none(tensile):
+    assert [r["Yield MPa"] for r in rows_of(tensile)] == [872, 880, 1105, None, 998]
+
+
+def test_the_header_row_is_found_under_the_instruments_own_lines(tensile):
+    assert guess_header_row(tensile) == 5
+
+
+def test_the_header_row_of_a_plain_table_is_the_first(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("a,b\nx,1\ny,2\n")
+    assert guess_header_row(path) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ("872", 872),
+        (" -1.5e3 ", -1500.0),
+        ("0.5", 0.5),
+        ("0", 0),
+        ("007", None),
+        ("1,250", None),
+        ("872 MPa", None),
+        ("nan", None),
+        (True, None),
+        (None, None),
+        (3, 3),
+    ],
+)
+def test_to_number(text, number):
+    assert to_number(text) == number
+
+
+def test_one_entry_with_a_unit_leaves_the_whole_column_as_text(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("id,mpa\n007,872\n008,880 MPa\n")
+    assert tables.read_table(path) == [
+        {"id": "007", "mpa": "872"},
+        {"id": "008", "mpa": "880 MPa"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("semi.csv", "a;b\nx, y;1\n"),
+        ("tab.tsv", "a\tb\nx, y\t1\n"),
+        ("rows.jsonl", '{"a": "x, y", "b": 1}\n\n'),
+        ("rows.json", '[{"a": "x, y", "b": 1}]'),
+    ],
+)
+def test_the_kinds_of_file_read(tmp_path, name, text):
+    path = tmp_path / name
+    path.write_text(text)
+    assert tables.read_table(path) == [{"a": "x, y", "b": 1}]
+
+
+def test_a_file_written_by_a_windows_program_is_read(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_bytes("T °C,a\n20,x\n".encode("cp1252"))
+    assert tables.read_table(path) == [{"T °C": 20, "a": "x"}]
+
+
+def test_columns_without_a_name_or_with_the_same_one_are_told_apart(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("a,,a\n1,2,3,4\n")
+    assert list(tables.read_table(path)[0]) == ["a", "column 2", "a (2)", "column 4"]
+
+
+def test_what_cannot_be_read_says_why(tmp_path, tensile):
+    with pytest.raises(FileNotFoundError, match="no file"):
+        tables.read_table(tmp_path / "none.csv")
+    with pytest.raises(ValueError, match="cannot hold the column names"):
+        tables.read_table(tensile, header_row=99)
+    with pytest.raises(ValueError, match="from 1"):
+        tables.read_table(tensile, header_row=0)
+
+
+def test_excel(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    for line in (["heat", "mpa"], ["A", 872], ["B", None]):
+        book.active.append(line)
+    path = tmp_path / "t.xlsx"
+    book.save(path)
+    assert tables.read_table(path) == [
+        {"heat": "A", "mpa": 872},
+        {"heat": "B", "mpa": None},
+    ]
+    with pytest.raises(ValueError, match="no sheet 'x'"):
+        tables.read_table(path, sheet="x")
+
+
+def test_excel_without_openpyxl_says_what_to_do(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "openpyxl", None)
+    path = tmp_path / "t.xlsx"
+    path.write_bytes(b"")
+    with pytest.raises(ImportError, match="save the sheet as CSV"):
+        tables.read_table(path)
+
+
+# -- keeping rows
+
+
+def kept(rows, **how):
+    return [r["y"] for r in keepWhere(column="y", **how)(rows)]
+
+
+def test_numbers_are_compared_as_numbers_even_when_the_value_is_typed(tensile):
+    keep = keepWhere(column="Yield MPa", compare=">", value="1000")
+    assert [r["Specimen"] for r in keep(rows_of(tensile))] == ["T3"]
+
+
+def test_text_is_never_ordered_against_a_number():
+    with pytest.raises(ValueError, match="asNumbers") as told:
+        kept([{"y": "872"}], compare=">", value=1000)
+    assert "'872' comes after '1000'" in str(told.value)
+    with pytest.raises(ValueError, match="header_row"):
+        kept([{"y": "MPa"}], compare=">", value=1000)
+    with pytest.raises(ValueError, match="holds numbers"):
+        kept([{"y": 872}], compare=">", value="high")
+
+
+@pytest.mark.parametrize(
+    ("compare", "value", "expected"),
+    [
+        ("is", "sta", ["STA", " sta"]),
+        ("=", "STA", ["STA", " sta"]),
+        ("is not", "STA", ["annealed", None]),
+        ("contains", "NEAL", ["annealed"]),
+        ("does not contain", "neal", ["STA", " sta", None]),
+        ("is blank", None, [None]),
+        ("is not blank", None, ["STA", " sta", "annealed"]),
+        (">", "STA", ["annealed"]),
+    ],
+)
+def test_comparisons_of_text(compare, value, expected):
+    rows = [{"y": v} for v in ("STA", " sta", "annealed", None)]
+    if compare == ">":
+        rows = [r for r in rows if r["y"] != " sta"]
+    assert kept(rows, compare=compare, value=value) == expected
+
+
+def test_dates_written_year_first_compare_as_dates():
+    rows = [{"y": "2025-12-31"}, {"y": "2026-01-02"}]
+    assert kept(rows, compare=">=", value="2026-01-01") == ["2026-01-02"]
+
+
+def test_blanks_left_out_of_a_comparison_are_counted(caplog):
+    assert kept([{"y": None}, {"y": 2}], compare=">", value=1) == [2]
+    assert "1 row with no 'y' left out" in caplog.text
+
+
+def test_a_column_that_is_not_there_names_the_ones_that_are():
+    with pytest.raises(ValueError, match=r"no column 'z'.*columns are: y"):
+        list(keepWhere(column="z", value=1)([{"y": 1}]))
+
+
+def test_what_cannot_be_compared_is_refused():
+    with pytest.raises(ValueError, match="can be one of"):
+        kept([{"y": 1}], compare="near", value=1)
+    with pytest.raises(ValueError, match="needs a value"):
+        kept([{"y": 1}], compare=">")
+
+
+# -- numbers, order, summaries
+
+
+def test_as_numbers_stops_at_what_is_not_one_or_leaves_it_empty(caplog):
+    rows = [{"y": "872"}, {"y": ""}, {"y": "n/a"}]
+    with pytest.raises(ValueError, match="'n/a', which is not a number"):
+        list(asNumbers(columns="y")([dict(r) for r in rows]))
+    out = list(asNumbers(columns="y", otherwise="blank")(rows))
+    assert [r["y"] for r in out] == [872, None, None]
+    assert "1 entries of 'y' left empty" in caplog.text
+
+
+def test_sorting_puts_blanks_last_either_way():
+    rows = [{"y": v} for v in (2, None, 10, 1)]
+    assert [r["y"] for r in sortBy(column="y")(rows)] == [1, 2, 10, None]
+    down = sortBy(column="y", descending=True)(rows)
+    assert [r["y"] for r in down] == [10, 2, 1, None]
+    with pytest.raises(ValueError, match="not a number"):
+        list(sortBy(column="y")([{"y": 1}, {"y": "x"}]))
+
+
+def test_an_average_leaves_blanks_out_and_says_how_many(tensile):
+    summed = summarizeBy(by="Heat treatment", value="Yield MPa", stats="count,mean")
+    assert list(summed(rows_of(tensile))) == [
+        {"Heat treatment": "annealed", "count": 2, "mean": 876.0, "blanks": 0},
+        {"Heat treatment": "STA", "count": 2, "mean": 1051.5, "blanks": 1},
+    ]
+
+
+def test_every_statistic():
+    rows = [{"y": n} for n in range(1, 21)]
+    (found,) = summarizeBy(value="y", stats="count,sum,mean,median,min,max,sd,p95")(
+        rows
+    )
+    assert round(found.pop("sd"), 3) == 5.916
+    assert found == {
+        "count": 20,
+        "sum": 210,
+        "mean": 10.5,
+        "median": 10.5,
+        "min": 1,
+        "max": 20,
+        "p95": 19,
+        "blanks": 0,
+    }
+
+
+def test_nothing_to_average_is_no_average():
+    (found,) = summarizeBy(value="y", stats="count,mean,sd")([{"y": None}])
+    assert found == {"count": 0, "mean": None, "sd": None, "blanks": 1}
+
+
+def test_counting_rows_of_each_group():
+    rows = [{"a": 1, "b": "x"}, {"a": 1, "b": "x"}, {"a": 2, "b": "x"}]
+    assert list(summarizeBy(by="a,b")(rows)) == [
+        {"a": 1, "b": "x", "count": 2},
+        {"a": 2, "b": "x", "count": 1},
+    ]
+
+
+def test_text_is_not_averaged_and_an_unknown_statistic_is_named():
+    with pytest.raises(ValueError, match="calculated with"):
+        list(summarizeBy(value="y")([{"y": "872"}]))
+    with pytest.raises(ValueError, match="'avg'"):
+        list(summarizeBy(value="y", stats="avg")([{"y": 1}]))
+
+
+# -- known answers
+
+
+def test_answers_are_compared_with_what_plain_guessing_gets():
+    rows = [
+        {"label": "bug", "model": "Bug", "rule": "bug"},
+        {"label": "bug", "model": None, "rule": "bug"},
+        {"label": "billing", "model": "billing", "rule": "bug"},
+        {"label": None, "model": "bug", "rule": "bug"},
+    ]
+    out = list(compareAnswers(answer="label", given="model,rule")(rows))
+    assert [(r["checked"], r["right"], r["of"]) for r in out] == [
+        ("model", 2, 3),
+        ("rule", 2, 3),
+        ("always 'bug'", 2, 3),
+    ]
+    assert out[0]["percent"] == 66.7
+    assert list(compareAnswers(answer="a", given="b")([{"a": None, "b": 1}])) == []
+
+
+def test_answers_agree():
+    assert answers_agree("12", 12.0)
+    assert answers_agree(" Yes ", "yes")
+    assert not answers_agree(None, None)
+
+
+# -- outside a workflow
+
+
+def test_as_rows_takes_a_file_rows_or_a_dataframe(tensile):
+    pandas = pytest.importorskip("pandas")
+    assert len(list(as_rows(tensile, header_row=5))) == 5
+    own = {"y": 1}
+    (copy,) = as_rows([own])
+    copy["z"] = 2
+    assert own == {"y": 1}
+    assert list(as_rows({"y": 1})) == [{"y": 1}]
+    frame = pandas.DataFrame({"y": [1.0, None]})
+    assert list(as_rows(frame)) == [{"y": 1.0}, {"y": None}]
+
+
+def test_in_chatterlang(tensile):
+    script = (
+        f'INPUT FROM readTable[path="{tensile}", header_row=5] '
+        '| keepWhere[column="Yield MPa", compare=">=", value=998] '
+        '| sortBy[column="Yield MPa"]'
+    )
+    assert [r["Specimen"] for r in compile(script)()] == ["T5", "T3"]
+
+
+def above(data, limit: float = 1000, header_row: int = 1):
+    """Rows above a limit."""
+    yield from keepWhere(column="Yield MPa", compare=">", value=limit)(
+        as_rows(data, header_row)
+    )
+
+
+def test_a_function_of_a_table_as_a_command(tensile, tmp_path, monkeypatch, capsys):
+    out = tmp_path / "out.csv"
+    command = ["above.py", str(tensile), "--header-row", "5", "--limit", "990"]
+    monkeypatch.setattr(sys, "argv", [*command, "-o", str(out)])
+    rows_command(above)
+    assert out.read_text().splitlines()[1:] == ["T3,STA,1105", "T5,STA,998"]
+    assert "2 rows written" in capsys.readouterr().out
+
+    monkeypatch.setattr(sys, "argv", ["above.py", str(tensile)])
+    with pytest.raises(SystemExit) as stopped:
+        rows_command(above)
+    assert stopped.value.code == 1
+    assert "Stopped: There is no column 'Yield MPa'" in capsys.readouterr().err
+
+
+def test_a_result_that_is_no_row_is_one_column():
+    out = io.StringIO()
+    write_rows(["a", {"b": 1}], out)
+    assert out.getvalue().splitlines() == ["result,b", "a,", ",1"]
