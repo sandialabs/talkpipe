@@ -96,7 +96,7 @@ class Classify(LLMPrompt):
     def io_signature(cls, params: Params) -> IO:
         return IO(
             (need(params, "field", STR, converts=True),),
-            With(INPUT, params["set_as"] or "label", STR),
+            With(INPUT, params["set_as"] or "label", as_type(str | None)),
         )
 
     def _label(self, answer: Any) -> str | None:
