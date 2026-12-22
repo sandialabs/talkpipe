@@ -105,7 +105,7 @@ def test_a_step_of_your_own_goes_with_it(table, tmp_path):
         code = use.write_folder(made, tmp_path / "out", "1.5")
     finally:
         components.load_modules([])
-    assert "from just_one import just_one" in code.read_text()
+    assert f"from {made.name}_steps.just_one import just_one" in code.read_text()
     told = subprocess.run(
         [sys.executable, code.name, str(table)],
         cwd=code.parent,
@@ -114,6 +114,31 @@ def test_a_step_of_your_own_goes_with_it(table, tmp_path):
         check=True,
     )
     assert told.stdout.split() == ["heat,y", "A,872"]
+    # also from inside a package, and beside another version of the same step
+    (tmp_path / "__init__.py").write_text("")
+    told = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                f"from {tmp_path.name}.out.{made.name} import {made.name} as f\n"
+                f"print(len(f({str(table)!r})))"
+            ),
+        ],
+        cwd=tmp_path.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert told.stdout.split() == ["1"]
+
+
+def test_what_was_changed_in_the_folder_is_noticed(table, tmp_path):
+    made = analysis(f'INPUT FROM readTable[path="{table}"]')
+    code = use.write_folder(made, tmp_path / "out", "1.5")
+    assert use.changed_since(code.parent) == []
+    code.write_text(code.read_text() + "# mine\n")
+    assert use.changed_since(code.parent) == [code.name]
 
 
 def test_a_workflow_that_starts_with_text_takes_one_text_or_several(tmp_path):

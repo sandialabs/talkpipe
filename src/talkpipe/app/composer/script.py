@@ -216,7 +216,8 @@ class _Writer:
                 if self.sample and entry.kind == "source":
                     anywhere = entry.name in _ENDS
                     text += f" | composerSample[n={self.sample}, anywhere={anywhere}]"
-                seen = f' | composerWatch[step="{entry.id}"]'
+                whole = ", whole=True" if entry.name == "readTable" else ""
+                seen = f' | composerWatch[step="{entry.id}"{whole}]'
             # a fork's comes after its closing parenthesis
             self._emit(text + (seen if entry.kind != "fork" else ""), depth, entry)
             if entry.kind == "fork":

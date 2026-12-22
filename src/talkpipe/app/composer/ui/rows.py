@@ -35,14 +35,16 @@ from talkpipe.app.composer.rows import (
     Row,
     Score,
     StepRows,
+    emptied,
     how_many,
     likely_answers,
     numbers_as_text,
+    rivals,
     score,
     some_not_numbers,
 )
 from talkpipe.app.composer.ui import theme
-from talkpipe.pipe.tables import result_columns
+from talkpipe.pipe.tables import is_number, result_columns
 
 NOT_RUN = (
     "Press <b>▶ Run</b> to see the rows before and after each step here. "
@@ -170,6 +172,8 @@ class CheckView(QWidget):
 
     #: The column with the right answers was chosen ("" for none).
     answer_chosen = Signal(str)
+    #: The column to compare with them was chosen.
+    given_chosen = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -179,7 +183,7 @@ class CheckView(QWidget):
             box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
             box.setMinimumContentsLength(12)
         self.answer.activated.connect(self._chosen)
-        self.given.activated.connect(lambda _: self._show())
+        self.given.activated.connect(self._given_chosen)
         self.result = QLabel()
         self.result.setObjectName("title")
         self.about = QLabel()
@@ -201,13 +205,15 @@ class CheckView(QWidget):
         self.score: Score | None = None
         #: Scores of the earlier runs of this session, the latest last.
         self.earlier: list[tuple[str, Score]] = []
-        self._label = ""
+        #: The column compared the last time at this step; "" for none yet.
+        self.wanted = ""
+        #: A model ran without the known answers being kept from it.
+        self.unguarded = False
 
     def show_rows(self, rows: Sequence[Row], answer: str, new: Sequence[str]) -> None:
         """Offer the rows' columns: ``new`` are the ones the step made, which
         is where an answer to check is most likely to be."""
-        given = self.given.currentText()
-        names = result_columns(rows)
+        names = [n for n in result_columns(rows) if n != answer]
         self.answer.clear()
         self.answer.addItem("choose a column…", "")
         for name in likely_answers(rows):
@@ -217,20 +223,27 @@ class CheckView(QWidget):
             self.answer.addItem(answer, answer)
         self.answer.setCurrentIndex(max(self.answer.findData(answer), 0))
         self.given.clear()
-        self.given.addItems([n for n in names if n != answer])
-        wanted = given if given in names else next(iter(new), "")
-        self.given.setCurrentIndex(max(self.given.findText(wanted), 0))
+        self.given.addItem("choose a column…", "")
+        for name in names:
+            self.given.addItem(name, name)
+        made = next((n for n in new if n in names), "")
+        wanted = self.wanted if self.wanted in names else made
+        self.given.setCurrentIndex(max(self.given.findData(wanted), 0))
         self._rows = rows
         self._show()
 
     def _chosen(self, _index: int) -> None:
         self.answer_chosen.emit(self.answer.currentData() or "")
 
+    def _given_chosen(self, _index: int) -> None:
+        self._show()
+        self.given_chosen.emit(self.given.currentData() or "")
+
     def _show(self) -> None:
         answer = self.answer.currentData() or ""
-        given = self.given.currentText()
+        given = self.given.currentData() or ""
         self.given.setEnabled(bool(answer))
-        self.score = score(self._rows, answer, given) if answer else None
+        self.score = score(self._rows, answer, given) if answer and given else None
         self.table.setVisible(self.score is not None)
         if self.score is None:
             self.result.setText("")
@@ -241,21 +254,39 @@ class CheckView(QWidget):
                 "only looks right."
                 if not answer
                 else f"'{answer}' is empty in every row."
+                if given
+                else "Now choose the column with the answers to compare."
             )
             return
         found = self.score
         self.result.setText(f"{found.text}.  {found.guess_text}")
         said = []
+        if self.unguarded:
+            said.append(
+                f"Run again: only then is it certain that no model was shown "
+                f"'{answer}'."
+            )
+        if found.of < found.rows:
+            said.append(
+                f"{how_many(found.rows - found.of)} without a known answer left out."
+            )
         if found.right <= found.guessing:
             said.append("This is no better than always giving the same answer.")
         if found.of < 30:
             said.append("With this few rows, one or two either way is chance.")
+        others = rivals(self._rows, answer, given)[:3]
+        said += [
+            f"On the same rows, '{other.column}': {other.text}." for other in others
+        ]
         if self.earlier:
-            said.append(
-                "Earlier: "
-                + "; ".join(f"{label}: {s.text}" for label, s in self.earlier[-4:])
-                + "."
-            )
+            told = []
+            for label, s in self.earlier[-4:]:
+                changed = found.against(s)
+                told.append(
+                    f"{label}, '{s.column}': {s.text}"
+                    + (f" ({changed})" if changed else "")
+                )
+            said.append("Earlier: " + "; ".join(told) + ".")
         said.append(
             f"The {how_many(len(found.wrong))} it got wrong:"
             if found.wrong
@@ -280,6 +311,8 @@ class RowsPane(QWidget):
     numbers_wanted = Signal(str)
     #: Run again from the selected step, with the rows already there.
     run_from_here = Signal()
+    #: The line under the column names was said to be units: leave it out.
+    units_found = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -317,7 +350,7 @@ class RowsPane(QWidget):
         self.note.setWordWrap(True)
         self.fix = QPushButton()
         self.fix.setObjectName("suggest")
-        self.fix.clicked.connect(lambda: self.numbers_wanted.emit(self._column))
+        self.fix.clicked.connect(self._mend)
         noted = QHBoxLayout()
         noted.addWidget(self.note, 1)
         noted.addWidget(self.fix)
@@ -336,12 +369,20 @@ class RowsPane(QWidget):
         layout.addLayout(noted)
         layout.addWidget(self.pages, 1)
         self.view = "After"
+        #: The step shown reads a table, so a line of units can be left out.
+        self.reads_table = False
         self._given: tuple[Any, ...] = ()
         self.show_step("", None, None)
 
     def show_view(self, name: str) -> None:
         self.view = name
         self._show(*self._given)
+
+    def _mend(self) -> None:
+        if self._column:
+            self.numbers_wanted.emit(self._column)
+        else:
+            self.units_found.emit()
 
     def show_step(
         self,
@@ -350,10 +391,12 @@ class RowsPane(QWidget):
         came_out: StepRows | None,
         answer: str = "",
         can_restart: str = "",
+        sample: str = "",
     ) -> None:
         """Show a step's rows. ``answer`` is the column with the right
-        answers, ``can_restart`` why a run cannot start here."""
-        self._given = (title, came_in, came_out, answer, can_restart)
+        answers, ``can_restart`` why a run cannot start here, ``sample`` what
+        to say when the run was of some of the rows only."""
+        self._given = (title, came_in, came_out, answer, can_restart, sample)
         self._show(*self._given)
 
     def _show(
@@ -363,6 +406,7 @@ class RowsPane(QWidget):
         came_out: StepRows | None,
         answer: str,
         can_restart: str,
+        sample: str,
     ) -> None:
         ran = came_out is not None or came_in is not None
         for name, button in self.buttons.items():
@@ -382,7 +426,9 @@ class RowsPane(QWidget):
         elif came_out is not None:
             text += f": {how_many(came_out.count)}"
         else:
-            text += ": not reached yet"
+            text += ": not run yet"
+        if sample and came_out is not None:
+            text += f' <span style="color:#6b7280">· {sample}</span>'
         if came_out is not None and came_out.stale:
             text += ' <span style="color:#6b7280">· from before your last change</span>'
         self.step.setText(text)
@@ -391,14 +437,16 @@ class RowsPane(QWidget):
         new = [n for n in now if old is not None and n not in old]
         if came_out is not None and came_out.failed:
             self._warn(f"This step stopped: {came_out.failed}", bad=True)
-        if self.view == "Check" and came_out is not None:
+        if self.view == "Check" and came_out is not None and not came_out.failed:
             self.check.show_rows(came_out.rows, answer, new)
             self.pages.setCurrentWidget(self.check)
             return
         shown = came_in if self.view == "Before" else came_out
         if shown is None or not shown.count:
             why = "The first step has nothing before it."
-            if shown is not None or self.view == "After":
+            if self.view != "Before" and came_out is None:
+                why = "This step has not run yet. Press <b>▶ Run</b>."
+            elif shown is not None or self.view != "Before":
                 why = "No rows came out of this step."
             self.empty.setText(why)
             self.pages.setCurrentWidget(self.empty)
@@ -409,7 +457,7 @@ class RowsPane(QWidget):
         table.show_rows(shown.rows, new=marks)
         self.pages.setCurrentWidget(table)
         if came_out is None or not came_out.failed:
-            self._look_for_trouble(shown)
+            self._look_for_trouble(shown, came_in)
 
     def _warn(self, text: str, bad: bool = False) -> None:
         self.note.setObjectName("issue" if bad else "warning")
@@ -417,7 +465,18 @@ class RowsPane(QWidget):
         self.note.setText(text)
         self.note.setVisible(True)
 
-    def _look_for_trouble(self, shown: StepRows) -> None:
+    def _look_for_trouble(self, shown: StepRows, came_in: StepRows | None) -> None:
+        self._column = ""
+        if came_in is not None and shown is not came_in:
+            column, gone = emptied(came_in.rows, shown.rows)
+            if gone:
+                self._warn(
+                    f"This step emptied '{column}' in {how_many(len(gone))}, where "
+                    "it was not a number: "
+                    + ", ".join(f"'{g[:40]}'" for g in dict.fromkeys(gone[:5]))
+                    + ". Those rows are left out of averages."
+                )
+                return
         texts = numbers_as_text(shown.rows)
         # an identifier is a number too: say it, do not insist
         if texts:
@@ -432,6 +491,15 @@ class RowsPane(QWidget):
         for name in shown.columns:
             odd = some_not_numbers(shown.rows, name)
             if odd:
+                first = shown.rows[0].get(name)
+                if self.reads_table and len(odd) == 1 and str(first) == odd[0]:
+                    self._warn(
+                        f"'{name}' has '{odd[0][:40]}' in the first row, which looks "
+                        "like a unit, so the whole column stayed text."
+                    )
+                    self.fix.setText("Leave out that line")
+                    self.fix.setVisible(True)
+                    return
                 self._warn(
                     f"'{name}' is nearly all numbers, but {how_many(len(odd))} "
                     f"hold something else, such as '{odd[0][:40]}', so the whole "
@@ -444,7 +512,12 @@ class RowsPane(QWidget):
         }
         most = max(blank, key=lambda n: blank[n], default="")
         if most and 0 < blank[most] < len(shown.rows):
+            numbers = any(is_number(row.get(most)) for row in shown.rows)
             self._warn(
-                f"'{most}' is empty in {how_many(blank[most])}. Empty cells are "
-                "left out of averages, not counted as zero."
+                f"'{most}' is empty in {how_many(blank[most])}."
+                + (
+                    " Empty cells are left out of averages, not counted as zero."
+                    if numbers
+                    else ""
+                )
             )

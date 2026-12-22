@@ -30,11 +30,13 @@ class NoPipeForm(Exception):
 class Imports:
     """The names the generated code imports, each under a name of its own."""
 
-    def __init__(self, beside: bool = False) -> None:
+    def __init__(self, beside: bool = False, package: str = "") -> None:
         self.names: dict[tuple[str, str], str] = {}
-        #: The files of the user's own components will lie beside the code:
-        #: import from them. ``files`` are the ones that takes.
+        #: The files of the user's own components will lie beside the code, in
+        #: the folder ``package`` when that is given: import from them.
+        #: ``files`` are the ones that takes.
         self.beside = beside
+        self.package = package
         self.files: list[Path] = []
 
     def name(self, module: str, attribute: str) -> str:
@@ -49,7 +51,11 @@ class Imports:
 
     def lines(self) -> list[str]:
         by_module: dict[str, list[str]] = {}
+        stems = {f.stem for f in self.files} if self.package else set()
+        self._from_files = {k: v for k, v in self.names.items() if k[0] in stems}
         for (module, attribute), local in self.names.items():
+            if module in stems:
+                continue
             by_module.setdefault(module, []).append(
                 attribute if local == attribute else f"{attribute} as {local}"
             )
@@ -61,7 +67,50 @@ class Imports:
                 f"from {module} import {', '.join(sorted(names))}"
             )
         # Python's own first, as a formatter would have them
-        return [*python, *([""] if python and others else []), *others]
+        return [*python, *([""] if python and others else []), *others, *self._own()]
+
+    def _own(self) -> list[str]:
+        """The imports from ``package``. It is found beside the file, whether
+        that is a program or part of a package itself."""
+        if not self.package or not self.files:
+            return []
+        lines = [
+            f"from {{}}{self.package}.{module} import "
+            + (attribute if local == attribute else f"{attribute} as {local}")
+            for (module, attribute), local in sorted(self._from_files.items())
+        ]
+        return [
+            "",
+            "try:  # the steps that go with this file, in the folder beside it",
+            *(f"    {line.format('.')}" for line in lines),
+            "except ImportError:",
+            *(f"    {line.format('')}" for line in lines),
+        ]
+
+
+def files_beside(file: Path) -> list[Path]:
+    """The Python files in the same folder that ``file`` imports, and the ones
+    those import."""
+    found: list[Path] = []
+    todo = [file]
+    while todo:
+        at = todo.pop()
+        try:
+            tree = ast.parse(at.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            continue
+        names = []
+        for statement in ast.walk(tree):
+            if isinstance(statement, ast.ImportFrom):
+                names.append(statement.module or "")
+            elif isinstance(statement, ast.Import):
+                names += [alias.name for alias in statement.names]
+        for name in names:
+            path = file.parent / f"{name}.py"
+            if name and path != file and path not in found and path.is_file():
+                found.append(path)
+                todo.append(path)
+    return found
 
 
 def _own_file(kind: str, name: str) -> Path | None:
@@ -93,6 +142,9 @@ def _location(node: Node, imports: Imports) -> tuple[str, str]:
             imports.files.append(own)
         return own.stem, name
     candidates = [(component.__module__, component.__qualname__)]
+    defined = getattr(component, "_original_func", None)
+    if defined is not None:
+        candidates.append((defined.__module__, defined.__name__))
     entry = found.list_entry_points().get(node.name, "")
     if ":" in entry:
         module, _, attribute = entry.partition(":")

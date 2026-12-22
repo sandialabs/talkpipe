@@ -3,6 +3,7 @@ your own, and out. No display, no model."""
 
 import csv
 import json
+import os
 import time
 import zipfile
 
@@ -260,7 +261,7 @@ def test_the_answers_are_counted_and_the_last_count_is_kept(window, tmp_path):
     assert "no better than always giving the same answer" in check.about.text()
     window.run()
     ran(window)
-    assert "run 1: 2 of 3 right" in check.about.text()
+    assert "run 1, 'mine': 2 of 3 right" in check.about.text()
 
 
 def test_what_is_not_ready_is_not_run(window, table):
@@ -402,10 +403,18 @@ def test_a_step_someone_sent_joins_the_users_own(window, tmp_path, monkeypatch):
     )
     window.workbench.open_sent(str(sent))
     assert "same" in window.my_steps
+    # a corrected version, in an answer with talk around it, takes its place
+    fixed = sent.read_text().replace("Nothing changes", "Still nothing")
+    answer = tmp_path / "answer.py"
+    answer.write_text(f"Here is the file:\n```python\n{fixed}```\nEnjoy!\n")
+    window.workbench.open_sent(str(answer))
+    assert "Still nothing" in window.my_steps["same"].read_text()
     told = []
     monkeypatch.setattr(QMessageBox, "information", lambda *a: told.append(a[2]))
-    window.workbench.open_sent(str(sent))
-    assert "already have a step called same" in told[0]
+    taken = tmp_path / "taken.py"
+    taken.write_text(sent.read_text().replace("same", "sortBy"))
+    window.workbench.open_sent(str(taken))
+    assert "already has a step called sortBy" in told[0]
     other = tmp_path / "other.py"
     other.write_text("x = 1\n")
     window.workbench.open_sent(str(other))
@@ -442,10 +451,10 @@ def test_the_copy_is_saved_tried_and_compared(strong, tmp_path):
     folder = settings.my_analyses_folder() / "strong_mean"
     assert {p.name for p in folder.glob("*.*")} >= {
         "strong_mean.py",
-        "strong_ones.py",
-        "strong_mean.script",
+        "strong_mean.tpflow",
         "READ ME.txt",
     }
+    assert (folder / "strong_mean_steps" / "strong_ones.py").exists()
     assert "strong_mean(" in dialog.snippet.toPlainText()
     assert str(folder) in dialog.command.text()
     assert not dialog.buttons["Serve it"].isEnabled()
@@ -457,6 +466,14 @@ def test_the_copy_is_saved_tried_and_compared(strong, tmp_path):
     assert "strong_mean/strong_mean.py" in names
     assert str(tmp_path) not in text  # neither the data nor where it is
     dialog.reject()
+
+    # whoever gets it can open the drawing, with the step it is made of
+    strong.my_steps["strong_ones"].unlink()
+    strong.reload_library()
+    strong.workbench.open_sent(str(tmp_path / "send.zip"))
+    assert "strong_ones" in strong.my_steps
+    head = by_name(strong, "readTable")
+    assert "path" not in head.params
 
 
 def test_a_copy_that_differs_says_so(strong):
@@ -530,3 +547,141 @@ def test_every_example_opens_and_has_its_file(window, index):
     answer = EXAMPLES[index].answer
     assert window.workflow.settings.get("answer", "") == answer
     assert not window.problems.count()
+
+
+# -- what three people ran into ----------------------------------------------------
+
+
+@pytest.fixture
+def labelled(window, tmp_path):
+    """Known answers, and a rule that tries to give them."""
+    path = tmp_path / "l.csv"
+    path.write_text("text,label\nab,A\nba,B\nac,B\nbc,\nad,A\n")
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{path}"] '
+        '| lambda[expression="item[\'text\'][0].upper()", set_as="by_rule"]'
+        '| lambda[expression="\'B\'", set_as="always"]',
+        True,
+    )
+    window.run()
+    ran(window)
+    return window
+
+
+def test_the_score_shown_is_the_score_kept(labelled):
+    window, bench = labelled, labelled.workbench
+    last = list(window.workflow.nodes)[-1]
+    window.scene.select(last)
+    bench.pane.show_view("Check")
+    check = bench.pane.check
+    check.answer.setCurrentIndex(check.answer.findData("label"))
+    check.answer.activated.emit(0)
+    assert check.given.currentData() == "always"  # the column this step added
+    assert "2 of 4" in check.result.text()
+    assert "1 row without a known answer left out" in check.about.text()
+    assert "by_rule" in check.about.text()  # the other way, on the same rows
+    line = list(window.workflow.nodes.values())
+    assert bench.checked_now(line).right == 2
+
+    check.given.setCurrentIndex(check.given.findData("by_rule"))
+    check.given.activated.emit(0)
+    assert bench.checked_now(line).right == 3
+    window.run()
+    ran(window)
+    assert [s.column for _, s in bench.bench().scores] == ["by_rule"]
+
+
+def test_a_model_inside_a_kept_step_is_guarded_too(window, tmp_path):
+    path = tmp_path / "l.csv"
+    path.write_text("text,label\na,A\nb,B\n")
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{path}"] '
+        '| classify[field="text", labels="A,B", set_as="by_model", model="m", '
+        'source="ollama"]',
+        True,
+    )
+    window.workbench.choose_answer("label")
+    guarded = window.workbench._probe(window.workflow)
+    assert guarded
+    window.workbench.keep()
+    window.workbench.dialog.name.setText("sorted_out")
+    window.workbench.dialog.accept()
+    node = by_name(window, "sorted_out")
+    assert [n.name for n in window.workbench.model_steps_in(node)] == ["classify"]
+    assert window.workbench._probe(window.workflow)
+
+
+def test_a_classified_column_never_replaces_the_answers(window, tmp_path):
+    path = tmp_path / "l.csv"
+    path.write_text("text,label\na,A\n")
+    window.workbench.start_with("readTable", {"path": str(path)})
+    ran(window)
+    head = by_name(window, "readTable")
+    node = window.scene.add_component("segment", "classify")
+    if window.workflow.feeder_of(node.id) is None:
+        window.workflow.connect(head.id, node.id)
+    node.params.pop("set_as", None)
+    assert window.workbench.sensible(node, {}) == {"set_as": "by_model_label"}
+
+
+def test_rows_are_old_once_the_file_of_a_step_changed(strong):
+    keep(strong)
+    strong.run()
+    ran(strong)
+    bench = strong.workbench
+    node = by_name(strong, "strong_ones")
+    assert not bench.bench().rows[node.id].stale
+    file = strong.my_steps["strong_ones"]
+    os.utime(file, (1, 1))
+    bench.refresh()
+    assert bench.bench().rows[node.id].stale
+
+
+def test_a_step_changed_outside_is_not_written_over(strong, monkeypatch):
+    keep(strong)
+    node = by_name(strong, "strong_ones")
+    file = strong.my_steps["strong_ones"]
+    strong.workbench.open_step(node.id)
+    file.write_text(file.read_text() + "\n# by hand\n")
+    told = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: told.append(a[2]))
+    assert not strong.workbench.save_step()
+    assert "changed outside the composer" in told[0]
+    assert "# by hand" in file.read_text()
+
+
+def test_an_emptied_value_is_named(window, tmp_path):
+    path = tmp_path / "n.csv"
+    path.write_text("y\n1\nslipped\n3\n")
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{path}"] '
+        '| asNumbers[columns="y", otherwise="blank"]',
+        True,
+    )
+    window.run()
+    ran(window)
+    window.scene.select(by_name(window, "asNumbers").id)
+    assert "'slipped'" in window.workbench.pane.note.text()
+
+
+def test_a_line_of_units_can_be_left_out_later(window, tmp_path):
+    path = tmp_path / "u.csv"
+    path.write_text("y\nMPa\n1\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n")
+    dialog = OpenTable(str(path))
+    assert dialog.units.isChecked()
+    assert dialog.settings() == {"skip": 1}
+    window.workbench.start_with("readTable", {"path": str(path)})
+    ran(window)
+    pane = window.workbench.pane
+    assert "looks like a unit" in pane.note.text()
+    pane.fix.click()
+    assert by_name(window, "readTable").params["skip"] == 1
+
+
+def test_a_setting_outside_its_choices_is_not_run(strong):
+    by_name(strong, "keepWhere").params["compare"] = "bigger"
+    strong._on_workflow_changed()
+    strong.run()
+    assert not strong.runner.is_running()
+    listed = [strong.problems.item(i).text() for i in range(strong.problems.count())]
+    assert any("compare is 'bigger'" in text for text in listed)

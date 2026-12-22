@@ -191,9 +191,12 @@ def _already_told(error: BaseException | None) -> bool:
 class Watch(core.AbstractSegment[Any, Any]):
     """Passes every item on, keeping a copy of it for the step ``step``."""
 
-    def __init__(self, step: str) -> None:
+    def __init__(self, step: str, whole: bool = False) -> None:
         super().__init__(process_metadata=True)  # signals pass through as well
         self.step = step
+        #: Take everything in before passing it on: a table that was read is
+        #: shown whole, also when a later step stops at its first row.
+        self.whole = whole
 
     def transform(self, input_iter: Iterable[Any]) -> Iterator[Any]:
         step = _step(self.step)
@@ -201,6 +204,13 @@ class Watch(core.AbstractSegment[Any, Any]):
             yield from input_iter
             return
         try:
+            if self.whole:
+                items = list(input_iter)
+                for item in items:
+                    if not core.is_metadata(item):
+                        step.take(item)
+                yield from items
+                return
             for item in input_iter:
                 if not core.is_metadata(item):
                     step.take(item)
@@ -284,7 +294,8 @@ def numbers_only(
 
 # -- does the answer reach the model? ------------------------------------------
 
-_MARK = "\u2063the answer\u2063"
+#: No letters, so that writing it large or small does not hide it.
+_MARK = "\u2063⁂8317⁂\u2063"
 
 
 class AnswerReachesModel(ValueError):

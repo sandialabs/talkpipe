@@ -8,10 +8,12 @@ where a file from an instrument goes wrong.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFrame,
@@ -31,11 +33,13 @@ from talkpipe.app.composer.rows import Row, how_many, some_not_numbers
 from talkpipe.app.composer.ui.rows import RowsTable
 from talkpipe.pipe.tables import (
     guess_header_row,
+    header_name,
     is_blank,
     is_number,
     raw_lines,
     read_table,
     result_columns,
+    units_under,
 )
 
 
@@ -155,6 +159,9 @@ class OpenTable(QDialog):
         ask.addStretch(1)
         self.ask = QWidget()
         self.ask.setLayout(ask)
+        self.units = QCheckBox()
+        self.units.setChecked(True)
+        self.units.toggled.connect(lambda _: self._read())
         self.said = QLabel()
         self.said.setWordWrap(True)
         self.said.setTextFormat(Qt.TextFormat.PlainText)
@@ -169,6 +176,7 @@ class OpenTable(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.ask)
         layout.addWidget(self.lines, 2)
+        layout.addWidget(self.units)
         layout.addWidget(QLabel("<b>It will be read like this:</b>"))
         layout.addWidget(self.table, 3)
         layout.addWidget(self.said)
@@ -193,10 +201,29 @@ class OpenTable(QDialog):
                 text = "" if value is None else str(value)
                 self.lines.setItem(at, column, QTableWidgetItem(text))
 
+    def settings(self) -> dict[str, Any]:
+        """The settings of the step that reads the table like this. Column
+        names below the first line are found by one of them, so that another
+        file with a line more above them is read as well."""
+        at, found = self.header.value(), dict[str, Any]()
+        if at > 1:
+            found["header_row"] = header_name(self.path, at) or at
+        if self._skip():
+            found["skip"] = 1
+        return found
+
+    def _skip(self) -> int:
+        return int(self.units.isVisibleTo(self) and self.units.isChecked())
+
     def _read(self) -> None:
         self.rows = []
+        at = self.header.value()
         try:
-            self.rows = read_table(self.path, self.header.value())
+            self.units.setVisible(units_under(self.path, at))
+            self.units.setText(
+                f"Line {at + 1} looks like units, not data: leave it out"
+            )
+            self.rows = read_table(self.path, at, skip=self._skip())
             self.problem = ""
         except (OSError, ValueError, ImportError) as e:
             self.problem = str(e)

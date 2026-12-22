@@ -17,6 +17,7 @@ from talkpipe.pipe.tables import (
     answers_agree,
     compareAnswers,
     is_blank,
+    is_number,
     result_columns,
     to_number,
 )
@@ -83,6 +84,8 @@ def some_not_numbers(rows: Sequence[Row], column: str) -> list[str]:
     """The entries that keep a column which is mostly numbers from being one."""
     full = [row[column] for row in rows if not is_blank(row.get(column))]
     texts = [v for v in full if isinstance(v, str)]
+    if not all(isinstance(v, str) or is_number(v) for v in full):
+        return []
     odd = [v for v in texts if to_number(v) is None]
     return odd if texts and len(odd) * 2 < len(full) else []
 
@@ -100,6 +103,8 @@ class Score:
     guessing: int
     #: Where in the rows the wrong ones are.
     wrong: tuple[int, ...] = ()
+    #: How many rows there were, those without a known answer included.
+    rows: int = 0
 
     @property
     def text(self) -> str:
@@ -108,6 +113,20 @@ class Score:
     @property
     def guess_text(self) -> str:
         return f"Always answering '{self.common}' would get {self.guessing}."
+
+    def against(self, earlier: Score) -> str:
+        """Which rows changed since a score of the same rows; empty when it
+        was of others."""
+        if (self.rows, self.answer, self.of) != (
+            earlier.rows,
+            earlier.answer,
+            earlier.of,
+        ):
+            return ""
+        now, then = set(self.wrong), set(earlier.wrong)
+        if now == then:
+            return ""
+        return f"{len(then - now)} now right, {len(now - then)} now wrong"
 
 
 def score(rows: Sequence[Row], answer: str, given: str) -> Score | None:
@@ -127,8 +146,47 @@ def score(rows: Sequence[Row], answer: str, given: str) -> Score | None:
     )
     common = str(guess["checked"]).removeprefix("always '").removesuffix("'")
     return Score(
-        given, answer, mine["right"], mine["of"], common, guess["right"], wrong
+        given,
+        answer,
+        mine["right"],
+        mine["of"],
+        common,
+        guess["right"],
+        wrong,
+        len(full),
     )
+
+
+def rivals(rows: Sequence[Row], answer: str, given: str) -> list[Score]:
+    """Other columns that answer the same question, and how they do: another
+    model's, or those of a rule."""
+    known = {str(r.get(answer)).strip().casefold() for r in rows}
+    found = []
+    for name in result_columns(rows):
+        said = {
+            str(r[name]).strip().casefold() for r in rows if not is_blank(r.get(name))
+        }
+        if name not in (answer, given) and said and len(said & known) * 2 > len(said):
+            made = score(rows, answer, name)
+            if made is not None:
+                found.append(made)
+    return found
+
+
+def emptied(before: Sequence[Row], after: Sequence[Row]) -> tuple[str, list[str]]:
+    """The first column in which a step left cells empty that were not, and
+    what was in them."""
+    if len(before) != len(after):
+        return "", []
+    for name in result_columns(before):
+        gone = [
+            str(old[name])
+            for old, new in zip(before, after, strict=True)
+            if not is_blank(old.get(name)) and name in new and is_blank(new[name])
+        ]
+        if gone:
+            return name, gone
+    return "", []
 
 
 def likely_answers(rows: Sequence[Row]) -> list[str]:

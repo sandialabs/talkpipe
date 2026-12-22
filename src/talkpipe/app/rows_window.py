@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import inspect
+import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -44,8 +45,20 @@ from talkpipe.app.composer.ui.rows import RowsTable
 from talkpipe.app.composer.watch import shown_row
 
 
+class _Notes(logging.Handler):
+    """What the steps warn about, for the person at the window."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.said: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.said.append(record.getMessage())
+
+
 class _Work(QThread):
-    done = Signal(object, str)
+    #: The rows, why it stopped, and what the steps warned about.
+    done = Signal(object, str, str)
 
     def __init__(
         self, function: RowsFunction, files: Sequence[str], options: dict[str, Any]
@@ -54,10 +67,16 @@ class _Work(QThread):
         self._work = (function, files, options)
 
     def run(self) -> None:
+        notes = _Notes()
+        logging.getLogger("talkpipe").addHandler(notes)
+        rows, problem = [], ""
         try:
-            self.done.emit(rows_of_files(*self._work), "")
+            rows = rows_of_files(*self._work)
         except Exception as e:  # whatever a step raises is shown in the window
-            self.done.emit([], describe_error(e))
+            problem = describe_error(e)
+        finally:
+            logging.getLogger("talkpipe").removeHandler(notes)
+        self.done.emit(rows, problem, ". ".join(notes.said))
 
 
 class RowsWindow(QWidget):
@@ -137,12 +156,13 @@ class RowsWindow(QWidget):
         self._work.done.connect(self._done)
         self._work.start()
 
-    def _done(self, rows: list[dict[str, Any]], problem: str) -> None:
+    def _done(self, rows: list[dict[str, Any]], problem: str, notes: str) -> None:
         self.result = rows
         self.go.setEnabled(True)
         self.save.setEnabled(bool(rows))
         self.table.show_rows([shown_row(row) for row in rows])
-        self.said.setText(f"Stopped: {problem}" if problem else how_many(len(rows)))
+        said = f"Stopped: {problem}" if problem else how_many(len(rows))
+        self.said.setText(f"{said}. {notes}" if notes else said)
 
     def save_to(self, path: str) -> None:
         with open(path, "w", newline="", encoding="utf-8") as f:

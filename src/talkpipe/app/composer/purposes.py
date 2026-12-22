@@ -68,7 +68,7 @@ _GROUPS: dict[str, dict[str, tuple[str, str]]] = {
         "describe": ("Describe the values", "statistics overview"),
         "compareAnswers": (
             "Compare with known answers",
-            "accuracy check test evaluate correct score validate benchmark",
+            "accuracy check test evaluate correct score validate benchmark baseline",
         ),
     },
     "Ask a language model": {

@@ -47,6 +47,9 @@ Row = dict[str, Any]
 #: File name endings ``read_table`` reads; anything else is taken for CSV.
 TABLE_SUFFIXES = (".csv", ".tsv", ".tab", ".jsonl", ".ndjson", ".json", ".xlsx")
 _NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+#: Digits in groups of three, as in 1,012 or 1,012,500.25.
+_GROUPED = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
+_COMMA = re.compile(r"[+-]?\d+,\d+")
 _MISSING = object()
 
 
@@ -90,6 +93,23 @@ def to_number(value: Any) -> int | float | None:
     return int(text) if digits.isdigit() else float(text)
 
 
+def has_comma(value: Any) -> bool:
+    """Whether a text would be a number if it was known what its comma means:
+    ``"1,012"`` is 1012 where it separates thousands, else 1.012."""
+    text = value.strip() if isinstance(value, str) else ""
+    return bool(_GROUPED.fullmatch(text) or _COMMA.fullmatch(text))
+
+
+def _without_comma(value: Any, comma: str) -> Any:
+    """The text with its comma read as ``comma`` says; else as it was."""
+    text = value.strip() if isinstance(value, str) else ""
+    if comma == "thousands" and _GROUPED.fullmatch(text):
+        return text.replace(",", "")
+    if comma == "decimal" and _COMMA.fullmatch(text):
+        return text.replace(",", ".")
+    return value
+
+
 def cell(row: Any, column: str) -> Any:
     """The value of ``column`` in a row. Raises ``ValueError``, naming the
     columns there are, when it has none called that."""
@@ -99,6 +119,11 @@ def cell(row: Any, column: str) -> Any:
     if value is _MISSING:
         names = columns_of(row)
         there = f" The columns are: {', '.join(names)}." if names else ""
+        if names and any(n.startswith("column ") for n in names):
+            there += (
+                " If those are not the column names, header_row says on which line "
+                "of the file they are."
+            )
         raise ValueError(f"There is no column '{column}'.{there}")
     return value
 
@@ -113,17 +138,22 @@ def columns_of(row: Any) -> list[str]:
 
 
 def _not_a_number(column: str, value: Any, doing: str) -> ValueError:
+    step = f'a "Read as numbers" step (asNumbers) with columns="{column}"'
+    if has_comma(value):
+        return ValueError(
+            f"'{column}' holds text: {value!r}. Put {step} before this one, and "
+            "set its comma to thousands or decimal."
+        )
     if to_number(value) is not None:
         return ValueError(
             f"'{column}' holds text, not numbers: {value!r} would be {doing} as "
-            f"text, where '872' comes after '1000'. Put an asNumbers step with "
-            f'columns="{column}" before this one.'
+            f"text, where '872' comes after '1000'. Put {step} before this one."
         )
     return ValueError(
         f"'{column}' has a value that is not a number: {value!r}, which cannot "
-        f"be {doing}. If the file has a line of units or notes, set header_row "
-        "where the table is read; to leave such values out, put an asNumbers "
-        f'step with columns="{column}" and otherwise="blank" before this one.'
+        f"be {doing}. If it is a unit on a line under the column names, set skip "
+        "to 1 where the table is opened. To leave such values out, put "
+        f'{step} and otherwise="blank" before this one.'
     )
 
 
@@ -204,6 +234,51 @@ def guess_header_row(path: str | Path, sheet: str = "") -> int:
     return 1
 
 
+def _header_line(grid: Sequence[Sequence[Any]], header_row: int | str) -> int:
+    """The line with the column names, counted from 1: ``header_row`` itself,
+    or the first line on which it stands."""
+    if isinstance(header_row, int) or header_row.strip().isdigit():
+        return int(header_row)
+    wanted = " ".join(header_row.split())
+    for number, line in enumerate(grid, 1):
+        if any(not is_blank(c) and " ".join(str(c).split()) == wanted for c in line):
+            return number
+    raise ValueError(
+        f"No line has '{wanted}' on it, which is how the line with the column names "
+        "is found. Set header_row to a column name this file has, or to the number "
+        "of the line."
+    )
+
+
+def header_name(path: str | Path, at: int, sheet: str = "") -> str:
+    """A column name on line ``at`` by which that line can be found; empty
+    when there is none."""
+    grid = raw_lines(path, sheet)
+    names = grid[at - 1] if at <= len(grid) else []
+    for name in names:
+        text = "" if is_blank(name) else " ".join(str(name).split())
+        if text and not text.isdigit() and _header_line(grid, text) == at:
+            return text
+    return ""
+
+
+def units_under(path: str | Path, header_row: int | str = 1, sheet: str = "") -> bool:
+    """Whether the line under the column names looks like units: text only,
+    in columns that hold numbers from the next line on."""
+    grid = raw_lines(path, sheet)
+    try:
+        at = _header_line(grid, header_row)
+    except ValueError:
+        return False
+    if len(grid) < at + 2:
+        return False
+    first, second = grid[at], grid[at + 1]
+    texts = [i for i, c in enumerate(first) if not is_blank(c)]
+    if not texts or any(to_number(first[i]) is not None for i in texts):
+        return False
+    return any(i < len(second) and to_number(second[i]) is not None for i in texts)
+
+
 def _header(cells: Sequence[Any], width: int) -> list[str]:
     names: list[str] = []
     for index in range(width):
@@ -234,7 +309,9 @@ def _typed(rows: list[Row]) -> list[Row]:
     return rows
 
 
-def read_table(path: str | Path, header_row: int = 1, sheet: str = "") -> list[Row]:
+def read_table(
+    path: str | Path, header_row: int | str = 1, sheet: str = "", skip: int = 0
+) -> list[Row]:
     """The rows of a CSV, TSV, JSON, JSON Lines or Excel file.
 
     See the ``readTable`` source, which emits them one by one.
@@ -252,15 +329,17 @@ def read_table(path: str | Path, header_row: int = 1, sheet: str = "") -> list[R
         )
         listed = found if isinstance(found, list) else [found]
         return [dict(r) if isinstance(r, dict) else {"value": r} for r in listed]
-    if header_row < 1:
-        raise ValueError("header_row counts lines from 1.")
     grid = _grid(file, sheet)
+    header_row = _header_line(grid, header_row)
+    if header_row < 1 or skip < 0:
+        raise ValueError("header_row counts lines from 1, and skip from 0.")
     if len(grid) < header_row:
         raise ValueError(
             f"{file.name} has {len(grid)} lines, so line {header_row} cannot hold "
             "the column names."
         )
-    lines = [line for line in grid[header_row:] if not all(map(is_blank, line))]
+    below = grid[header_row + skip :]
+    lines = [line for line in below if not all(map(is_blank, line))]
     width = max((len(line) for line in (grid[header_row - 1], *lines)), default=0)
     names = _header(grid[header_row - 1], width)
     return _typed(
@@ -276,9 +355,14 @@ def read_table(path: str | Path, header_row: int = 1, sheet: str = "") -> list[R
 def readTable(
     path: Annotated[PathStr, "The file: CSV, TSV, JSON, JSON Lines or Excel (.xlsx)"],
     header_row: Annotated[
-        int, "The line with the column names, counted from 1; what is above is left out"
+        int | str,
+        "The line with the column names: its number, counted from 1, or one of the "
+        "names, to find it in every file; what is above is left out",
     ] = 1,
     sheet: Annotated[str, "The sheet of an Excel file; empty: the first one"] = "",
+    skip: Annotated[
+        int, "How many lines under the column names to leave out, such as units"
+    ] = 0,
 ) -> Iterator[dict[str, Any]]:
     """Read a table from a file, one row at a time, each a dictionary by column name.
 
@@ -294,7 +378,7 @@ def readTable(
 
     Example: ``INPUT FROM readTable[path="tensile.csv"] | print``
     """
-    yield from read_table(path, header_row, sheet)
+    yield from read_table(path, header_row, sheet, skip)
 
 
 # -- keeping and changing rows ---------------------------------------------------
@@ -416,37 +500,56 @@ def asNumbers(
         "What to do with an entry that is not a number: stop the run, or leave "
         "the cell empty",
     ] = "stop",
+    comma: Annotated[
+        Literal["ask", "thousands", "decimal"],
+        "What a comma means: with thousands 1,012 is 1012, with decimal it is "
+        "1.012; with ask such an entry stops the run",
+    ] = "ask",
 ) -> Iterator[Any]:
     """Read text as numbers in the columns named, and pass every row on.
 
     An entry that is not a number stops the run and is named, unless
-    ``otherwise`` is ``blank``: the cell is then emptied, and how many were is
-    logged. Empty cells stay empty.
+    ``otherwise`` is ``blank``: the cell is then emptied, and which were is
+    logged. Empty cells stay empty. A number with a comma always stops the run
+    until ``comma`` says what it means, since it is a number.
 
     Example: ``| asNumbers[columns="Yield MPa,Elongation"]``
     """
     if otherwise not in ("stop", "blank"):
         raise ValueError(f"otherwise is {otherwise!r}. It can be stop or blank.")
+    if comma not in ("ask", "thousands", "decimal"):
+        raise ValueError(f"comma is {comma!r}. It can be ask, thousands or decimal.")
     names = _names(columns)
-    emptied: Counter[str] = Counter()
+    emptied: dict[str, list[str]] = {}
     for row in rows:
         for name in names:
             found = cell(row, name)
-            number = None if is_blank(found) else to_number(found)
+            text = _without_comma(found, comma)
+            number = None if is_blank(found) else to_number(text)
             if number is None and not is_blank(found):
+                if has_comma(found):
+                    raise ValueError(
+                        f"'{name}' has {found!r}. Set comma to thousands if it "
+                        "separates thousands, or to decimal if it is the decimal "
+                        "point."
+                    )
                 if otherwise == "stop":
                     raise ValueError(
                         f"'{name}' has {found!r}, which is not a number. Set "
                         "otherwise to blank to leave such cells empty."
                     )
-                emptied[name] += 1
+                emptied.setdefault(name, []).append(str(found))
             if isinstance(row, dict):
                 row[name] = number
             else:
                 setattr(row, name, number)
         yield row
-    for name, count in emptied.items():
-        logger.warning(f"asNumbers: {count} entries of '{name}' left empty")
+    for name, entries in emptied.items():
+        some = ", ".join(repr(e[:40]) for e in dict.fromkeys(entries[:5]))
+        more = " and more" if len(entries) > 5 else ""
+        logger.warning(
+            f"'{name}': {len(entries)} not a number and left empty: {some}{more}"
+        )
 
 
 @register_segment("sortBy")
@@ -487,6 +590,7 @@ def _p95(numbers: list[Any]) -> Any:
     return sorted(numbers)[max(0, math.ceil(0.95 * len(numbers)) - 1)]
 
 
+_ALSO = {"average": "mean", "std": "sd", "stdev": "sd", "standard deviation": "sd"}
 _STATS: dict[str, Callable[[list[Any]], Any]] = {
     "count": len,
     "sum": sum,
@@ -534,7 +638,7 @@ def summarizeBy(
     Example: ``| summarizeBy[by="heat treatment", value="Yield MPa"]``
     """
     groups = _names(by)
-    wanted = _names(stats)
+    wanted = [_ALSO.get(name.lower(), name) for name in _names(stats)]
     unknown = [name for name in wanted if name not in _STATS]
     if unknown:
         raise ValueError(
@@ -617,12 +721,14 @@ def compareAnswers(
 # -- outside a workflow -----------------------------------------------------------
 
 
-def as_rows(data: Any, header_row: int = 1, sheet: str = "") -> Iterator[Any]:
+def as_rows(
+    data: Any, header_row: int | str = 1, sheet: str = "", skip: int = 0
+) -> Iterator[Any]:
     """The rows of whatever holds a table: the path of a file, a pandas
     DataFrame, one row, or an iterable of rows (each copied, so that a step
     that adds a column leaves the caller's own rows alone)."""
     if isinstance(data, str | Path):
-        yield from read_table(data, header_row, sheet)
+        yield from read_table(data, header_row, sheet, skip)
     elif hasattr(data, "to_dict") and hasattr(data, "columns"):
         for row in data.to_dict("records"):
             yield {k: None if is_blank(v) else v for k, v in row.items()}

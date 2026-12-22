@@ -154,6 +154,9 @@ QPushButton#link { color: #1a73e8; border: none; background: transparent;
     padding: 2px; text-decoration: underline; }
 QToolButton#go { background: #1f9d55; color: #ffffff; font-weight: 600; }
 QToolButton#go:disabled { background: #b9c1c9; }
+QPushButton#primary { background: #1f9d55; color: #ffffff; font-weight: 600;
+    border-radius: 4px; padding: 7px 14px; }
+QPushButton#primary:disabled { background: #b9c1c9; }
 QPushButton#suggest { color: #14532d; background: #dcfce7; border: 1px solid #86d9a5;
     border-radius: 4px; padding: 5px 8px; text-align: left; }
 """

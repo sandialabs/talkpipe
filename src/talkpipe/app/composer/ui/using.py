@@ -34,14 +34,19 @@ from PySide6.QtWidgets import (
 
 from talkpipe.app.composer import __version__, settings
 from talkpipe.app.composer.keep import python_name
+from talkpipe.app.composer.model import Workflow
+from talkpipe.app.composer.pipe_form import files_beside
 from talkpipe.app.composer.purposes import title_of
 from talkpipe.app.composer.rows import Row
 from talkpipe.app.composer.ui.keep import SettingsTable, scrolled
 from talkpipe.app.composer.use import (
+    FILE_SOURCES,
     Analysis,
     CannotUse,
     analysis_code,
+    changed_since,
     compared,
+    defaults_of,
     new_folder,
     parts_of,
     settings_for,
@@ -103,7 +108,9 @@ class UseDialog(QDialog):
             column.addWidget(tick)
             self.ticks.append(tick)
         line = [p.node for p in self.parts]
-        offered = settings_for(line) if line else []
+        mine = window.my_steps
+        defaults = {n.id: defaults_of(n) for n in line if n.name in mine}
+        offered = settings_for(line, defaults) if line else []
         self.settings = SettingsTable(offered, line, ())
         self.settings.on_change(self._changed)
 
@@ -117,7 +124,7 @@ class UseDialog(QDialog):
         place.addWidget(self.where, 1)
         place.addWidget(change)
         self.save = QPushButton("Save it and try the copy")
-        self.save.setObjectName("suggest")
+        self.save.setObjectName("primary")
         self.save.setDefault(True)
         self.save.clicked.connect(self.save_it)
         self.verdict = QLabel()
@@ -286,8 +293,13 @@ class UseDialog(QDialog):
         """How the function is called, and the command for a terminal."""
         name = self.step_name() or "my_analysis"
         if self.refused or self.analysis is None:
-            script = (self.folder or self._folder()) / f"{name}.script"
-            return "", f'chatterlang_script --script "{script}"'
+            folder = self.folder or self._folder()
+            modules = "".join(
+                f' --load-module "{folder / Path(m).name}"'
+                for m in self.window_.workbench.modules_to_run()
+            )
+            script = folder / f"{name}.script"
+            return "", f'chatterlang_script --script "{script}"{modules}'
         passed = {"file": '"your_file.csv"', "items": '"some text"', "own": ""}[
             self.analysis.start
         ]
@@ -327,8 +339,10 @@ class UseDialog(QDialog):
         ids = {n.id for n in line}
         chosen = [s for s in self.settings.chosen() if s.step in ids]
         names = [s.name for s in chosen]
-        if len(set(names)) < len(names) or "data" in names:
-            raise CannotUse("Two settings have the same name, or one is called data.")
+        if "data" in names:
+            raise CannotUse(
+                "A setting cannot be called data: that is what it is given."
+            )
         analysis = Analysis(
             self.step_name(),
             self.about.text(),
@@ -336,6 +350,14 @@ class UseDialog(QDialog):
             chosen,
             bench.checked_now(line),
             str(line[0].params.get("path", "")),
+            list(
+                dict.fromkeys(
+                    f"{n.params['model']} ({n.params.get('source') or 'source not set'})"
+                    for step in line
+                    for n in bench.model_steps_in(step)
+                    if n is not step and n.params.get("model")
+                )
+            ),
         )
         analysis_code(analysis)  # raises when it has no Python form
         return analysis
@@ -373,18 +395,42 @@ class UseDialog(QDialog):
         if self.analysis is not None:
             code = write_folder(self.analysis, folder, __version__, mine)
         folder.mkdir(parents=True, exist_ok=True)
+        drawing = self.window_.workflow.to_dict()
+        if not mine:  # what is sent does not say where the file was
+            drawing = Workflow.from_dict(drawing).to_dict()
+            for node in drawing["nodes"]:
+                if node["name"] in FILE_SOURCES:
+                    node["params"].pop("path", None)
+        (folder / f"{name}.tpflow").write_text(
+            json.dumps(drawing, indent=2), encoding="utf-8"
+        )
+        if code is not None:
+            return code
         text = self.window_.script.text
         nodes = self.window_.workflow.chains()[0]
         if nodes[-1].kind == "segment" and nodes[-1].name != "print":
             text += "\n| print"  # which is how the command shows anything
         (folder / f"{name}.script").write_text(text + "\n", encoding="utf-8")
-        for file in self.window_.workbench.modules_to_run():
-            if not (folder / Path(file).name).exists():
+        for module in self.window_.workbench.modules_to_run():
+            for file in (Path(module), *files_beside(Path(module))):
                 shutil.copy(file, folder)
         return code
 
     def save_it(self) -> None:
         folder, name = self._folder(), self.about.text().strip()
+        changed = changed_since(folder)
+        if (
+            changed
+            and self.window_.confirm_discard
+            and not self.window_.workbench._agreed(
+                "Changed since it was saved",
+                f"{', '.join(changed)} in {folder} was changed after the composer "
+                "wrote it. Saving again undoes that. To keep both, cancel and give "
+                "this one another name.",
+                "Write over it",
+            )
+        ):
+            return
         if name != self.window_.workflow.settings.get("about", ""):
             self.window_._save_setting("about", name)
         try:
@@ -489,12 +535,10 @@ class UseDialog(QDialog):
         name = self.step_name()
         with tempfile.TemporaryDirectory() as scratch:
             self._write(Path(scratch) / name, mine=False)
-            # the script names the file of this computer: it stays here
-            (Path(scratch) / name / f"{name}.script").unlink()
             shutil.make_archive(str(path.with_suffix("")), "zip", scratch, name)
-        self._say(
-            f"Made {path.with_suffix('.zip').name}. Your data is not in it.", "good"
-        )
+        typed = self.parts[0].node.name == "echo"
+        data = "The text you typed is" if typed else "Your data is not"
+        self._say(f"Made {path.with_suffix('.zip').name}. {data} in it.", "good")
 
     def done(self, result: int) -> None:
         self.patience.stop()

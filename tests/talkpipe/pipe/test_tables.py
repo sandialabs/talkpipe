@@ -14,11 +14,14 @@ from talkpipe.pipe.tables import (
     asNumbers,
     compareAnswers,
     guess_header_row,
+    header_name,
     keepWhere,
+    read_table,
     readTable,
     sortBy,
     summarizeBy,
     to_number,
+    units_under,
 )
 
 TENSILE = """Instron 5985
@@ -163,7 +166,7 @@ def test_text_is_never_ordered_against_a_number():
     with pytest.raises(ValueError, match="asNumbers") as told:
         kept([{"y": "872"}], compare=">", value=1000)
     assert "'872' comes after '1000'" in str(told.value)
-    with pytest.raises(ValueError, match="header_row"):
+    with pytest.raises(ValueError, match="set skip"):
         kept([{"y": "MPa"}], compare=">", value=1000)
     with pytest.raises(ValueError, match="holds numbers"):
         kept([{"y": 872}], compare=">", value="high")
@@ -220,7 +223,7 @@ def test_as_numbers_stops_at_what_is_not_one_or_leaves_it_empty(caplog):
         list(asNumbers(columns="y")([dict(r) for r in rows]))
     out = list(asNumbers(columns="y", otherwise="blank")(rows))
     assert [r["y"] for r in out] == [872, None, None]
-    assert "1 entries of 'y' left empty" in caplog.text
+    assert "'y': 1 not a number and left empty: 'n/a'" in caplog.text
 
 
 def test_sorting_puts_blanks_last_either_way():
@@ -354,3 +357,39 @@ def test_a_result_that_is_no_row_is_one_column():
     out = io.StringIO()
     write_rows(["a", {"b": 1}], out)
     assert out.getvalue().splitlines() == ["result,b", "a,", ",1"]
+
+
+def test_a_number_with_a_comma_is_never_emptied():
+    rows = [{"y": "1,012"}]
+    with pytest.raises(ValueError, match="Set comma to thousands"):
+        list(asNumbers(columns="y", otherwise="blank")(rows))
+    assert list(asNumbers(columns="y", comma="thousands")([{"y": "1,012"}])) == [
+        {"y": 1012}
+    ]
+    assert list(asNumbers(columns="y", comma="decimal")([{"y": "1,012"}])) == [
+        {"y": 1.012}
+    ]
+
+
+def test_a_line_of_units_is_noticed_and_can_be_left_out(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("Machine 7\nheat,yield\n,MPa\nA,872\n")
+    assert units_under(path, 2)
+    assert not units_under(path, 3)
+    assert read_table(path, 2, skip=1) == [{"heat": "A", "yield": 872}]
+
+
+def test_the_header_is_found_by_a_column_name(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("Machine 7\nheat,yield\nA,872\n")
+    assert header_name(path, 2) == "heat"
+    path.write_text("Machine 7\noperator,yield\nheat,yield\nA,872\n")
+    assert read_table(path, "heat") == [{"heat": "A", "yield": 872}]
+    with pytest.raises(ValueError, match="No line has 'cast' on it"):
+        read_table(path, "cast")
+
+
+def test_the_usual_names_of_a_statistic_are_known():
+    rows = [{"y": 1}, {"y": 3}]
+    (found,) = summarizeBy(value="y", stats="average,std")(rows)
+    assert found == {"mean": 2, "sd": pytest.approx(2**0.5), "blanks": 0}

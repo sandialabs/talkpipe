@@ -125,19 +125,52 @@ def test_what_cannot_be_drawn_says_why(line, old, new, why):
     assert why in read_step(text.replace(old, new)).not_drawn
 
 
-def test_a_kept_step_inside_another_is_written_out_in_full(line, loaded):
-    path = loaded(kept(line), "strong")
+def test_a_kept_step_inside_another_is_imported_from_its_file(line, loaded, tmp_path):
+    loaded(kept(line), "strong")
     workflow = workflow_from_script('| strong[limit=990] | sortBy[column="mean"]')
-    text = write_step(
-        "ranked", "", steps_to_keep(workflow, workflow.nodes), kept={"strong": path}
-    )
-    assert "from strong" not in text
-    assert "value=990" in text
-    assert [n.name for n in read_step(text).workflow.nodes.values()] == [
-        "keepWhere",
-        "summarizeBy",
+    text = write_step("ranked", "", steps_to_keep(workflow, workflow.nodes))
+    assert "import strong" in text
+    assert "keepWhere" not in text
+    assert [n.name for n in read_step(text, tmp_path).workflow.nodes.values()] == [
+        "strong",
         "sortBy",
     ]
+    with pytest.raises(CannotKeep):  # it cannot be made of itself
+        write_step("strong", "", steps_to_keep(workflow, workflow.nodes))
+
+
+def test_what_was_written_by_hand_survives_a_save(line):
+    text = kept(line, examples=ROWS)
+    text = text.replace(
+        "@register_segment",
+        "# mine: do not lose\n\n\ndef helper():\n    return 1\n\n\n@register_segment",
+        1,
+    )
+    step = read_step(text)
+    next(iter(step.workflow.nodes.values())).params["value"] = 500
+    limit = step.settings[0]
+    limit.value = 500
+    again = write_step(
+        "strong", step.about, list(step.workflow.nodes.values()), [limit], into=text
+    )
+    assert "# mine: do not lose" in again
+    assert "def helper():" in again
+    assert "= 500," in again
+    assert read_step(again).examples == ROWS
+
+
+def test_two_steps_may_share_one_setting_when_it_is_the_same_for_both():
+    workflow = workflow_from_script("| firstN[n=2] | firstN[n=2]")
+    line = steps_to_keep(workflow, workflow.nodes)
+    settings = settings_offered(line)
+    for setting in settings:
+        setting.name = "many"
+    text = write_step("few", "", line, settings)
+    assert text.count("many: Annotated[int") == 1
+    assert len(read_step(text).settings) == 2  # one for each step it goes to
+    settings[1].value = 3
+    with pytest.raises(CannotKeep, match="Two settings are called many"):
+        write_step("few", "", line, settings)
 
 
 def test_what_cannot_be_kept_is_refused_with_a_reason():

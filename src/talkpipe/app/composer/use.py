@@ -8,17 +8,34 @@ composer.
 
 from __future__ import annotations
 
+import hashlib
+import inspect
+import json
+import re
 import stat
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from talkpipe.app.composer.keep import Checked, Setting, settings_offered
+from talkpipe.app.composer.keep import (
+    CannotKeep,
+    Checked,
+    Setting,
+    one_each,
+    settings_offered,
+    without_examples,
+)
 from talkpipe.app.composer.model import Node, Workflow
-from talkpipe.app.composer.pipe_form import Imports, NoPipeForm, call_text, literal
+from talkpipe.app.composer.pipe_form import (
+    Imports,
+    NoPipeForm,
+    call_text,
+    files_beside,
+    literal,
+)
 from talkpipe.app.composer.purposes import title_of
 from talkpipe.app.composer.rows import Row
 from talkpipe.app.composer.script import Reference
@@ -108,6 +125,8 @@ class Analysis:
     checked: Checked | None = None
     #: The file it was built on.
     data: str = ""
+    #: The language models that steps of the user's own ask, inside them.
+    inner_models: list[str] = field(default_factory=list)
 
     @property
     def start(self) -> Start:
@@ -121,7 +140,7 @@ class Analysis:
             for n in self.line
             if n.params.get("model")
         ]
-        return list(dict.fromkeys(found))
+        return list(dict.fromkeys([*found, *self.inner_models]))
 
 
 def with_models(line: Iterable[Node], model_steps: Iterable[str]) -> list[Node]:
@@ -143,10 +162,16 @@ def with_models(line: Iterable[Node], model_steps: Iterable[str]) -> list[Node]:
     return found
 
 
-def settings_for(line: Sequence[Node]) -> list[Setting]:
+def settings_for(
+    line: Sequence[Node], defaults: Mapping[str, Mapping[str, Any]] | None = None
+) -> list[Setting]:
     """The settings a caller could be given. How the file is read is always
-    among them, the file itself never: it is what the function is given."""
-    return [s for s in settings_offered(line) if not _is_path(s, line)]
+    among them, the file itself never: it is what the function is given.
+    ``defaults`` are settings, by step, that have a value without being set."""
+    whole = [
+        replace(n, params={**(defaults or {}).get(n.id, {}), **n.params}) for n in line
+    ]
+    return [s for s in settings_offered(whole) if not _is_path(s, line)]
 
 
 def _is_path(setting: Setting, line: Sequence[Node]) -> bool:
@@ -155,10 +180,16 @@ def _is_path(setting: Setting, line: Sequence[Node]) -> bool:
 
 def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
     """The Python file, and the files of the user's own steps it imports,
-    which must lie beside it."""
-    name, line = analysis.name, analysis.line
-    start = analysis.start
-    imports = Imports(beside=True)
+    which must lie in the folder ``<name>_steps`` beside it."""
+    name, start = analysis.name, analysis.start
+    # a setting that was left at its default is given to the step as well
+    chosen: dict[str, dict[str, Any]] = {}
+    for setting in analysis.settings:
+        chosen.setdefault(setting.step, {})[setting.param] = setting.value
+    line = [
+        replace(n, params={**n.params, **chosen.get(n.id, {})}) for n in analysis.line
+    ]
+    imports = Imports(beside=True, package=f"{name}_steps")
     imports.name("typing", "Any")
     if any(isinstance(v, Reference) for n in line for v in n.params.values()):
         raise CannotUse(
@@ -195,15 +226,18 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
         "own": "",
     }[start]
     parameters = [] if start == "own" else ["data: Any"]
+    try:
+        settings = one_each(analysis.settings)
+    except CannotKeep as e:
+        raise CannotUse(str(e)) from None
     parameters += [
-        f"{s.name}: {type(s.value).__name__} = {literal(s.value)}"
-        for s in analysis.settings
+        f"{s.name}: {type(s.value).__name__} = {literal(s.value)}" for s in settings
     ]
     about = analysis.about.strip().replace("\\", "\\\\").replace('"""', "'''")
     said = [about or f"{title_of(name).capitalize()}."]
     if takes:
         said.append(f"    ``data`` is {takes}. Returns the rows of the result.")
-    said += [f"    {s.name}: {s.about}" for s in analysis.settings if s.about]
+    said += [f"    {s.name}: {s.about}" for s in settings if s.about]
     if calls:
         steps = "    steps = (\n        " + "\n        | ".join(calls) + "\n    )\n"
         steps += f"    return list(steps({rows}))\n"
@@ -312,12 +346,81 @@ def write_folder(
     folder.mkdir(parents=True, exist_ok=True)
     code = folder / f"{analysis.name}.py"
     code.write_text(text, encoding="utf-8")
-    for file in files:
-        (folder / file.name).write_bytes(file.read_bytes())
+    if files:
+        write_own_steps(files, folder / f"{analysis.name}_steps", examples=mine)
     (folder / "READ ME.txt").write_text(page_text(analysis, version), encoding="utf-8")
     if analysis.start == "file":
         write_launchers(analysis.name, folder, sys.executable if mine else "")
+    note_written(folder)
     return code
+
+
+def defaults_of(node: Node) -> dict[str, Any]:
+    """The settings of a step that have a value without being set."""
+    from talkpipe.chatterlang import registry
+
+    component = registry.segment_registry.all.get(node.name)
+    made = getattr(component, "_original_func", None)
+    if made is None:
+        return {}
+    return {
+        name: p.default
+        for name, p in inspect.signature(made).parameters.items()
+        if isinstance(p.default, int | float | str) and p.default != ""
+    }
+
+
+def own_step(text: str) -> str:
+    """The file of a step taken out with an analysis, as it is written in the
+    user's own folder."""
+    return re.sub(r"(?m)^(\s*from )\.(\w+ import )", r"\1\2", text)
+
+
+def write_own_steps(
+    files: Iterable[Path], folder: Path, examples: bool = True
+) -> list[Path]:
+    """Copy the user's own steps, and the ones those use, into a package of
+    their own. Two analyses in one program then each have the version they
+    were made with. Without ``examples``, the rows kept in them stay behind."""
+    every = list(
+        dict.fromkeys(f for file in files for f in (file, *files_beside(file)))
+    )
+    beside = "|".join(re.escape(f.stem) for f in every)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "__init__.py").write_text("", encoding="utf-8")
+    for file in every:
+        text = file.read_text(encoding="utf-8")
+        text = text if examples else without_examples(text)
+        text = re.sub(rf"(?m)^(\s*from )({beside})( import )", r"\1.\2\3", text)
+        (folder / file.name).write_text(text, encoding="utf-8")
+    return every
+
+
+#: What the composer wrote into a folder, to see what was changed since.
+_RECORD = ".composer.json"
+
+
+def _marks(folder: Path) -> dict[str, str]:
+    return {
+        str(f.relative_to(folder)): hashlib.sha256(f.read_bytes()).hexdigest()
+        for f in sorted(folder.rglob("*.py"))
+    }
+
+
+def note_written(folder: Path) -> None:
+    (folder / _RECORD).write_text(json.dumps(_marks(folder)), encoding="utf-8")
+
+
+def changed_since(folder: Path) -> list[str]:
+    """The Python files in ``folder`` that somebody changed after the composer
+    wrote them, and that writing it again would undo."""
+    if not folder.is_dir():
+        return []
+    try:
+        record = json.loads((folder / _RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = {}
+    return [name for name, mark in _marks(folder).items() if record.get(name) != mark]
 
 
 def write_launchers(name: str, folder: Path, python: str = "") -> list[Path]:

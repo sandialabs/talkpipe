@@ -302,6 +302,8 @@ class NodeItem(QGraphicsObject):
         emits, tone = self.rows, theme.MUTED_COLOUR
         if self.rows and self.stale:
             emits += " · before your change"
+        elif self.rows == "stopped":
+            tone = theme.FIT_COLOURS["no"]
         elif self.rows:
             tone = theme.FIT_COLOURS["yes"]
         if self.severity == "error":

@@ -10,6 +10,7 @@ import contextlib
 import inspect
 import json
 import logging
+import sys
 import time
 import typing
 import warnings
@@ -22,6 +23,7 @@ from typing import Any, Literal
 import talkpipe
 from talkpipe import catalog
 from talkpipe.app.composer.model import Kind
+from talkpipe.app.composer.pipe_form import files_beside
 from talkpipe.app.composer.script import protect_config_keys
 from talkpipe.chatterlang.compiler import remove_comments
 from talkpipe.chatterlang.inference import infer_script
@@ -591,6 +593,11 @@ def _load(module: Module, key: str) -> None:
     # .all imports every installed component first, so that one this file
     # replaces is there to be replaced, and to be put back
     before = {kind: found.all for kind, found in registries.items()}
+    # the files beside it that it imports: as they are now, and each one's
+    # components stay its own
+    beside = {f.stem for f in files_beside(Path(key))}
+    for stem in beside:
+        sys.modules.pop(stem, None)
     try:
         load_module_file(fname=key, fail_on_missing=True)
     except Exception as e:  # whatever the module's own code raises
@@ -603,7 +610,9 @@ def _load(module: Module, key: str) -> None:
         for name, cls in found.all.items():
             if before[kind].get(name) is cls:
                 continue
-            if module.error:  # registered before the file failed: undo it
+            made = getattr(cls, "_original_func", cls).__module__
+            # registered before the file failed, or by a file beside it: undo it
+            if module.error or made in beside:
                 found.remove(name)
                 if name in before[kind]:
                     found.register(before[kind][name], name)

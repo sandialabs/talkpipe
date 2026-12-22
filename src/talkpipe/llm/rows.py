@@ -26,7 +26,7 @@ from talkpipe.pipe.signature import (
     as_type,
     need,
 )
-from talkpipe.pipe.tables import _names, cell, is_blank
+from talkpipe.pipe.tables import _names, cell, columns_of, is_blank
 from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 from talkpipe.util.data_manipulation import assign_property, extract_property
 
@@ -107,6 +107,11 @@ class Classify(LLMPrompt):
         unlabelled = 0
         for item in input_iter:
             text = cell(item, str(self.field))
+            if str(self.set_as) in columns_of(item):
+                raise ValueError(
+                    f"There is already a column '{self.set_as}', which the answers "
+                    "would replace. Set set_as to another name."
+                )
             label = None
             if not is_blank(text):
                 label = self._label(self.chat.execute(str(text)))

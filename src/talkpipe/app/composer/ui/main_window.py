@@ -92,7 +92,7 @@ from talkpipe.app.composer.ui.modules import (
 )
 from talkpipe.app.composer.ui.palette import Palette, suggestion_text
 from talkpipe.app.composer.ui.using import UseDialog
-from talkpipe.app.composer.ui.workbench import A_FEW, Workbench
+from talkpipe.app.composer.ui.workbench import A_FEW, Workbench, bad_choices
 
 FILE_FILTER = "talkpipe workflows (*.tpflow);;All files (*)"
 OPEN_FILTER = (
@@ -1519,6 +1519,7 @@ class MainWindow(QMainWindow):
                 "step's parameters."
                 for name in missing
             )
+            notes.extend(bad_choices(node, component))
             if component.out_of_sync:
                 notes.append(
                     f"{Path(component.module).name} no longer loads, so this "

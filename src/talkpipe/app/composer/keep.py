@@ -27,14 +27,23 @@ import hashlib
 import json
 import keyword
 import re
+import tokenize
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from importlib import import_module
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
+from talkpipe.app.composer.components import modules
 from talkpipe.app.composer.model import Node, Workflow
-from talkpipe.app.composer.pipe_form import Imports, NoPipeForm, call_text, literal
+from talkpipe.app.composer.pipe_form import (
+    Imports,
+    NoPipeForm,
+    call_text,
+    files_beside,
+    literal,
+)
 from talkpipe.app.composer.purposes import title_of
 from talkpipe.app.composer.script import Reference
 
@@ -130,30 +139,6 @@ def steps_to_keep(workflow: Workflow, chosen: Iterable[str]) -> list[Node]:
     return line
 
 
-def _expanded(line: Sequence[Node], kept: dict[str, Path]) -> list[Node]:
-    """``line`` with the steps of a kept step in place of it, so that a file
-    works wherever it is copied to."""
-    found: list[Node] = []
-    for node in line:
-        if node.name not in kept:
-            found.append(node)
-            continue
-        inner = read_step(kept[node.name].read_text(encoding="utf-8"))
-        if inner.not_drawn:
-            raise CannotKeep(
-                f"{title_of(node.name)} has been changed in code ({inner.not_drawn}), "
-                "so it cannot go inside another step."
-            )
-        for setting in inner.settings:
-            if setting.name in node.params:
-                target = inner.workflow.nodes[setting.step]
-                target.params[setting.param] = node.params[setting.name]
-        found += [
-            replace(n, id=f"{node.id}.{n.id}") for n in inner.workflow.nodes.values()
-        ]
-    return found
-
-
 def write_step(
     name: str,
     about: str,
@@ -161,13 +146,16 @@ def write_step(
     settings: Sequence[Setting] = (),
     examples: Sequence[dict[str, Any]] = (),
     checked: Checked | None = None,
-    kept: dict[str, Path] | None = None,
     gives: str = "Any",
+    into: str = "",
 ) -> str:
-    """The Python file of a step of the user's own. ``kept`` are the files of
-    the steps kept before, for one that is among the steps; ``gives`` is the
-    type of what it passes on, which tells what can follow it."""
-    imports = Imports()
+    """The Python file of a step of the user's own. ``gives`` is the type of
+    what it passes on, which tells what can follow it. Steps of the user's own
+    among ``line`` are imported from their files, which lie beside this one.
+
+    ``into`` is the file as it is now: only what the drawing stands for is
+    written anew in it, and everything else in it stays."""
+    imports = Imports(beside=True)
     imports.name("collections.abc", "Iterable")
     imports.name("collections.abc", "Iterator")
     imports.name("typing", "Any")
@@ -176,7 +164,7 @@ def write_step(
     if settings:
         imports.name("typing", "Annotated")
     calls = []
-    for node in _expanded(line, kept or {}):
+    for node in line:
         own = {s.param: s.name for s in settings if s.step == node.id}
         if any(isinstance(v, Reference) for v in node.params.values()):
             raise CannotKeep(
@@ -187,6 +175,7 @@ def write_step(
             calls.append(call_text(node, imports, own))
         except NoPipeForm as e:
             raise CannotKeep(f"It cannot be written as Python: {e}.") from e
+    settings = one_each(settings)
     parameters = "".join(
         f"    {s.name}: Annotated[{type(s.value).__name__}, "
         f"{literal(s.about or s.param)}] = {literal(s.value)},\n"
@@ -209,33 +198,173 @@ def write_step(
         f'    """{said}"""\n'
         f"    steps = (\n        {body}\n    )\n    yield from steps(items)\n"
     )
-    if examples:
+    for file in imports.files:
+        if name in (file.stem, *(f.stem for f in files_beside(file))):
+            raise CannotKeep(f"{title_of(file.stem)} uses {title_of(name)} itself.")
+    folder = imports.files[0].parent if imports.files else None
+    if into:
+        text = _merged(into, text)
+    elif examples:
         rows = ",\n    ".join(literal(row) for row in examples)
         text += f"\n\n#: Rows to try it on.\nEXAMPLES = [\n    {rows},\n]\n"
     if checked is not None:
         # one done before the last change keeps the mark of what was checked
-        mark = checked.fingerprint or fingerprint(text)
-        checked = replace(checked, fingerprint=mark)
-        rows = ",\n    ".join(
-            f"{literal(k)}: {literal(v)}" for k, v in vars(checked).items()
-        )
-        text += (
-            "\n\n#: How it did when it was last checked. The fingerprint is of the\n"
-            "#: function above: when they differ, it has not been checked since.\n"
-            f"CHECKED = {{\n    {rows},\n}}\n"
-        )
+        mark = checked.fingerprint or fingerprint(text, folder)
+        text = _with_checked(text, replace(checked, fingerprint=mark))
     return text
 
 
-def fingerprint(text: str) -> str:
+def one_each(settings: Sequence[Setting]) -> list[Setting]:
+    """The settings by name. Several steps may share one, if it is the same
+    for all of them; raises :class:`CannotKeep` when it is not."""
+    found: dict[str, Setting] = {}
+    for setting in settings:
+        first = found.setdefault(setting.name, setting)
+        if first.value != setting.value:
+            raise CannotKeep(
+                f"Two settings are called {setting.name}, and one is "
+                f"{first.value!r}, the other {setting.value!r}."
+            )
+        if setting.about and not first.about:
+            found[setting.name] = setting
+    return list(found.values())
+
+
+def _with_checked(text: str, checked: Checked) -> str:
+    rows = ",\n    ".join(
+        f"{literal(k)}: {literal(v)}" for k, v in vars(checked).items()
+    )
+    said = f"CHECKED = {{\n    {rows},\n}}\n"
+    for statement in ast.parse(text).body:
+        if isinstance(statement, ast.Assign) and ast.unparse(statement.targets[0]) == (
+            "CHECKED"
+        ):
+            return _spliced(text, [(statement.lineno, statement.end_lineno, said)])
+    return (
+        text + "\n\n#: How it did when it was last checked. The fingerprint is of the\n"
+        "#: function above and the steps it uses: when they differ, it has not been\n"
+        f"#: checked since.\n{said}"
+    )
+
+
+def _spliced(text: str, changes: Sequence[tuple[int, int | None, str]]) -> str:
+    """``text`` with lines from-to (counted from 1, both included) replaced."""
+    lines = text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    for start, end, new in sorted(changes, reverse=True):
+        lines[start - 1 : end or start] = [new]
+    return "".join(lines)
+
+
+def _merged(old: str, new: str) -> str:
+    """The file ``old`` with what the drawing stands for taken from ``new``:
+    the settings, the line of steps, and the imports those need."""
+    trees = ast.parse(old), ast.parse(new)
+    functions = [_function(tree) for tree in trees]
+    was, now = functions
+    if was is None or now is None:  # nothing in it to keep
+        return new
+    lines = new.splitlines(keepends=True)
+    changes: list[tuple[int, int | None, str]] = []
+    for find in (_signature, _steps):
+        start, end = find(was)
+        first, last = find(now)
+        changes.append((start, end, "".join(lines[first - 1 : last])))
+        for token in tokenize.generate_tokens(StringIO(old).readline):
+            if token.type == tokenize.COMMENT and start <= token.start[0] <= end:
+                raise CannotKeep(
+                    f'The file has a note between its steps ("{token.string}"), '
+                    "which saving the drawing would delete. Move the note above "
+                    "the line that starts with steps =, or change the file itself."
+                )
+    needed, there = _imported(trees[1]), _imported(trees[0])
+    missing = [name for name in needed if name not in there]
+    # an import that only the old line of steps needed goes with it
+    used = {n.id for n in ast.walk(was) if isinstance(n, ast.Name)}
+    text = _spliced(old, changes)
+    tree = ast.parse(text)
+    still = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    changes, last_import = [], 0
+    for statement in tree.body:
+        if isinstance(statement, ast.Import | ast.ImportFrom):
+            last_import = statement.end_lineno or statement.lineno
+        if isinstance(statement, ast.ImportFrom):
+            names = [
+                a
+                for a in statement.names
+                if (local := a.asname or a.name) in still or local not in used
+            ]
+            if len(names) < len(statement.names):
+                left = ast.unparse(
+                    ast.ImportFrom(statement.module, names, statement.level)
+                )
+                changes.append(
+                    (
+                        statement.lineno,
+                        statement.end_lineno,
+                        f"{left}\n" if names else "",
+                    )
+                )
+    if missing:
+        added = "".join(
+            f"from {module} import {name}{f' as {local}' if local != name else ''}\n"
+            for module, name, local in missing
+        )
+        at = last_import + 1
+        kept_line = [*text.splitlines(keepends=True), "\n"][at - 1]
+        changes.append((at, at, added + kept_line))
+    return _spliced(text, changes)
+
+
+def without_examples(text: str) -> str:
+    """The file of a step without the rows of the user's kept in it."""
+    for statement in ast.parse(text).body:
+        if isinstance(statement, ast.Assign) and ast.unparse(statement.targets[0]) == (
+            "EXAMPLES"
+        ):
+            return _spliced(
+                text, [(statement.lineno, statement.end_lineno, "EXAMPLES = []\n")]
+            )
+    return text
+
+
+def _signature(function: ast.FunctionDef) -> tuple[int, int]:
+    return function.lineno, function.body[0].lineno - 1
+
+
+def _steps(function: ast.FunctionDef) -> tuple[int, int]:
+    for statement in function.body:
+        if isinstance(statement, ast.Assign):
+            return statement.lineno, statement.end_lineno or statement.lineno
+    raise CannotKeep("Its file has been changed: open the step again.")
+
+
+def _imported(tree: ast.Module) -> list[tuple[str, str, str]]:
+    return [
+        (statement.module or "", alias.name, alias.asname or alias.name)
+        for statement in tree.body
+        if isinstance(statement, ast.ImportFrom)
+        for alias in statement.names
+    ]
+
+
+def fingerprint(text: str, folder: Path | None = None) -> str:
     """What identifies the function a step's file defines: its steps, settings
-    and their defaults, whatever its layout and documentation."""
-    function = _function(ast.parse(text))
+    and their defaults, whatever its layout and documentation; and the steps
+    of the user's own in ``folder`` that it uses."""
+    tree = ast.parse(text)
+    function = _function(tree)
     if function is None:
         return ""
     if ast.get_docstring(function) is not None:
         function.body = function.body[1:]
-    return hashlib.sha256(ast.dump(function).encode()).hexdigest()[:12]
+    whole = ast.dump(function)
+    for module in sorted({m for m, _, _ in _imported(tree)}) if folder else ():
+        file = folder / f"{module}.py" if folder else Path()
+        if module and file.is_file():
+            whole += file.read_text(encoding="utf-8")
+    return hashlib.sha256(whole.encode()).hexdigest()[:12]
 
 
 def _function(tree: ast.Module) -> ast.FunctionDef | None:
@@ -257,7 +386,16 @@ def _registered(module: str, attribute: str) -> str:
     """The name in ChatterLang of the segment ``module.attribute``."""
     from talkpipe.chatterlang import registry
 
-    component = getattr(import_module(module), attribute, None)
+    for own in modules():  # the user's own are loaded under another name
+        if Path(own.path).stem == module:
+            for (kind, name), found in own.provides.items():
+                made = getattr(found, "_original_func", found)
+                if kind == "segment" and made.__name__ == attribute:
+                    return name
+    try:
+        component = getattr(import_module(module), attribute, None)
+    except ImportError:
+        raise _NotDrawn(f"it uses {module}, which is not loaded") from None
     for name, found in registry.segment_registry.all.items():
         if found is component:
             return str(name)
@@ -332,8 +470,8 @@ def _draw(function: ast.FunctionDef, tree: ast.Module, step: KeptStep) -> None:
         previous = node
 
 
-def read_step(text: str) -> KeptStep:
-    """A kept step from its file. ``not_drawn`` says why when the code no
+def read_step(text: str, folder: Path | None = None) -> KeptStep:
+    """A kept step from its file, which lies in ``folder``. ``not_drawn`` says why when the code no
     longer is a line of steps; its name and documentation are read anyway."""
     try:
         tree = ast.parse(text)
@@ -362,7 +500,7 @@ def read_step(text: str) -> KeptStep:
                 except TypeError:
                     continue
     if step.checked is not None:
-        step.changed = step.checked.fingerprint != fingerprint(text)
+        step.changed = step.checked.fingerprint != fingerprint(text, folder)
     try:
         _draw(function, tree, step)
     except (_NotDrawn, ImportError) as e:

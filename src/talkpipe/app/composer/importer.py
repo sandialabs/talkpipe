@@ -202,6 +202,13 @@ def script_in(text: str) -> str:
     return text  # its own error is the one to show
 
 
+def python_in(text: str) -> str:
+    """The Python file with a step in an answer that has more around it;
+    ``text`` itself when it has none."""
+    blocks = [m.group(1) for m in _FENCED.finditer(text) if "@segment" in m.group(1)]
+    return blocks[0] if blocks else text
+
+
 def add_script(workflow: Workflow, text: str) -> list[Node]:
     """Add the pipelines and loops of ChatterLang ``text`` to ``workflow``,
     below what is there.

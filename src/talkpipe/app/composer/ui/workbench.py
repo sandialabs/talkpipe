@@ -8,9 +8,12 @@ here works on the tab in front unless it is given one.
 
 from __future__ import annotations
 
+import contextlib
+import html
 import json
 import pickle  # nosec B403 - items written for this window's own runs
 import shutil
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -37,9 +40,9 @@ from PySide6.QtWidgets import (
 )
 
 from talkpipe.app.composer import purposes, settings
-from talkpipe.app.composer.components import Component
+from talkpipe.app.composer.components import Component, module_for
 from talkpipe.app.composer.examples import EXAMPLES
-from talkpipe.app.composer.importer import workflow_from_script
+from talkpipe.app.composer.importer import python_in, workflow_from_script
 from talkpipe.app.composer.keep import (
     CannotKeep,
     Checked,
@@ -54,9 +57,17 @@ from talkpipe.app.composer.keep import (
     write_step,
 )
 from talkpipe.app.composer.model import Loop, Node, Workflow, WorkflowError
+from talkpipe.app.composer.pipe_form import files_beside
 from talkpipe.app.composer.purposes import title_of
-from talkpipe.app.composer.rows import Score, StepRows, how_many, numbers_as_text
+from talkpipe.app.composer.rows import (
+    Score,
+    StepRows,
+    how_many,
+    numbers_as_text,
+    score,
+)
 from talkpipe.app.composer.script import (
+    Reference,
     can_run_from,
     probe_script,
     script_from,
@@ -68,7 +79,9 @@ from talkpipe.app.composer.ui.environment import save_to_file
 from talkpipe.app.composer.ui.keep import KeepDialog
 from talkpipe.app.composer.ui.rows import RowsPane
 from talkpipe.app.composer.ui.start import OpenTable, StartPage, TextToPaste
+from talkpipe.app.composer.use import new_folder, own_step, with_models
 from talkpipe.app.composer.watch import shown_row
+from talkpipe.pipe.tables import read_table, result_columns
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 
@@ -77,7 +90,8 @@ if TYPE_CHECKING:
 
 DATA_FILTER = "Tables (*.csv *.tsv *.xlsx *.json *.jsonl *.ndjson);;All files (*)"
 SENT_FILTER = (
-    "Steps and analyses (*.py *.tpflow *.tpproject *.tpgroup *.script);;All files (*)"
+    "Steps and analyses "
+    "(*.py *.tpflow *.tpproject *.tpgroup *.script *.zip);;All files (*)"
 )
 #: How many rows "Try a few rows" takes.
 A_FEW = 20
@@ -92,8 +106,10 @@ class Bench:
     """What the workbench knows about one tab."""
 
     rows: dict[str, StepRows] = field(default_factory=dict)
-    #: The step last checked against known answers, and how it did.
-    checked: tuple[str, Score] | None = None
+    #: By step, the column of its answers that is compared with known ones.
+    given: dict[str, str] = field(default_factory=dict)
+    #: The column of known answers that the last run kept from the models.
+    guarded: str = ""
     #: How the earlier runs of this session did, the latest last.
     scores: list[tuple[str, Score]] = field(default_factory=list)
     runs: int = 0
@@ -104,6 +120,8 @@ class Bench:
     #: The step of the user's own that is open here, and its file.
     kept: KeptStep | None = None
     file: Path | None = None
+    #: That file as it was when it was opened or saved here.
+    text: str = ""
     #: Keeping the steps was offered and declined, for these steps.
     declined: tuple[str, ...] = ()
     #: The empty canvas was asked for.
@@ -152,7 +170,9 @@ class Workbench:
         self.pane = RowsPane()
         self.pane.numbers_wanted.connect(self.read_as_numbers)
         self.pane.run_from_here.connect(self.run_from_selected)
+        self.pane.units_found.connect(self.leave_out_units)
         self.pane.check.answer_chosen.connect(self.choose_answer)
+        self.pane.check.given_chosen.connect(self.choose_given)
         self.banner = Banner()
         self._benches: dict[Any, Bench] = {}
         #: The dialog last opened, kept alive while it is on screen.
@@ -226,10 +246,7 @@ class Workbench:
         dialog = OpenTable(path, self.window)
 
         def accepted() -> None:
-            params: dict[str, Any] = {"path": path}
-            if dialog.header.value() != 1:
-                params["header_row"] = dialog.header.value()
-            self.start_with("readTable", params)
+            self.start_with("readTable", {"path": path, **dialog.settings()})
 
         dialog.accepted.connect(accepted)
         self._open(dialog)
@@ -269,41 +286,111 @@ class Workbench:
                 if not window._pristine():
                     window.new_tab()
                 window.import_script(text)
+            elif path.suffix == ".zip":
+                self._unpack(path)
             elif path.suffix == ".py":
-                self.take_in(path)
+                drawing = path.with_suffix(".tpflow")
+                if drawing.is_file():  # an analysis taken out with Use it…
+                    self.open_analysis(drawing)
+                else:
+                    self.take_in(path)
+            elif path.suffix == ".tpflow":
+                self.open_analysis(path)
             else:
                 window.open_recent(name)
         except (OSError, UnicodeDecodeError, WorkflowError) as e:
             QMessageBox.warning(window, "Could not open", str(e))
 
+    def _unpack(self, path: Path) -> None:
+        """Open an analysis someone sent as a .zip."""
+        with zipfile.ZipFile(path) as sent:
+            drawings = [n for n in sent.namelist() if n.endswith(".tpflow")]
+            if not drawings:
+                raise WorkflowError(f"There is no analysis in {path.name}.")
+            folder = new_folder(settings.my_analyses_folder(), path.stem)
+            if folder.exists():
+                raise WorkflowError(
+                    f"{folder} is there already. Open the analysis in it, or rename "
+                    "the .zip to have both."
+                )
+            sent.extractall(folder)  # which keeps to the folder, whatever is named
+        self.open_analysis(folder / drawings[0])
+
+    def open_analysis(self, path: Path) -> None:
+        """Open a drawing, first taking in the steps that came with it."""
+        window = self.window
+        for file in sorted(path.with_name(f"{path.stem}_steps").glob("*.py")):
+            text = own_step(file.read_text(encoding="utf-8"))
+            mine = settings.my_steps_folder() / file.name
+            if file.name == "__init__.py" or mine.exists():
+                continue
+            self.take_text(text, file.name)
+        window.open_recent(str(path))
+
     def take_in(self, path: Path) -> None:
         """Copy a step someone sent into the folder of the user's own."""
+        self.take_text(path.read_text(encoding="utf-8"), path.name)
+
+    def take_text(self, text: str, called: str = "The text") -> None:
+        """Take in a step from its Python code, also when there is talk around
+        it, as in an AI assistant's answer."""
         window = self.window
-        step = read_step(path.read_text(encoding="utf-8"))
+        text = python_in(text)
+        step = read_step(text)
         if not step.name:
             QMessageBox.information(
                 window,
                 "Not a step",
-                f"{path.name} does not define a step: {step.not_drawn}. If it is an "
+                f"{called} does not define a step: {step.not_drawn}. If it is an "
                 "analysis someone made with Use it…, it runs on its own: "
                 "double-click the file named after it in its folder.",
             )
             return
-        if step.name in self.taken_names():
+        folder = settings.my_steps_folder()
+        file = folder / f"{step.name}.py"
+        if step.name in self.taken_names() - {p.stem for p in folder.glob("*.py")}:
             QMessageBox.information(
                 window,
                 "There is one already",
-                f"You already have a step called {step.name}. Rename one of them "
-                "to have both.",
+                f"talkpipe already has a step called {step.name}. Rename this one: "
+                "the name is in its register_segment line and after def.",
             )
             return
-        if not window._may_load("step", [str(path)]):
+        works = step.name in window.my_steps  # one that failed can be mended
+        if file.exists() and works and file.read_text(encoding="utf-8") != text:
+            users = self.users_of(step.name)
+            if window.confirm_discard and not self._agreed(
+                "You have one of that name",
+                f"You already have a step called {title_of(step.name)}"
+                + (f", used by {', '.join(users)}" if users else "")
+                + ". Replace it with this one?",
+                "Replace it",
+            ):
+                return
+        if not window._may_load("step", [called]) or not self._write(step.name, text):
             return
-        folder = settings.my_steps_folder()
-        folder.mkdir(parents=True, exist_ok=True)
-        shutil.copy(path, folder / f"{step.name}.py")
         window.reload_library()
+        module = module_for(str(file))
+        if module is not None and module.error:
+            QMessageBox.warning(
+                window,
+                "It does not work yet",
+                f"{title_of(step.name)} could not be loaded: {module.error}\n\nGive "
+                "this message to whoever wrote it, or to your AI assistant, and open "
+                "the corrected version here: it takes this one's place.",
+            )
+            return
         window._say(f"{title_of(step.name)} is now under My steps, on the left.")
+
+    def _agreed(self, title: str, question: str, yes: str) -> bool:
+        box = QMessageBox(self.window)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(title)
+        box.setText(question)
+        agree = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is agree
 
     # -- running -----------------------------------------------------------
 
@@ -334,9 +421,10 @@ class Workbench:
                 typed = window.input_box.toPlainText()
                 # an empty box is no items, not one empty item
                 stdin = typed + "\n" if typed.strip() else ""
-        if bench.checked is not None:
-            bench.scores.append((f"run {bench.runs}", bench.checked[1]))
-            bench.checked = None
+        last = self._last_score()
+        if last is not None:
+            some = f", {how_many(last.rows)} tried" if bench.sampled else ""
+            bench.scores.append((f"run {bench.runs}{some}", last))
         bench.runs += 1
         for node_id in script.order:
             bench.rows.pop(node_id, None)
@@ -347,12 +435,14 @@ class Workbench:
         window.tabs.setCurrentWidget(
             window.run_panel if window.has_prompt() or stdin == "" else self.pane
         )
+        probe = self._probe(workflow)
+        bench.guarded = str(workflow.settings.get("answer", "")) if probe else ""
         window.runner.run(
             text,
             stdin,
             modules=self.modules_to_run(),
             environment=answers,
-            probe=self._probe(workflow),
+            probe=probe,
         )
         if stdin == "":
             window.tab.printed = True  # the silence is explained here
@@ -363,30 +453,96 @@ class Workbench:
             )
         self.refresh()
 
-    @staticmethod
-    def _written(workflow: Workflow, node_id: str) -> str:
+    def _written(self, workflow: Workflow, node_id: str) -> str:
         """Everything that decides what a step passes on, to know when the
-        rows kept of it are from before a change."""
-        return script_up_to(workflow, node_id) if node_id in workflow.nodes else ""
+        rows kept of it are from before a change: the steps up to it, and the
+        files of the user's own among them."""
+        if node_id not in workflow.nodes:
+            return ""
+        files: set[Path] = set()
+        for at in workflow.path_to(node_id):
+            component = self.window.component_for(workflow.nodes[at])
+            if component is not None and component.module:
+                own = Path(component.module)
+                files |= {own, *files_beside(own)}
+        marks = [f"{f}@{f.stat().st_mtime_ns}" for f in sorted(files) if f.is_file()]
+        return "\n".join([script_up_to(workflow, node_id), *marks])
 
     def _probe(self, workflow: Workflow) -> str:
         """What makes sure that no model is told the right answer."""
         answer = workflow.settings.get("answer")
         if not answer:
             return ""
-        found = [probe_script(workflow, i, str(answer)) for i in self.model_steps()]
+        opened = self._opened_up(workflow)
+        found = [
+            probe_script(opened, i, str(answer))
+            for i, node in opened.nodes.items()
+            if self._is_model_step(node)
+        ]
         return ";\n".join(text for text in found if text)
+
+    def _is_model_step(self, node: Node) -> bool:
+        component = self.window.component_for(node)
+        return component is not None and any(
+            p.configured_by == TALKPIPE_MODEL_NAME for p in component.params
+        )
+
+    def _inside(self, node: Node) -> KeptStep | None:
+        """What is in a step of the user's own, with its settings as they are
+        on ``node``; None for any other step, and one with no drawing."""
+        file = self.window.my_steps.get(node.name)
+        if file is None or node.kind != "segment":
+            return None
+        try:
+            step = read_step(file.read_text(encoding="utf-8"), file.parent)
+        except (OSError, UnicodeDecodeError):
+            return None
+        for setting in step.settings:
+            if setting.name in node.params:
+                inner = step.workflow.nodes[setting.step]
+                inner.params[setting.param] = node.params[setting.name]
+        return None if step.not_drawn else step
+
+    def model_steps_in(self, node: Node) -> list[Node]:
+        """The steps that ask a language model: the step itself, or those
+        inside a step of the user's own."""
+        if self._is_model_step(node):
+            return [node]
+        step = self._inside(node)
+        inner = step.workflow.nodes.values() if step is not None else ()
+        return [found for n in inner for found in self.model_steps_in(n)]
+
+    def _opened_up(self, workflow: Workflow) -> Workflow:
+        """``workflow`` with what is inside the user's own steps in place of
+        them, where a model is asked in there."""
+        opened = Workflow.from_dict(workflow.to_dict())
+        while True:
+            for node in list(opened.nodes.values()):
+                if self._is_model_step(node) or not self.model_steps_in(node):
+                    continue
+                step = self._inside(node)
+                if step is None:
+                    continue
+                before = opened.inputs_of(node.id)
+                after = opened.outputs_of(node.id)
+                opened.remove(node.id)
+                for inner in step.workflow.nodes.values():
+                    added = opened.add(inner.name, "segment")
+                    added.params = inner.params
+                    for end in before:
+                        opened.connect(end, added.id)
+                    before = [added.id]
+                for start in after:
+                    opened.connect(before[0], start)
+                break
+            else:
+                return opened
 
     def model_steps(self) -> list[str]:
         """The steps that ask a language model."""
-        found = []
-        for node in self.window.workflow.nodes.values():
-            component = self.window.component_for(node)
-            if component is not None and any(
-                p.configured_by == TALKPIPE_MODEL_NAME for p in component.params
-            ):
-                found.append(node.id)
-        return found
+        return [
+            n.id for n in self.window.workflow.nodes.values() if self._is_model_step(n)
+        ]
 
     def _needs_model(self, then: Callable[[], None]) -> bool:
         """Ask which model to use, when a step has none set and the settings
@@ -431,7 +587,9 @@ class Workbench:
         wrong = {
             node_id: item
             for node_id, item in window.scene.items_by_id.items()
-            if item.missing or window.component_for(item.node) is None
+            if item.missing
+            or window.component_for(item.node) is None
+            or bad_choices(item.node, window.component_for(item.node))
         }
         if wrong:
             first = next(iter(wrong))
@@ -464,11 +622,19 @@ class Workbench:
         used = {n.name for n in self.window.workflow.nodes.values()}
         mine = {str(p): name for name, p in self.window.my_steps.items()}
         folder = settings.my_steps_folder()
-        return [
+        wanted = [
             path
             for path in self.window.all_modules()
             if Path(path).parent != folder or mine.get(path) in used
         ]
+        # a step that another one uses is loaded by that one
+        inside = {
+            str(f)
+            for path in wanted
+            for f in files_beside(Path(path))
+            if str(f) != path
+        }
+        return [path for path in wanted if path not in inside]
 
     def cannot_start(self, node_id: str) -> str:
         """Why a run cannot start at a step; empty when it can."""
@@ -570,18 +736,25 @@ class Workbench:
         if node is None or isinstance(node, Loop):
             self.pane.show_step("", None, None)
             return
-        self.pane.check.earlier = bench.scores
+        workflow = self.window.workflow
+        answer = str(workflow.settings.get("answer", ""))
+        check = self.pane.check
+        check.earlier = bench.scores
+        self.pane.reads_table = node.name == "readTable"
+        check.wanted = bench.given.get(node.id, "")
+        check.unguarded = bench.guarded != answer and any(
+            self.model_steps_in(workflow.nodes[i]) for i in workflow.path_to(node.id)
+        )
         self.pane.show_step(
             title_of(node.name, node.kind),
             self._rows_before(node),
             bench.rows.get(node.id),
-            str(self.window.workflow.settings.get("answer", "")),
+            answer,
             self.cannot_start(node.id),
+            f"tried on {A_FEW} rows picked at random" if bench.sampled else "",
         )
         if self.pane.view == "Check" and self.pane.check.score is not None:
-            rows = bench.rows.get(node.id)
-            if rows is not None and not rows.stale:
-                bench.checked = (node.id, self.pane.check.score)
+            bench.given[node.id] = self.pane.check.score.column
 
     def columns_before(self, node_id: str) -> list[str]:
         """The columns of the rows a step is given: the nearest rows seen
@@ -589,6 +762,15 @@ class Workbench:
         workflow, bench = self.window.workflow, self.bench()
         added: list[str] = []
         at = workflow.feeder_of(node_id)
+        head = workflow.nodes.get(at or "")
+        if (
+            head is not None
+            and head.name == "readTable"
+            and ((seen := bench.rows.get(head.id)) is None or seen.stale)
+        ):
+            # not run since it was changed: the file says what it has
+            with contextlib.suppress(OSError, ValueError, ImportError, TypeError):
+                return list(result_columns(read_table(**head.params)))
         while at and at not in bench.rows:
             if set_as := workflow.nodes[at].params.get("set_as"):
                 added.append(str(set_as))
@@ -598,6 +780,50 @@ class Workbench:
 
     def choose_answer(self, column: str) -> None:
         self.window._save_setting("answer", column)
+        self.refresh()
+
+    def choose_given(self, column: str) -> None:
+        node = self.window.scene.selected_node()
+        if node is not None:
+            self.bench().given[node.id] = column
+
+    def score_at(self, node_id: str, stale: bool = False) -> Score | None:
+        """How a step's answers compare with the known ones, in the rows of
+        the last run: the one count that is shown, remembered and kept."""
+        bench, workflow = self.bench(), self.window.workflow
+        rows, node = bench.rows.get(node_id), workflow.nodes.get(node_id)
+        answer = str(workflow.settings.get("answer", ""))
+        if not answer or node is None or rows is None or rows.failed:
+            return None
+        if rows.stale and not stale:
+            return None
+        given = bench.given.get(node_id, "")
+        if given not in rows.columns:
+            given = ""
+        if not given and self.model_steps_in(node):
+            before = self._rows_before(node)
+            old = before.columns if before is not None else []
+            given = next((c for c in rows.columns if c not in old), "")
+        if not given or given == answer:
+            return None
+        return score(rows.rows, answer, given)
+
+    def _last_score(self) -> Score | None:
+        """The score of the last step that has one, of the run before."""
+        for node_id in reversed(list(self.bench().rows)):
+            found = self.score_at(node_id, stale=True)
+            if found is not None:
+                return found
+        return None
+
+    def leave_out_units(self) -> None:
+        """Leave out the line under the column names where the table is read."""
+        window = self.window
+        head = window.workflow.chains()[0][0]
+        head.params["skip"] = int(head.params.get("skip") or 0) + 1
+        window._shown_node = None
+        window._on_workflow_changed()
+        window._say("The line under the column names is left out now. Press ▶ Run.")
 
     def read_as_numbers(self, column: str) -> None:
         """Add the step that reads a column as numbers, where the rows on
@@ -643,7 +869,7 @@ class Workbench:
         if file is None:
             return ""
         try:
-            step = read_step(file.read_text(encoding="utf-8"))
+            step = read_step(file.read_text(encoding="utf-8"), file.parent)
         except (OSError, UnicodeDecodeError):
             return ""
         said = "Double-click it on the canvas to look inside."
@@ -657,23 +883,22 @@ class Workbench:
 
     def checked_now(self, line: list[Node]) -> Checked | None:
         """The last check, if it was of one of the steps ``line``."""
-        bench, window = self.bench(), self.window
-        if bench.checked is None:
-            return None
-        node_id, score = bench.checked
-        if node_id not in {n.id for n in line}:
+        window = self.window
+        scores = (self.score_at(n.id) for n in reversed(line))
+        found = next((s for s in scores if s is not None), None)
+        if found is None or self.bench().sampled:
             return None
         head = window.workflow.chains()[0][0]
         data = Path(str(head.params.get("path", ""))).name or "rows given by hand"
         models = {
             str(n.params.get("model") or get_config().get(TALKPIPE_MODEL_NAME) or "")
-            for n in line
-            if n.id in self.model_steps()
+            for step in line
+            for n in self.model_steps_in(step)
         }
         return Checked(
-            score.right,
-            score.of,
-            score.guessing,
+            found.right,
+            found.of,
+            found.guessing,
             data,
             date.today().isoformat(),
             ", ".join(sorted(models - {""})),
@@ -699,21 +924,26 @@ class Workbench:
             QMessageBox.information(window, "Keep as a step", str(e))
             return
         checked = self.checked_now(line)
+        # a step that asks a model works elsewhere too: it names the model
+        line_ = with_models(line, self.model_steps())
         before = self._rows_before(line[0])
         samples = [r for r in (before.rows[:3] if before else []) if "value" not in r]
 
-        emitted = window.scene.items_by_id[line[-1].id].emits or ""
-        gives = "dict[str, Any]" if emitted.startswith("dict[") else "Any"
+        # a step that adds a column to a table's rows passes on such rows
+        feeder = window.workflow.feeder_of(line[0].id)
+        ends = [window.emits_of(i) or "" for i in (line[-1].id, feeder) if i]
+        rows_out = ends[0].startswith("dict[") or (
+            ends[0].startswith("an item {") and ends[-1].startswith("dict[")
+        )
+        gives = "dict[str, Any]" if rows_out else "Any"
 
         def write(name: str, about: str, chosen: list[Setting], examples: bool) -> str:
             rows = samples if examples else []
-            return write_step(
-                name, about, line, chosen, rows, checked, window.my_steps, gives
-            )
+            return write_step(name, about, line_, chosen, rows, checked, gives)
 
         dialog = KeepDialog(
             line,
-            settings_offered(line),
+            settings_offered(line_),
             write,
             self.taken_names(),
             samples,
@@ -779,18 +1009,24 @@ class Workbench:
         file = window.my_steps.get(node.name) if node is not None else None
         if node is None or file is None:
             return
+        text = file.read_text(encoding="utf-8")
         for tab in window.tabs_open():
             if tab in self._benches and self._benches[tab].file == file:
-                window.show_tab(tab)
-                return
-        step = read_step(file.read_text(encoding="utf-8"))
+                if tab.dirty or self._benches[tab].text == text:
+                    window.show_tab(tab)
+                    return
+                here = window.tab
+                window.close_tab(tab)  # changed outside: opened anew
+                window.show_tab(here)
+                break
+        step = read_step(text, file.parent)
         if step.not_drawn:
             self._show_code(file, step.not_drawn)
             return
         before = self._rows_before(node)
         window.new_tab(step.workflow)
         bench = self.bench()
-        bench.kept, bench.file = step, file
+        bench.kept, bench.file, bench.text = step, file, text
         self._give_rows(before, step.examples)
         window.workflow.settings["name"] = f"Inside: {title_of(step.name)}"
         window.tab._snapshot = window._saved_text()
@@ -873,7 +1109,16 @@ class Workbench:
             if any(n.name == name for n in t.scene.workflow.nodes.values())
         ]
         paths = {t.path for t in open_now}
-        return [t.name for t in open_now] + [p.name for p in saved if p not in paths]
+        steps = [
+            title_of(own)
+            for own, file in self.window.my_steps.items()
+            if own != name and name in {f.stem for f in files_beside(file)}
+        ]
+        return (
+            steps
+            + [t.name for t in open_now]
+            + [p.name for p in saved if p not in paths]
+        )
 
     def save_step(self) -> bool:
         """Save the kept step open in front, under its name or a new one."""
@@ -884,19 +1129,33 @@ class Workbench:
         kept, name = bench.kept, bench.kept.name
         try:
             line, own, checked = self._step_now()
-            others = {k: p for k, p in window.my_steps.items() if k != name}
             text = write_step(
-                name,
-                kept.about,
-                line,
-                own,
-                kept.examples,
-                checked,
-                others,
-                kept.gives,
+                name, kept.about, line, own, (), checked, kept.gives, into=bench.text
             )
         except CannotKeep as e:
             QMessageBox.information(window, "Save the step", str(e))
+            return False
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            if bench.file.read_text(encoding="utf-8") != bench.text:
+                QMessageBox.warning(
+                    window,
+                    "The file has changed",
+                    f"{bench.file.name} was changed outside the composer while it was "
+                    "open here, so it was not saved: that would undo the change. "
+                    "Close this tab and open the step again, or use Keep as a Step… "
+                    "to save these steps under another name.",
+                )
+                return False
+        failed = next((r.failed for r in bench.rows.values() if r.failed), "")
+        if (
+            failed
+            and window.confirm_discard
+            and not self._agreed(
+                f"Save {title_of(name)}",
+                f"It stopped when it was last run: {failed}\n\nSave it anyway?",
+                "Save it anyway",
+            )
+        ):
             return False
         users = self.users_of(name)
         if users and window.confirm_discard:
@@ -920,7 +1179,7 @@ class Workbench:
                 return False
         if not self._write(name, text):
             return False
-        bench.kept = read_step(text)
+        bench.kept, bench.text = read_step(text, bench.file.parent), text
         self._renumber(bench.kept, line)
         window.dirty = False
         window._update_title()
@@ -947,6 +1206,16 @@ class Workbench:
                 if rows is not None
                 else "Type rows to try it on under Output."
             )
+            different = ", ".join(
+                f"<b>{html.escape(s.name)}</b> ({title_of(n.name)}: {s.param})"
+                for s in one_each_name(bench.kept.settings)
+                if (n := window.workflow.nodes.get(s.step)) is not None
+            )
+            if different:
+                on += (
+                    f" Each use can set {different}; what you set here is what it is "
+                    "otherwise."
+                )
             self.banner.say(
                 f"You are inside <b>{name}</b>, a step of your own. {on}",
                 ("Save the step", self.save_step),
@@ -1098,6 +1367,17 @@ class Workbench:
     def sensible(self, node: Node, suggested: dict[str, Any]) -> dict[str, Any]:
         """Suggested settings without the one that quietly goes wrong: the
         whole row of a table glued into one text."""
+        component = self.window.component_for(node)
+        param = component.param("set_as") if component is not None else None
+        if (
+            param is not None
+            and param.default
+            and "set_as" not in node.params
+            # the column it would write is there already
+            and param.default in self.columns_before(node.id)
+        ):
+            name = "by_model" if self._is_model_step(node) else "new"
+            suggested = {**suggested, "set_as": f"{name}_{param.default}"}
         if suggested.get("field") != "content":
             return suggested
         feeder = self.window.workflow.feeder_of(node.id)
@@ -1122,6 +1402,23 @@ class Workbench:
         ):
             return {}
         return {"multi_turn": False}
+
+
+def bad_choices(node: Node, component: Component | None) -> list[str]:
+    """Settings that hold something else than one of the values they allow."""
+    if component is None:
+        return []
+    found = []
+    for name, value in node.params.items():
+        param = component.param(name)
+        allowed = [str(c) for c in param.choices] if param is not None else []
+        if allowed and not isinstance(value, Reference) and str(value) not in allowed:
+            found.append(f"{name} is '{value}'. It can be: {', '.join(allowed)}.")
+    return found
+
+
+def one_each_name(settings_: list[Setting]) -> list[Setting]:
+    return list({s.name: s for s in reversed(settings_)}.values())[::-1]
 
 
 def request_text(wanted: str, columns: list[str], rows: list[dict[str, Any]]) -> str:
