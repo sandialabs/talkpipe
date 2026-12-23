@@ -8,6 +8,7 @@ import pytest
 
 from talkpipe.chatterlang import compiler
 from talkpipe.pipe import io
+from talkpipe.pipe.core import segment
 from talkpipe.util import config
 
 
@@ -620,6 +621,90 @@ def test_prompt_error_handling_continues_after_exception(capsys, caplog):
         captured = capsys.readouterr()
         assert "Error:" in captured.err
         assert "Traceback" not in captured.out
+
+
+def _typed(script, *typed):
+    """The script's results, and how often its prompt asked, for typed lines."""
+    session = Mock()
+    session.prompt.side_effect = [*typed, EOFError()]
+    with patch("talkpipe.pipe.io.PromptSession", return_value=session):
+        return list(compiler.compile(script)()), session.prompt.call_count
+
+
+def test_prompt_lines_are_one_stream():
+    """firstN counts across lines, and stops the script without asking again."""
+    assert _typed("INPUT FROM prompt | firstN", "1", "2", "4") == (["1"], 1)
+    assert _typed("INPUT FROM prompt | firstN[n=2]", "1", "2", "4") == (["1", "2"], 2)
+
+
+def test_prompt_steps_that_need_all_input_answer_at_the_end():
+    results, _ = _typed("INPUT FROM prompt | makeLists", "b", "a")
+    assert results == [["b", "a"]]
+
+
+def test_prompt_answers_each_line_before_asking_for_the_next():
+    events = []
+    lines = iter(["a", "b"])
+
+    def ask(_):
+        events.append("ask")
+        try:
+            return next(lines)
+        except StopIteration:
+            raise EOFError from None
+
+    with patch("talkpipe.pipe.io.PromptSession", return_value=Mock(prompt=ask)):
+        pipeline = compiler.compile('INPUT FROM prompt | lambda[expression="item*2"]')
+        events.extend(pipeline())
+    assert events == ["ask", "aa", "ask", "bb", "ask"]
+
+
+def test_prompt_steps_start_again_after_an_error(capsys):
+    results, asked = _typed(
+        'INPUT FROM prompt | lambda[expression="int(item)"] | firstN[n=2]',
+        "1",
+        "x",
+        "2",
+        "3",
+        "4",
+    )
+    assert results == [1, 2, 3]
+    assert asked == 4
+    assert capsys.readouterr().err.count("Error:") == 1
+
+
+def test_prompt_error_at_the_end_of_the_input_is_reported_once(capsys):
+    @segment()
+    def fails_at_end(items):
+        yield from items
+        raise ValueError("no total")
+
+    session = Mock()
+    session.prompt.side_effect = ["a", EOFError()]
+    with patch("talkpipe.pipe.io.PromptSession", return_value=session):
+        assert list((io.Prompt() | fails_at_end())()) == ["a"]
+    assert capsys.readouterr().err.count("no total") == 1
+
+
+def test_prompt_does_not_retry_steps_that_fail_before_reading():
+    @segment()
+    def broken(items):
+        raise ValueError("cannot start")
+        yield
+
+    with patch("talkpipe.pipe.io.PromptSession", return_value=Mock()):
+        pipeline = io.Prompt() | broken()
+        with pytest.raises(ValueError, match="cannot start"):
+            list(pipeline())
+
+
+def test_prompt_failure_of_the_prompt_itself_is_raised():
+    session = Mock()
+    session.prompt.side_effect = ["a", OSError("terminal gone")]
+    with patch("talkpipe.pipe.io.PromptSession", return_value=session):
+        pipeline = io.Prompt() | io.Print()
+        with pytest.raises(OSError, match="terminal gone"):
+            list(pipeline())
 
 
 def test_prompt_keyboard_interrupt_continues(capsys):

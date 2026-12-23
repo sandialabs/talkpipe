@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fixed: the lines typed at `prompt` are one stream.** Each line used to go
+  through the later steps as a run of its own, so `INPUT FROM prompt | firstN`
+  never stopped, and counting, sorting or grouping saw one line at a time. Now
+  `firstN` ends the script after the first line. **Behavior change:** a step
+  that needs all of its input, such as `sortBy` or `makeLists`, answers once,
+  when the input ends, instead of after every line; steps that take one item at
+  a time, such as `llmPrompt`, still answer each line. After an error the
+  prompt still carries on, and the steps start again with the next line.
 - **The Composer is organised around your data.** The empty canvas asks what
   you have: a table, documents, text, lines typed while it runs, a script, a
   step someone sent, or an example with its data. A table is shown as it was read, with its header

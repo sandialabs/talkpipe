@@ -53,8 +53,10 @@ logger = logging.getLogger(__name__)
 class ErrorResilientPromptPipeline(Pipeline):
     """A special pipeline that handles errors in interactive prompt workflows.
 
-    When a downstream segment raises an exception, this pipeline catches it,
-    displays the error, and continues processing the next item from the prompt.
+    The lines typed are one stream through the downstream segments, as with any
+    other source. When a segment raises an exception, this pipeline catches it,
+    displays the error, and starts the segments again with the next line, so
+    whatever they were counting or collecting starts over.
     """
 
     def __init__(
@@ -67,28 +69,41 @@ class ErrorResilientPromptPipeline(Pipeline):
 
     def transform(self, input_iter: Iterable[Any] | None = None) -> Iterator[Any]:
         """Execute pipeline with error resilience for prompt-based workflows."""
-        # Get the prompt generator
-        prompt_iter = self.prompt_source()
+        prompts = iter(self.prompt_source())
+        steps = [op for op in self.operations if op is not self.prompt_source]
+        asking = ended = False
+        lines_read = 0
 
-        # Build the downstream pipeline (everything after the prompt)
-        downstream_ops = [op for op in self.operations if op is not self.prompt_source]
+        def lines() -> Iterator[Any]:
+            # One generator per run of the steps, all drawing on the same
+            # prompt: closing one after an error leaves the prompt open.
+            nonlocal asking, ended, lines_read
+            while True:
+                asking = True
+                try:
+                    line = next(prompts)
+                except StopIteration:
+                    asking, ended = False, True
+                    return
+                asking = False
+                lines_read += 1
+                yield line
 
-        # Process each prompt input with error handling
-        for user_input in prompt_iter:
+        while not ended:
+            before = lines_read
             try:
-                # Create a single-item iterator for this input
-                current_iter = iter([user_input])
-
-                # Pass through each downstream operation
-                for op in downstream_ops:
+                current_iter: Iterator[Any] = lines()
+                for op in steps:
                     current_iter = (
                         op() if isinstance(op, AbstractSource) else op(current_iter)
                     )
-
-                # Consume and yield results
                 yield from current_iter
-
+                return  # the input ended, or a step wants no more of it
             except Exception as e:
+                # The prompt itself failed, or the steps fail without reading
+                # a line: starting them again would only fail again.
+                if asking or (lines_read == before and not ended):
+                    raise
                 # Show the user a one-line error (this source is an interactive
                 # prompt, so stderr is its UI) and log the same line. The
                 # traceback is a debug record: a per-item error's message
@@ -96,7 +111,6 @@ class ErrorResilientPromptPipeline(Pipeline):
                 print(f"Error: {e}", file=sys.stderr)
                 logger.error(f"Error while processing prompt input: {e}")
                 logger.debug("Traceback for the prompt input error", exc_info=True)
-                # Don't yield anything for this failed input, just continue to next prompt
 
     def __or__(
         self, other: AbstractSource[Any] | AbstractSegment[Any, Any]
@@ -204,6 +218,11 @@ class Prompt(AbstractSource[str]):
 
     Where something other than a terminal hosts the run (the ChatterLang
     Composer), the line is asked for there instead.
+
+    The lines are one stream: ``firstN`` stops the script after the first line, and
+    a segment that needs all of its input, such as ``sortBy``, answers when the input
+    ends. After an error in a later segment, the segments start again with the next
+    line.
 
     To enable error recovery (continue prompting after downstream errors), this source
     needs to actively consume the downstream pipeline with error handling. This is done
