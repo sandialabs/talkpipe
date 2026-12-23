@@ -8,6 +8,7 @@ again changes the same folder and leaves the function's settings alone.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
 import sys
@@ -15,7 +16,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QProcess, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFontDatabase
@@ -47,10 +48,15 @@ from talkpipe.app.composer.use import (
     Analysis,
     CannotUse,
     analysis_code,
+    called_as,
     changed_since,
     compared,
     defaults_of,
+    files_inside,
+    files_needed,
     new_folder,
+    parameters_in,
+    parameters_of,
     parts_of,
     settings_for,
     with_models,
@@ -92,9 +98,11 @@ class UseDialog(QDialog):
         )
         about.setWordWrap(True)
         #: What was chosen the last time.
-        last = workflow.settings.get("export") or {}
+        last = workflow.settings.get("export") or self._in_folder()
         given = str(last.get("name") or workflow.settings.get("name") or "")
         given = given or (window.path.stem if window.path else "my analysis")
+        if python_name(given) in window.my_steps:  # it may use that very step
+            given = f"{given} analysis"
         self.name = QLineEdit(given)
         self.about = QLineEdit(str(workflow.settings.get("about", "")))
         self.about.setPlaceholderText("What it does, in one sentence")
@@ -258,7 +266,7 @@ class UseDialog(QDialog):
         )
         texts = [
             QLabel(
-                "Your steps and a page that explains them, without your data. They "
+                "Your steps and a page that explains them, without the data you opened. They "
                 "need Python and talkpipe on their computer; the page says how to get "
                 "them."
             ),
@@ -355,16 +363,13 @@ class UseDialog(QDialog):
             script = folder / f"{name}.script"
             return "", f'chatterlang_script --script "{script}"{modules}'
         what = self._what()
-        passed, also = {
-            "file": (
-                '"your_file.csv"',
-                "Give it a file, a list of items or a DataFrame",
-            ),
-            "items": ('"some text"', "Give it one text or a list of items"),
-            "own": ("", "It gets its data itself"),
+        also = {
+            "file": "Give it a file, a list of items or a DataFrame",
+            "items": "Give it one text or a list of items",
+            "own": "It gets its data itself",
         }[self.analysis.start]
         if self.analysis.start == "file" and what == "folder":
-            passed, also = '"your_folder"', "Give it a folder or one file"
+            also = "Give it a folder or one file"
         # a second copy is in a folder with another name than the function
         module = (self.folder or self._folder()).name
         module = module if module.isidentifier() else name
@@ -373,13 +378,16 @@ class UseDialog(QDialog):
             "import logging\n\n"
             f"from {module} import {name}\n\n"
             "logging.basicConfig()  # says what steps leave out or cannot read\n"
-            f"items = {name}({passed})\n"
+            f"items = {called_as(self.analysis)}\n"
             f"# {also}.\n"
             "# pandas.DataFrame(map(dict, items)) makes a table of the result."
         )
         path = (self.folder or self._folder()) / f"{name}.py"
         given = f" your_{what} -o result.csv" if self.analysis.start == "file" else ""
-        return code, f'python "{path}"{given}'
+        command = f'python "{path}"{given}'
+        if self.analysis.start == "own":  # it may name its data from here
+            command = f'cd "{Path.cwd()}" && {command}'
+        return code, command
 
     # -- what is asked for -------------------------------------------------
 
@@ -449,7 +457,16 @@ class UseDialog(QDialog):
         folder = self._folder()
         there = (folder / f"{self.step_name()}.py").exists()
         self.save.setText(f"Update {folder.name}" if there else "Export")
-        self.where.setText(f"{'It is in' if there else 'It goes into'} {folder}")
+        where = f"{'It is in' if there else 'It goes into'} {folder}"
+        if there and self.analysis is not None:
+            was = parameters_in(folder / f"{self.step_name()}.py", self.step_name())
+            now = parameters_of(self.analysis)
+            if gone := [p for p in was if p not in now]:
+                where += (
+                    f". <b>Its function took {', '.join(gone)}, and no longer will</b>: "
+                    "programs that pass that will stop working. Tick it above to keep it."
+                )
+        self.where.setText(where)
         self._show_calls()
         self._show_ways(False)
         if not self.refused:
@@ -491,8 +508,23 @@ class UseDialog(QDialog):
                 shutil.copy(file, folder)
         return code
 
+    def _in_folder(self) -> dict[str, Any]:
+        """What was chosen for the folder exported before, from the drawing in
+        it: the workflow itself may not have been saved since."""
+        workflow = self.window_.workflow
+        path = self.window_.path
+        name = python_name(
+            str(workflow.settings.get("name") or (path.stem if path else ""))
+        )
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            drawing = settings.my_analyses_folder() / name / f"{name}.tpflow"
+            found = json.loads(drawing.read_text(encoding="utf-8"))
+            return dict(found["settings"].get("export") or {})
+        return {}
+
     def save_it(self) -> None:
         folder, name = self._folder(), self.about.text().strip()
+        there = (folder / f"{self.step_name()}.py").exists()
         changed = changed_since(folder)
         if (
             changed
@@ -520,17 +552,31 @@ class UseDialog(QDialog):
             ],
             "mark": self.window_.workbench.mark(),
         }
+        before = self.window_.workflow.settings.get("export")
+        if chosen != before:  # first: the drawing in the folder has it too
+            self.window_._save_setting("export", chosen)
         try:
             self.code = self._write(folder, mine=True)
         except (OSError, CannotUse) as e:
             self._say(f"It could not be saved: {e}", "issue")
+            if chosen != before:
+                self.window_._save_setting("export", before or {})
             return
-        if chosen != self.window_.workflow.settings.get("export"):
-            self.window_._save_setting("export", chosen)
         self.folder = folder
         self._show_calls()
         self._show_ways(True)
         said = f"Exported to {folder}, with the drawing in it."
+        if self.analysis is not None:
+            if with_it := [f.name for f in files_needed(self.analysis).values()]:
+                said += f" {', '.join(with_it)} went with it, as a step reads it."
+            files = analysis_code(self.analysis)[1]
+            if inside := files_inside(files):
+                said += (
+                    f" It also needs {', '.join(inside)}, which did not: keep that step "
+                    "with the file as a setting, and it can be chosen."
+                )
+        if there:
+            said += " A .zip you made before still has the old version."
         if self._unchecked():
             said += (
                 " A language model's answers go with it that were not compared with "
@@ -568,9 +614,12 @@ class UseDialog(QDialog):
         self._out = Path(self._scratch.name) / "rows.jsonl"
         self._say("Trying the copy on its own, outside the composer…", "warning")
         self.try_it.setEnabled(False)
+        # where a double click starts it, not where the files lie around here
+        self.process.setWorkingDirectory(str(self.folder))
+        data = str(Path(analysis.data).expanduser().absolute()) if analysis.data else ""
         self.process.start(
             sys.executable,
-            ["-c", _USE, str(self.code), analysis.name, analysis.data, str(self._out)],
+            ["-c", _USE, str(self.code), analysis.name, data, str(self._out)],
         )
         self.patience.start(PATIENCE_MS)
 

@@ -5,7 +5,7 @@ the steps that answer it. When they work, you take them with you: into your
 own code, to a colleague, or as they are.
 
 1. **Open your data.** *Open data* (top left) takes a table (CSV, TSV,
-   JSON lines, Excel), a folder of documents, text you paste, or lines you
+   JSON lines, Excel) or several at once, a folder of documents, text you paste, or lines you
    type while it runs. You see a table as it was read. No step runs until
    you press Run.
 2. **Add a step.** Choose what to do from **Components** and double-click

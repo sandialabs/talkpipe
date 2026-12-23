@@ -567,7 +567,9 @@ def test_every_form_says_what_it_is_for_and_the_folder_has_a_window(window):
     pane = ex.ExportPane(window.composer)
     for form in (*ex.FORMATS, ex.FOLDER):
         pane.choose(form)
-        assert pane.what_for.text() == ex.ABOUT[form]
+        assert ex.ABOUT[form] in pane.what_for.text() or form == ex.FOLDER
+    # it starts with a feed: no window and no other file is promised
+    assert "gets its data itself" in pane.what_for.text()
     assert pane.text.isHidden()
     pane.save_button.click()
     assert window.workbench.dialog.windowTitle() == "Export as a folder"

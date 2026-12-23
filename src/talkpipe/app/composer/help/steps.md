@@ -17,22 +17,23 @@ yours from then on, beside the built-in ones.
 1. Run, and look at the items until they are right.
 2. **Keep as a Step…** (Ctrl+K). To keep only some, select them first.
 3. Name it after what it does (*Strong specimens*) and say so in a sentence.
-4. Tick what may be **different the next time**: a limit, a field. Those
-   become its settings; the rest is fixed.
+4. Tick what may be **different the next time**, such as a limit: its
+   settings.
 
 The steps on the canvas fold into the new one, and it appears in **My steps**.
 
 ## Open and change it
 
-Double-click its card to see inside, with the items it was given. Save, and
+Double-click its card to see inside, with the items it was given.
+*Description and settings…* changes what it says of itself. Save, and
 choose *Update it*, for all who use it, or *Save as a new step*, so that an
 older analysis stays as it was. *Replace with* on a card's menu tries another
 step in its place.
 
 ## Delete it
 
-Right-click it under *My steps*: **Delete this step…**. What uses it stops
-working, except exported folders.
+Right-click it under *My steps*. What uses it stops working, except exported
+folders.
 
 ## What it is
 

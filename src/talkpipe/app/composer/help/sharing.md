@@ -26,7 +26,7 @@ as you edit. See [Taking it with you](topic:using). The forms:
   item* choose whether `run` works on single values or lists.
 - **Shell command**, ready to paste into a terminal.
 - **Compose service**, to run or serve it in a container.
-- **Python module (folder)**, with a small window.
+- **Python module**, with a small window.
 
 Copy it or save it to a file. See
 [Using a workflow from Python](topic:python) for what the Python forms mean.

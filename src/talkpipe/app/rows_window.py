@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import inspect
 import logging
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -25,6 +26,7 @@ try:
     from PySide6.QtCore import QThread, Signal
     from PySide6.QtWidgets import (
         QApplication,
+        QCheckBox,
         QFileDialog,
         QFormLayout,
         QHBoxLayout,
@@ -51,7 +53,6 @@ class _Notes(logging.Handler):
 
     def __init__(self) -> None:
         super().__init__(logging.INFO)
-        left_out.setLevel(logging.INFO)
         self.said: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
@@ -64,10 +65,14 @@ class _Work(QThread):
     done = Signal(object, str, str)
 
     def __init__(
-        self, function: RowsFunction, files: Sequence[str], options: dict[str, Any]
+        self,
+        function: RowsFunction,
+        files: Sequence[str],
+        options: dict[str, Any],
+        as_one: bool = False,
     ) -> None:
         super().__init__()
-        self._work = (function, files, options)
+        self._work = (function, files, options, as_one)
 
     def run(self) -> None:
         notes = _Notes()
@@ -80,6 +85,15 @@ class _Work(QThread):
         finally:
             logging.getLogger("talkpipe").removeHandler(notes)
         self.done.emit(rows, problem, ". ".join(notes.said))
+
+
+def _is_file(value: Any) -> bool:
+    """The value of a setting is a file, or was one."""
+    return (
+        isinstance(value, str)
+        and "://" not in value
+        and bool(re.search(r"[^\s/\\]\.\w{2,5}$", value))
+    )
 
 
 class RowsWindow(QWidget):
@@ -111,11 +125,17 @@ class RowsWindow(QWidget):
         top.addWidget(self.choose)
         top.addWidget(self.chosen, 1)
         top.addWidget(self.go)
+        self.as_one = QCheckBox(
+            "Read them as one table. Otherwise each file is worked out on its own."
+        )
         form = QFormLayout()
         self.settings: dict[str, tuple[QLineEdit, Any]] = {}
         for setting in settings_of(function):
             box = QLineEdit(str(setting.default))
-            form.addRow(setting.name.replace("_", " "), box)
+            field: QWidget = box
+            if _is_file(setting.default):
+                field = self._with_chooser(box)
+            form.addRow(setting.name.replace("_", " "), field)
             self.settings[setting.name] = (box, setting.default)
 
         self.said = QLabel()
@@ -131,6 +151,7 @@ class RowsWindow(QWidget):
         layout.addWidget(title)
         layout.addWidget(about)
         layout.addLayout(top)
+        layout.addWidget(self.as_one)
         layout.addLayout(form)
         layout.addWidget(self.table, 1)
         layout.addLayout(bottom)
@@ -140,7 +161,24 @@ class RowsWindow(QWidget):
         self._work: _Work | None = None
         self._show_files()
 
+    def _with_chooser(self, box: QLineEdit) -> QWidget:
+        """A file is chosen, not typed."""
+
+        def choose() -> None:
+            chosen, _ = QFileDialog.getOpenFileName(self, "Choose the file")
+            if chosen:
+                box.setText(chosen)
+
+        both, button = QWidget(), QPushButton("Choose…")
+        button.clicked.connect(choose)
+        row = QHBoxLayout(both)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(box, 1)
+        row.addWidget(button)
+        return both
+
     def _show_files(self) -> None:
+        self.as_one.setVisible(len(self.files) > 1 and not self.folder)
         names = ", ".join(Path(f).name for f in self.files)
         self.chosen.setText(
             names or f"No {'folder' if self.folder else 'file'} chosen yet"
@@ -167,7 +205,8 @@ class RowsWindow(QWidget):
                 return
         self.go.setEnabled(False)
         self.said.setText("Working…")
-        self._work = _Work(self.function, self.files, options)
+        as_one = self.as_one.isVisibleTo(self) and self.as_one.isChecked()
+        self._work = _Work(self.function, self.files, options, as_one)
         self._work.done.connect(self._done)
         self._work.start()
 

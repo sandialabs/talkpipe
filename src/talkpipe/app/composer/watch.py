@@ -156,7 +156,6 @@ class _Warnings(logging.Handler):
 
     def __init__(self) -> None:
         super().__init__(logging.INFO)
-        left_out.setLevel(logging.INFO)
 
     def emit(self, record: logging.LogRecord) -> None:
         steps = getattr(_at_work, "steps", None)

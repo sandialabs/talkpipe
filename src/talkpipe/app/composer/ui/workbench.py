@@ -77,7 +77,7 @@ from talkpipe.app.composer.ui.rows import RowsPane, no_conditions
 from talkpipe.app.composer.ui.start import OpenTable, StartPage, TextToPaste
 from talkpipe.app.composer.use import mark_of, new_folder, own_step, with_models
 from talkpipe.app.composer.watch import shown_row
-from talkpipe.pipe.tables import read_table, result_columns
+from talkpipe.pipe.tables import pattern_of, read_table, result_columns
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 
@@ -182,6 +182,10 @@ class Banner(QFrame):
         call()
 
 
+def names_in(listed: str) -> list[str]:
+    return [name.strip() for name in listed.split(",") if name.strip()]
+
+
 class Workbench:
     def __init__(self, window: MainWindow) -> None:
         self.window = window
@@ -227,11 +231,14 @@ class Workbench:
             self.bench().blank = True
             self.refresh()
         elif what == "table":
-            chosen, _ = QFileDialog.getOpenFileName(
-                window, "Open a table", "", DATA_FILTER
+            several, _ = QFileDialog.getOpenFileNames(
+                window,
+                "Open a table, or several with the same columns",
+                "",
+                DATA_FILTER,
             )
-            if chosen:
-                self.open_table(chosen)
+            if several:
+                self.open_tables(several)
         elif what == "folder":
             chosen = QFileDialog.getExistingDirectory(window, "A folder of documents")
             if chosen:
@@ -260,6 +267,19 @@ class Workbench:
     def _open(self, dialog: QDialog) -> None:
         self.dialog = dialog
         dialog.open()
+
+    def open_tables(self, paths: list[str]) -> None:
+        """Open one table, or several that a pattern stands for."""
+        path = paths[0] if len(paths) == 1 else pattern_of(paths)
+        if path:
+            self.open_table(path)
+        else:
+            QMessageBox.information(
+                self.window,
+                "Open several tables",
+                "Put them in a folder with no other tables in it, and choose them "
+                "there: next month's file is then read as well.",
+            )
 
     def open_table(self, path: str) -> None:
         dialog = OpenTable(path, self.window)
@@ -661,7 +681,9 @@ class Workbench:
         elif code != 0:
             window.tabs.setCurrentWidget(window.run_panel)
         elif window.scene.selected_node() is None and bench.rows:
-            window.scene.select(list(bench.rows)[-1])
+            chains = window.workflow.chains()
+            end = chains[0][-1].id if chains else ""
+            window.scene.select(end if end in bench.rows else list(bench.rows)[-1])
         window.refresh()
 
     def answered(self, node_id: str) -> bool:
@@ -766,6 +788,15 @@ class Workbench:
                 with contextlib.suppress(OSError, ValueError, ImportError, TypeError):
                     there = result_columns(read_table(**node.params))
                     return list(dict.fromkeys([*there, *added]))
+            if node.name == "summarizeBy":  # it makes new items
+                by, stats = (str(node.params.get(k) or "") for k in ("by", "stats"))
+                made = [*names_in(by), *names_in(stats or "count,mean,min,max")]
+                return list(dict.fromkeys([*made, *added]))
+            if node.name == "lookUp":
+                with contextlib.suppress(OSError, ValueError, ImportError, TypeError):
+                    head = node.params.get("header_row") or 1
+                    second = result_columns(read_table(node.params["path"], head))
+                    added[:0] = names_in(str(node.params.get("add") or "")) or second
             component = self.window.component_for(node)
             param = component.param("set_as") if component is not None else None
             usual = param.default.strip("'\"") if param is not None else ""
@@ -965,10 +996,15 @@ class Workbench:
     def open_step(self, node_id: str) -> None:
         """Look inside a step of the user's own, in a tab with the rows it is
         given here."""
+        node = self.window.workflow.nodes.get(node_id)
+        if node is not None:
+            self.look_inside(node.name, self._rows_before(node))
+
+    def look_inside(self, name: str, before: StepRows | None = None) -> None:
+        """Look inside a step of the user's own; ``before``: rows to try it on."""
         window = self.window
-        node = window.workflow.nodes.get(node_id)
-        file = window.my_steps.get(node.name) if node is not None else None
-        if node is None or file is None:
+        file = window.my_steps.get(name)
+        if file is None:
             return
         text = file.read_text(encoding="utf-8")
         for tab in window.tabs_open():
@@ -984,7 +1020,6 @@ class Workbench:
         if step.not_drawn:
             self._show_code(file, step.not_drawn)
             return
-        before = self._rows_before(node)
         window.new_tab(step.workflow)
         bench = self.bench()
         bench.kept, bench.file, bench.text = step, file, text
@@ -1188,8 +1223,9 @@ class Workbench:
             box.setWindowTitle(f"Save {title_of(name)}")
             box.setText(
                 f"Analyses opened here that use it: {', '.join(users)}.\n\n"
-                "Updating it changes what they do. Saved as a new step, they stay "
-                "as they are."
+                "Updating it changes what they do, and what scripts and functions you "
+                "exported do. Exported folders have their own copy: export them again. "
+                "Saved as a new step, all stay as they are."
             )
             update = box.addButton("Update it", QMessageBox.ButtonRole.AcceptRole)
             new = box.addButton(
@@ -1211,6 +1247,48 @@ class Workbench:
         window.reload_library()
         window._say(f"Saved {title_of(name)}.")
         return True
+
+    def describe_step(self) -> None:
+        """Change what the kept step open in front says of itself, and which of
+        its settings can be changed."""
+        window, bench = self.window, self.bench()
+        kept = bench.kept
+        if kept is None:
+            return
+        window.inspector.commit()
+        try:
+            line, own = self._step_now()
+        except CannotKeep as e:
+            QMessageBox.information(window, "Describe the step", str(e))
+            return
+        known = {(s.step, s.param): s for s in own}
+        offered = [known.pop((s.step, s.param), s) for s in settings_offered(line)]
+        offered = [*known.values(), *offered]
+
+        def write(name: str, about: str, chosen: list[Setting], _: bool) -> str:
+            return write_step(
+                kept.name, about, line, chosen, (), kept.gives, into=bench.text
+            )
+
+        dialog = KeepDialog(
+            line,
+            offered,
+            write,
+            (),
+            folder=str(settings.my_steps_folder()),
+            parent=window,
+            ticked=[s.name for s in own],
+        )
+        dialog.describe(kept)
+
+        def accepted() -> None:
+            was = kept.about, kept.settings
+            kept.about, kept.settings = dialog.about.text(), dialog.settings.chosen()
+            if not self.save_step():
+                kept.about, kept.settings = was
+
+        dialog.accepted.connect(accepted)
+        self._open(dialog)
 
     @staticmethod
     def _renumber(step: KeptStep, line: list[Node]) -> None:
@@ -1250,6 +1328,7 @@ class Workbench:
             self.banner.say(
                 f"You are inside <b>{name}</b>, a step of your own. {on}",
                 ("Save the step", self.save_step),
+                ("Description and settings…", self.describe_step),
             )
             return
         if bench.told:

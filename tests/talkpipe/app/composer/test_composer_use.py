@@ -255,3 +255,64 @@ def test_the_launcher_finds_talkpipe_or_says_it_is_not_there(tmp_path):
     (bin_ / "chatterlang_composer").write_text(f"#!{sys.executable}\n")
     (bin_ / "chatterlang_composer").chmod(0o755)
     assert start().stdout == "window\n"
+
+
+def test_an_export_that_gets_its_data_itself_refuses_a_file(tmp_path):
+    line = workflow_from_script('INPUT FROM echo[data="a,b"] | firstN[n=1]').chains()
+    analysis = use.Analysis("letters", "", line[0])
+    file = use.write_folder(analysis, tmp_path / "letters", "1")
+
+    def run(*given):
+        return subprocess.run(
+            [sys.executable, str(file), *given],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    assert run().stdout.split() == ["result", "a"]
+    other = run("other.csv")
+    assert other.returncode != 0
+    assert "unrecognized arguments: other.csv" in other.stderr
+    assert "items = letters()" in (file.parent / "README.md").read_text()
+
+
+def test_an_export_cannot_have_the_name_of_what_it_calls():
+    line = workflow_from_script('INPUT FROM echo[data="a,b"] | firstN[n=1]').chains()
+    with pytest.raises(use.CannotUse, match="Give it another name"):
+        use.analysis_code(use.Analysis("firstN", "", line[0]))
+
+
+def test_parameters_of_an_export_written_before(tmp_path):
+    file = tmp_path / "x.py"
+    file.write_text("def x(data, limit=3):\n    pass\n")
+    assert use.parameters_in(file, "x") == ["limit"]
+    assert use.parameters_in(tmp_path / "none.py", "x") == []
+
+
+def test_a_second_table_goes_with_the_export(tmp_path, monkeypatch):
+    here, folder = tmp_path / "here", tmp_path / "out"
+    here.mkdir()
+    (here / "heat.csv").write_text("b,t\n7,T6\n")
+    data = tmp_path / "data.csv"
+    data.write_text("b,y\n7,1\n")
+    monkeypatch.chdir(here)
+    line = workflow_from_script(
+        f'INPUT FROM readTable[path="{data}"] | lookUp[field="b", path="heat.csv"]'
+    ).chains()[0]
+    setting = next(
+        s
+        for s in use.settings_for(line, {})
+        if (s.step, s.param) == (line[1].id, "path")
+    )
+    analysis = use.Analysis("treated", "", line, [setting], str(data))
+    file = use.write_folder(analysis, folder, "1")
+    done = subprocess.run(
+        [sys.executable, str(file), str(data), str(data), "--as-one-table"],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=tmp_path,
+    )
+    assert done.stdout.split() == ["file,b,y,t"] + ["data.csv,7,1,T6"] * 2
+    assert "It also reads heat.csv" in (folder / "README.md").read_text()

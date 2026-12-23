@@ -7,6 +7,7 @@ where a file from an instrument goes wrong.
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,7 @@ from talkpipe.pipe.tables import (
     raw_lines,
     read_table,
     result_columns,
+    table_files,
     units_under,
 )
 
@@ -61,7 +63,7 @@ class StartPage(QFrame):
         column.addWidget(question)
         self.buttons: dict[str, QPushButton] = {}
         for name, text in (
-            ("table", "A table  (CSV or Excel)"),
+            ("table", "A table, or several alike  (CSV or Excel)"),
             ("folder", "A folder of papers or reports"),
             ("text", "Text to paste"),
             ("prompt", "Questions or text I type while it runs"),
@@ -159,7 +161,10 @@ class OpenTable(QDialog):
 
     def __init__(self, path: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.path = path
+        #: One table, or a folder or pattern of several, and the first of them.
+        self.all, self.path = path, path
+        with contextlib.suppress(OSError):
+            self.path = str(table_files(path)[0])
         self.setWindowTitle(f"Open {Path(path).name}")
         #: Why the file cannot be read; empty when it can.
         self.problem = ""
@@ -208,7 +213,7 @@ class OpenTable(QDialog):
         self.resize(820, 640)
         try:
             self._show_lines()
-            self.header.setValue(guess_header_row(path))
+            self.header.setValue(guess_header_row(self.path))
         except (OSError, ValueError, ImportError) as e:
             self.problem = str(e)
         self.header.valueChanged.connect(lambda _: self._read())
@@ -231,10 +236,13 @@ class OpenTable(QDialog):
         file with a line more above them is read as well."""
         at, found = self.header.value(), dict[str, Any]()
         if at > 1:
-            found["header_row"] = header_name(self.path, at) or at
+            found["header_row"] = self._names_at(at)
         if self._skip():
             found["skip"] = 1
         return found
+
+    def _names_at(self, at: int) -> int | str:
+        return (header_name(self.path, at) or at) if at > 1 else at
 
     def _skip(self) -> int:
         return int(self.units.isVisibleTo(self) and self.units.isChecked())
@@ -247,7 +255,7 @@ class OpenTable(QDialog):
             self.units.setText(
                 f"Line {at + 1} looks like units, not data: leave it out"
             )
-            self.rows = read_table(self.path, at, skip=self._skip())
+            self.rows = read_table(self.all, self._names_at(at), skip=self._skip())
             self.problem = ""
         except (OSError, ValueError, ImportError) as e:
             self.problem = str(e)
@@ -287,6 +295,9 @@ class OpenTable(QDialog):
             if blank and full:
                 notes.append(f"'{name}' is empty in {how_many(blank)}.")
         said = [how_many(len(self.rows)) + "."]
+        if self.all != self.path:
+            files = table_files(self.all)
+            said[0] = f"{how_many(len(self.rows))} from {len(files)} files."
         said += [f"Read as {k}: {', '.join(v)}." for k, v in kinds.items() if v]
         rows = [repr(row) for row in self.rows]
         if again := len(rows) - len(set(rows)):

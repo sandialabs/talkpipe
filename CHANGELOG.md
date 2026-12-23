@@ -18,6 +18,12 @@
   capitals, spaces or hyphens one spelling (the first seen, lower or upper
   case) and takes other names for the same thing; `summarizeBy` warns when
   groups differ only in that.
+- **Several tables at once.** `readTable` takes a folder or a pattern such as
+  `data/*.csv` and reads the files as one table, with a field `file`. The new
+  `lookUp` adds columns of a second table by a field both have; an entry that
+  is there twice stops it, and items that are not found are counted.
+- **What a step leaves out is logged.** `keepWhere` and `dropRepeats` say how
+  many items they left out; `logging.basicConfig()` shows it.
 - **Fewer dead ends in the table steps.** `asNumbers` with `comma="decimal"`
   reads `1.034,11` and `1.300` as thousands, and logs the entries that had no
   comma to say so. `compareAnswers` has `show="wrong"` for the items that are
@@ -51,7 +57,8 @@
   scripts, in other programs and through `talkpipe.catalog`. *Delete this
   step…*, on its right-click menu, removes it again: it names the workflows
   known to use it, warns that whatever uses it stops working, and moves the
-  file to the trash.
+  file to the trash. *Look inside* is there too, and *Description and
+  settings…* changes what an open step says of itself.
 - **Export… gives you the workflow as code for your own application.** It opens
   the *Export* tab: the ChatterLang script, a Python function, pipe-API Python, a
   shell command or a compose service, each with the lines that use it. A bar
@@ -65,7 +72,9 @@
   and offers the ways to use it: in code, as a .zip for a colleague, in a
   small window, as a command, as a script, or as a web page. The folder is a
   Python module that can be copied into a program, and exporting again updates it with
-  the same name and settings. The folder and the .zip open
+  the same name and settings. A second table that a step reads goes with it, and
+  a workflow that gets its data itself has a command that refuses a file. The
+  folder and the .zip open
   in the Composer again, with the steps they use.
 - **The Composer helps with what is missing.** A step that needs a language
   model and has none asks which to use; a step no component covers becomes a

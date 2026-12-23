@@ -113,6 +113,8 @@ class Palette(QWidget):
     request_wanted = Signal(str)
     #: One of the user's own steps is to be deleted: its name.
     delete_wanted = Signal(str)
+    #: Open one of the user's own steps, by its name.
+    look_wanted = Signal(str)
 
     def __init__(
         self,
@@ -537,6 +539,8 @@ class Palette(QWidget):
         menu = QMenu(self)
         menu.addAction("Add to the canvas", self.add_current)
         if component.name in self._mine:
+            name = component.name
+            menu.addAction("Look inside", lambda: self.look_wanted.emit(name))
             menu.addSeparator()
             menu.addAction("Delete this step…", self._delete_current)
         return menu

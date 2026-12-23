@@ -8,10 +8,12 @@ composer.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import inspect
 import json
 import re
+import shutil
 import stat
 import sys
 from collections.abc import Iterable, Mapping, Sequence
@@ -191,6 +193,45 @@ def _is_path(setting: Setting, line: Sequence[Node]) -> bool:
     return setting.step == line[0].id and setting.param == "path"
 
 
+def files_needed(analysis: Analysis) -> dict[str, Path]:
+    """The files that steps after the first read, by the value of the setting
+    that names them. They go with the workflow, or it stops elsewhere."""
+    found: dict[str, Path] = {}
+    for node in analysis.line[1:]:
+        for value in node.params.values():
+            if isinstance(value, str) and "\n" not in value and len(value) < 1000:
+                file = Path(value).expanduser()
+                if file.suffix and file.is_file():
+                    found[value] = file
+    if len({f.name for f in found.values()}) < len({*found.values()}):
+        raise CannotUse("Two files that its steps read have the same name.")
+    return found
+
+
+def files_inside(files: Iterable[Path]) -> list[str]:
+    """The files that steps inside the user's own ones read, and which step."""
+    return [
+        f"{Path(value).name} (in {title_of(file.stem)})"
+        for file in files
+        for n in read_step(
+            file.read_text(encoding="utf-8"), file.parent
+        ).workflow.nodes.values()
+        for value in n.params.values()
+        if isinstance(value, str)
+        and "\n" not in value
+        and len(value) < 1000
+        and Path(value).suffix
+        and Path(value).expanduser().is_file()
+    ]
+
+
+def _beside(value: Any, needed: Mapping[str, Path]) -> str:
+    """``value`` as code; a file that goes with it is found where the code is."""
+    if isinstance(value, str) and value in needed:
+        return f"str(Path(__file__).with_name({literal(needed[value].name)}))"
+    return literal(value)
+
+
 def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
     """The Python file, and the files of the user's own steps it imports,
     which must lie in the folder ``<name>_steps`` beside it."""
@@ -210,8 +251,18 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
             "behind. Type the value itself on the step."
         )
 
+    needed = files_needed(analysis)
+    if needed:
+        imports.name("pathlib", "Path")
+
     def own(node: Node) -> dict[str, str]:
-        return {s.param: s.name for s in analysis.settings if s.step == node.id}
+        files = {
+            k: _beside(v, needed)
+            for k, v in node.params.items()
+            if node is not line[0] and isinstance(v, str) and v in needed
+        }
+        named = {s.param: s.name for s in analysis.settings if s.step == node.id}
+        return files | named
 
     try:
         calls = [call_text(n, imports, own(n)) for n in line if n.kind != "source"]
@@ -244,7 +295,8 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
     except CannotKeep as e:
         raise CannotUse(str(e)) from None
     parameters += [
-        f"{s.name}: {type(s.value).__name__} = {literal(s.value)}" for s in settings
+        f"{s.name}: {type(s.value).__name__} = {_beside(s.value, needed)}"
+        for s in settings
     ]
     about = analysis.about.strip().replace("\\", "\\\\").replace('"""', "'''")
     said = [about or f"{title_of(name).capitalize()}."]
@@ -272,14 +324,26 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
             f"As a command:              python {name}.py {given} -o result.csv\n"
             f"In a small window:         python {name}.py --window\n"
         )
-    else:
-        passed = '"some text"' if start == "items" else ""
+    elif start == "own":
+        imports.name("talkpipe.app.rows_app", "rows_command")
+        ending = f"    rows_command({name}, data=False)\n"
         how = (
             f"In a program or notebook:  from {name} import {name}\n"
-            f"                           items = {name}({passed})\n"
+            f"                           items = {name}()\n"
+            f"As a command:              python {name}.py -o result.csv\n"
         )
-        lines = 'line.rstrip("\\n") for line in sys.stdin' if start == "items" else ""
+    else:
+        how = (
+            f"In a program or notebook:  from {name} import {name}\n"
+            f'                           items = {name}("some text")\n'
+        )
+        lines = 'line.rstrip("\\n") for line in sys.stdin'
         ending = f"    for item in {name}({lines}):\n        print(item)\n"
+    if any(re.search(rf"import .*\b{name}\b", line) for line in imports.lines()):
+        raise CannotUse(
+            f"One of its steps is called {title_of(name)} too. Give it another name, "
+            f"such as {title_of(name)} analysis."
+        )
     text = (
         f'"""{title_of(name).capitalize()}.\n\n{how}'
         '"""\n\n'
@@ -308,6 +372,36 @@ def _inside(node: Node, files: Iterable[Path]) -> list[str]:
     return []
 
 
+def parameters_of(analysis: Analysis) -> list[str]:
+    """What its function takes besides the data."""
+    return [s.name for s in one_each(analysis.settings)]
+
+
+def parameters_in(file: Path, name: str) -> list[str]:
+    """What the function ``name`` in a file written before takes besides the data."""
+    try:
+        tree = ast.parse(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError, SyntaxError):
+        return []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            return [a.arg for a in node.args.args if a.arg != "data"]
+    return []
+
+
+def called_as(analysis: Analysis) -> str:
+    """An example of calling the function, with the settings it takes."""
+    given = {
+        "file": '"your_file.csv"'
+        if analysis.line[0].name == "readTable"
+        else '"your_folder"',
+        "items": '"some text"',
+        "own": "",
+    }[analysis.start]
+    also = [f"{s.name}={literal(s.value)}" for s in one_each(analysis.settings)]
+    return f"{analysis.name}({', '.join(filter(None, [given, *also]))})"
+
+
 def page_text(
     analysis: Analysis, version: str, module: str = "", files: Iterable[Path] = ()
 ) -> str:
@@ -322,12 +416,27 @@ def page_text(
     said += ["## What it does, step by step", ""]
     for number, node in enumerate(analysis.line, 1):
         # not where the data was on this computer
-        given = {k: v for k, v in node.params.items() if k != "path"}
+        needed = files_needed(analysis)
+        given = {
+            k: needed[v].name if isinstance(v, str) and v in needed else v
+            for k, v in node.params.items()
+            if k != "path" or number > 1
+        }
         step = " ".join(node_text(replace(node, params=given)).split())
         marks = "``" if "`" in step else "`"
         shown = title_of(node.name, node.kind)
         said.append(f"{number}. {shown}: {marks}{step}{marks}")
         said += [f"    - {inner}" for inner in _inside(node, files)]
+    if with_it := [f.name for f in files_needed(analysis).values()]:
+        said += [
+            "",
+            f"It also reads {', '.join(with_it)}, in this folder: keep it here.",
+        ]
+    if inside := files_inside(files):
+        said += [
+            "",
+            f"It also needs {', '.join(inside)}, which is **not** in this folder.",
+        ]
     said += ["", "Look at a few of its results by hand before relying on them.", ""]
     if analysis.models:
         said += [
@@ -387,9 +496,14 @@ def page_text(
         f"from {module} import {name}",
         "",
         "logging.basicConfig()",
+        f"items = {called_as(analysis)}",
         "```",
         "",
-        "With the last line it says which items it left out and what it could not read.",
+        (
+            "`logging.basicConfig()` makes it say how many items it left out and what it "
+            "could not read. `pandas.DataFrame(map(dict, items))` makes a table of the "
+            "items."
+        ),
         "",
         f"Made with talkpipe {version} on {date.today().isoformat()}.",
         "",
@@ -417,6 +531,9 @@ def write_folder(
     )
     if files:
         write_own_steps(files, folder / f"{analysis.name}_steps", examples=mine)
+    for file in files_needed(analysis).values():
+        if file.resolve() != (folder / file.name).resolve():
+            shutil.copy(file, folder)
     (folder / _README).write_text(
         page_text(analysis, version, folder.name, files), encoding="utf-8"
     )

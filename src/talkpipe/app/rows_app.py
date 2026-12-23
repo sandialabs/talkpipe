@@ -22,7 +22,6 @@ from talkpipe.pipe.core import describe_error
 from talkpipe.pipe.tables import (
     Row,
     columns_of,
-    left_out,
     result_columns,
     to_number,
 )
@@ -47,10 +46,15 @@ def write_rows(rows: Sequence[Any], file: Any, dialect: str = "excel") -> None:
 
 
 def rows_of_files(
-    function: RowsFunction, files: Sequence[str], options: Mapping[str, Any]
+    function: RowsFunction,
+    files: Sequence[str],
+    options: Mapping[str, Any],
+    as_one: bool = False,
 ) -> list[Row]:
     """What ``function`` makes of each file; with several, which file each
-    row is of."""
+    row is of. ``as_one``: of all of them, read as one table."""
+    if as_one:
+        return [as_dict(row) for row in function(list(files), **options)]
     result = []
     for name in files:
         for row in function(name, **options):
@@ -59,33 +63,48 @@ def rows_of_files(
     return result
 
 
-def settings_of(function: RowsFunction) -> list[inspect.Parameter]:
-    """The parameters of ``function`` after the table."""
-    return list(inspect.signature(function).parameters.values())[1:]
+def settings_of(function: RowsFunction, data: bool = True) -> list[inspect.Parameter]:
+    """The parameters of ``function``, after the table when it takes one."""
+    return list(inspect.signature(function).parameters.values())[int(data) :]
 
 
-def rows_command(function: RowsFunction, folder: bool = False) -> None:
+def rows_command(
+    function: RowsFunction, folder: bool = False, data: bool = True
+) -> None:
     """Run a function of a table from the command line.
 
     ``python heat_means.py tensile.csv --limit 900 -o means.csv`` calls
     ``heat_means("tensile.csv", limit=900)``: the function's other parameters
     are options, with its own defaults. The result is written as CSV, to the
     screen without ``-o``. ``--window`` opens a small window instead.
-    ``folder`` says that what it works on is a folder of files.
+    ``folder`` says that what it works on is a folder of files. Without
+    ``data`` the function gets its data itself: all its parameters are options,
+    and a file named on the command line is an error.
     """
     about = (inspect.getdoc(function) or "").replace("%", "%%")
     parser = argparse.ArgumentParser(
         description=about, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     what = "folder" if folder else "file"
-    parser.add_argument(
-        "file", nargs="*", metavar=what, help=f"the {what} or {what}s to work on"
-    )
+    if data:
+        parser.add_argument(
+            "file",
+            nargs="*",
+            metavar=what,
+            help=f"the {what} to work on; of several, each on its own",
+        )
     parser.add_argument("-o", "--output", help="write the result to this CSV file")
-    parser.add_argument(
-        "--window", action="store_true", help=f"choose the {what} in a small window"
-    )
-    for setting in settings_of(function):
+    if data:
+        parser.add_argument(
+            "--window", action="store_true", help=f"choose the {what} in a small window"
+        )
+        if not folder:
+            parser.add_argument(
+                "--as-one-table",
+                action="store_true",
+                help="work on several files as if they were one table",
+            )
+    for setting in settings_of(function, data):
         parser.add_argument(
             f"--{setting.name.replace('_', '-')}",
             dest=setting.name,
@@ -95,20 +114,25 @@ def rows_command(function: RowsFunction, folder: bool = False) -> None:
             help=f"default: {setting.default}".replace("%", "%%"),
         )
     options = vars(parser.parse_args())
-    files, output = options.pop("file"), options.pop("output")
-    if options.pop("window"):
+    files, output = options.pop("file", []), options.pop("output")
+    as_one = options.pop("as_one_table", False)
+    if options.pop("window", False):
         from talkpipe.app.rows_window import open_window
 
         sys.exit(open_window(function, files, folder))
-    if not files:
+    if data and not files:
         parser.error(f"name the {what} to work on, or use --window to choose it")
     # what a step leaves out or cannot read is said here too
     logging.basicConfig(format="Note: %(message)s", level=logging.WARNING)
-    left_out.setLevel(logging.INFO)
     try:
-        result = rows_of_files(function, files, options)
+        if data:
+            result = rows_of_files(function, files, options, as_one)
+        else:
+            result = [as_dict(row) for row in function(**options)]
     except Exception as e:  # whatever a step raises, said in one line
         parser.exit(1, f"Stopped: {describe_error(e)}\n")
+    if not result:
+        print("Note: nothing came out: 0 items", file=sys.stderr)
     if output:
         with open(output, "w", newline="", encoding="utf-8") as f:
             write_rows(result, f)

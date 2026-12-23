@@ -48,7 +48,9 @@ steps fold into one card, and it is in **My steps** from then on.
 What you have is a small Python file, and that is what makes it worth keeping:
 
 - **You** open it again as a drawing, change it, and each analysis in the
-  Composer that uses it is corrected. What you took out before stays as it was.
+  Composer that uses it is corrected. So are scripts and functions you exported:
+  they load it from your steps folder. An exported folder has its own copy and
+  stays as it was until you export it again.
 - **A colleague** gets a step that has been checked, by name.
 - **Your own code** imports it.
 - **An AI assistant** finds it with its description and settings. Building
@@ -91,7 +93,7 @@ If the workflow uses a step of your own, the script needs its file as well:
 Or choose **Python function** and import `run`, or **Python (pipe API)** to go on
 building in Python.
 
-**Python module (folder)** packs the workflow as a Python module with typed
+**Python module** packs the workflow as a Python module with typed
 settings, for a colleague or for other data. It takes a file name, a list of items or a
 pandas DataFrame:
 

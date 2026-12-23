@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from talkpipe.app.composer.keep import CannotKeep, Setting, python_name
+from talkpipe.app.composer.keep import CannotKeep, KeptStep, Setting, python_name
 from talkpipe.app.composer.model import Node
 from talkpipe.app.composer.purposes import title_of
 
@@ -113,6 +113,7 @@ class KeepDialog(QDialog):
         folder: str = "",
         parent: QWidget | None = None,
         mine: Collection[str] = (),
+        ticked: Collection[str] = (),
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Keep as a step")
@@ -132,7 +133,7 @@ class KeepDialog(QDialog):
         self.name.setPlaceholderText("A name, such as: strong specimens")
         self.about = QLineEdit()
         self.about.setPlaceholderText("What it does, in one sentence")
-        self.settings = SettingsTable(offered, line, ())
+        self.settings = SettingsTable(offered, line, ticked)
         self.examples = QCheckBox(
             f"Put {len(examples)} of your items in the file, as an example of what "
             "it works on"
@@ -173,7 +174,13 @@ class KeepDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(9)
         head: tuple[QWidget, ...] = (about, steps, self.name, self.about)
-        for widget in head:
+        fewer = QLabel(
+            "To keep only some of them, close this and Ctrl+click those first."
+        )
+        fewer.setObjectName("muted")
+        fewer.setVisible(len(line) > 1)
+        self.fewer = fewer
+        for widget in (*head[:2], fewer, *head[2:]):
             layout.addWidget(widget)
         layout.addWidget(
             QLabel(
@@ -199,6 +206,17 @@ class KeepDialog(QDialog):
         self.examples.toggled.connect(lambda _: self._changed())
         self.settings.on_change(self._changed)
         self._changed()
+
+    def describe(self, step: KeptStep) -> None:
+        """Ask again about a step that is there: all but its name."""
+        self.setWindowTitle(f"Describe {title_of(step.name)}")
+        self.name.setText(title_of(step.name))
+        self.name.setEnabled(False)
+        self.about.setText(step.about)
+        self.about.setCursorPosition(0)
+        self.replace_them.hide()
+        self.fewer.hide()
+        self.save.setText("Save the step")
 
     def step_name(self) -> str:
         return python_name(self.name.text())

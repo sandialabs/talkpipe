@@ -21,6 +21,7 @@ from talkpipe.app.composer import settings
 from talkpipe.app.composer.builtin import export
 from talkpipe.app.composer.examples import EXAMPLES
 from talkpipe.app.composer.importer import script_in, workflow_from_script
+from talkpipe.app.composer.rows import emptied
 from talkpipe.app.composer.ui import rows as rows_ui
 from talkpipe.app.composer.ui import workbench
 from talkpipe.app.composer.ui.main_window import MainWindow
@@ -1109,3 +1110,63 @@ def test_saving_says_what_a_drawing_leaves_behind(strong, tmp_path):
     keep(strong)
     strong.save_to(tmp_path / "x.tpflow")
     assert "has your strong_ones too" in strong.statusBar().currentMessage()
+
+
+def test_several_tables_are_opened_as_one(window, tmp_path):
+    files = [tmp_path / "jan.csv", tmp_path / "feb.csv"]
+    for file in files:
+        file.write_text("heat,y\nA,1\n")
+    window.workbench.open_tables([str(f) for f in files])
+    dialog = window.workbench.dialog
+    assert "2 items from 2 files" in dialog.said.text()
+    dialog.accept()
+    assert by_name(window, "readTable").params["path"] == str(tmp_path)
+
+
+def test_the_description_and_settings_of_a_kept_step_can_be_changed(strong):
+    keep(strong)
+    strong.workbench.look_inside("strong_ones")
+    strong.workbench.describe_step()
+    dialog = strong.workbench.dialog
+    dialog.about.setText("Only the strongest.")
+    tick, name, _about = next(r for r in dialog.settings.rows if "value" in r[0].text())
+    tick.setChecked(True)
+    name.setText("at least")
+    dialog.accept()
+    text = strong.my_steps["strong_ones"].read_text()
+    assert '"""Only the strongest."""' in text
+    assert "at_least: Annotated[" in text
+
+
+def test_an_export_remembers_what_was_ticked_when_the_workflow_was_not_saved(strong):
+    strong.use_dialog()
+    first = strong.workbench.dialog
+    first.name.setText("report")
+    first.settings.rows[0][0].setChecked(True)
+    ticked = [s.name for s in first.settings.chosen()]
+    first.save_it()
+    strong.workflow.settings.pop("export")
+    strong.workflow.settings["name"] = "report"
+    strong.use_dialog()
+    again = strong.workbench.dialog
+    assert [s.name for s in again.settings.chosen()] == ticked
+    assert "no longer will" not in again.where.text()
+    again.settings.rows[0][0].setChecked(False)
+    assert f"took {ticked[0]}, and no longer will" in again.where.text()
+
+
+def test_sorting_empties_nothing():
+    before = [{"t": "Annealed", "m": 1}, {"t": None, "m": 2}]
+    assert emptied(before, before[::-1]) == ("", [])
+    assert emptied(before, [{"t": None, "m": 1}, before[1]])[0] == "t"
+
+
+def test_after_averaging_the_new_fields_are_offered(strong):
+    strong.scene.add_component(
+        "segment", "sortBy", after=by_name(strong, "summarizeBy").id
+    )
+    # changed since it ran, so its settings say what it will give
+    average = by_name(strong, "summarizeBy")
+    strong.composer.set_params(average.id, {"stats": "count,max"})
+    offered = strong.workbench.columns_before(by_name(strong, "sortBy").id)
+    assert offered == ["heat", "count", "max"]

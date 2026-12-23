@@ -119,7 +119,7 @@ After a good run, the bar above the canvas suggests exporting. Untick **Show thi
 next time** to stop it, or use **Edit ▸ Settings ▸ Composer**, which also
 turns it back on.
 
-**Python module (folder)** writes a folder (under `~/my_analyses`
+**Python module** writes a folder (under `~/my_analyses`
 unless you change it):
 
 | File | What it is |
@@ -826,7 +826,7 @@ lines that load and run it:
 | Python function | The ChatterLang script, compiled, then the optional part: `run`, a function made of it with `as_function`, and an example of calling it |
 | Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |
 | Compose service | A compose file for talkpipe's container image, tagged with the installed talkpipe's version (`experimental` for a pre-release, `latest` for a development build): `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
-| Python module (folder) | A function for the next file, a list or a DataFrame, with a command and a small window: see [Taking it with you](#taking-it-with-you) |
+| Python module | A function for the next file, a list or a DataFrame, with a command and a small window: see [Taking it with you](#taking-it-with-you) |
 
 For the Python function, **Takes one item** and **Returns one item** set
 `as_function`'s `single_in` and `single_out`: the function then takes one

@@ -999,6 +999,7 @@ class MainWindow(QMainWindow):
         picker.step_wanted.connect(self.new_step_for)
         picker.request_wanted.connect(self.workbench.request_step)
         picker.delete_wanted.connect(self.workbench.delete_step)
+        picker.look_wanted.connect(self.workbench.look_inside)
         picker.activated.connect(self._on_palette_activated)
         picker.direction_changed.connect(self._on_list_direction)
         picker.module_clicked.connect(self.show_module)
@@ -1232,6 +1233,14 @@ class MainWindow(QMainWindow):
         opened names."""
         if not self.confirm_discard:
             return True
+        if names == ["The answer"]:  # what was pasted, not a file
+            asked = (
+                "What you pasted is a program, and it will run on this computer whenever "
+                "the step is used.\n\nAdd it only if you trust where it came from. "
+                "Add it?"
+            )
+            answer = QMessageBox.question(self, "Add this step?", asked)
+            return bool(answer == QMessageBox.StandardButton.Yes)
         answer = QMessageBox.question(
             self,
             f"Load this {what}'s modules?",

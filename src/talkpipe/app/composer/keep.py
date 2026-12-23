@@ -229,6 +229,13 @@ def _merged(old: str, new: str) -> str:
         return new
     lines = new.splitlines(keepends=True)
     changes: list[tuple[int, int | None, str]] = []
+    said = ast.get_docstring(was)
+    if said and " ".join(said.split()) != " ".join(
+        (ast.get_docstring(now) or "").split()
+    ):
+        old_doc, new_doc = was.body[0], now.body[0]
+        text = "".join(lines[new_doc.lineno - 1 : new_doc.end_lineno])
+        changes.append((old_doc.lineno, old_doc.end_lineno, text))
     for find in (_signature, _steps):
         start, end = find(was)
         first, last = find(now)

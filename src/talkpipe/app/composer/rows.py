@@ -100,6 +100,8 @@ def emptied(before: Sequence[Row], after: Sequence[Row]) -> tuple[str, list[str]
             for old, new in zip(before, after, strict=True)
             if not is_blank(old.get(name)) and name in new and is_blank(new[name])
         ]
-        if gone:
+        # a step that puts the items in another order empties nothing
+        blanks = [sum(is_blank(r.get(name)) for r in rows) for rows in (before, after)]
+        if gone and blanks[1] > blanks[0]:
             return name, gone
     return "", []

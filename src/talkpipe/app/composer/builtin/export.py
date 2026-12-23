@@ -58,7 +58,7 @@ SHELL = "Shell command"
 COMPOSE = "Compose service"
 FORMATS = (SCRIPT, FUNCTION, PYTHON, SHELL, COMPOSE)
 #: Not a text but files, chosen in a dialog of its own.
-FOLDER = "Python module (folder)"
+FOLDER = "Python module"
 #: All of them, in the order they are offered.
 FORMS = (SCRIPT, FOLDER, FUNCTION, PYTHON, SHELL, COMPOSE)
 #: What each form is for.
@@ -543,6 +543,7 @@ class ExportPane(QWidget):
         self.grid.setVerticalSpacing(2)
         for at, form in enumerate(FORMS):
             button = QRadioButton(form)
+            button.setToolTip(ABOUT[form])
             self.forms.addButton(button, at)
             self.grid.addWidget(button, at // 2, at % 2)
         self.forms.button(0).setChecked(True)
@@ -684,11 +685,29 @@ class ExportPane(QWidget):
                 f" It always reads {Path(reads).name}; for one that takes other files "
                 f"or a DataFrame, choose <b>{FOLDER}</b>."
             )
+        chains = workflow.chains()
+        if (
+            form == FOLDER
+            and chains
+            and chains[0][0].kind == "source"
+            and (chains[0][0].name not in FILE_SOURCES)
+        ):
+            about = (
+                "A folder with the workflow as a Python function and a command. This "
+                "one gets its data itself; starting with <b>Open a table</b> it would "
+                "take the next file or a DataFrame, and have a small window. Your own "
+                "steps and a README are in it."
+            )
         if form == SCRIPT and modules:
             names = " and ".join(Path(m).name for m in modules)
             about += (
                 f" This one also needs {html.escape(names)}, where your own steps "
                 "are: <b>How to use it</b> loads it."
+            )
+        if modules and form not in (SCRIPT, FOLDER):
+            about += (
+                " It uses your own steps, so it works on this computer only: "
+                f"<b>{FOLDER}</b> takes them along."
             )
         self.what_for.setText(about)
         folder = form == FOLDER

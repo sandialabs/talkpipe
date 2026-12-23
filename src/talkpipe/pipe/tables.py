@@ -16,11 +16,14 @@ a DataFrame; ``talkpipe.app.rows_app`` runs such a function from the command
 line or in a small window.
 """
 
+import contextlib
 import csv
+import glob
 import io
 import json
 import logging
 import math
+import os
 import re
 import statistics
 from collections import Counter
@@ -50,6 +53,7 @@ Row = dict[str, Any]
 #: How many items a condition left out: what it is for, so no warning. Whoever
 #: runs steps they cannot look into (a window, a command) shows it all the same.
 left_out = logging.getLogger(f"{__name__}.left_out")
+left_out.setLevel(logging.INFO)  # so that logging.basicConfig() alone shows it
 
 TABLE_SUFFIXES = (".csv", ".tsv", ".tab", ".jsonl", ".ndjson", ".json", ".xlsx")
 _NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
@@ -215,6 +219,47 @@ def _grid(path: Path, sheet: str = "") -> list[list[Any]]:
     return list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
 
 
+def table_files(path: str | Path) -> list[Path]:
+    """The tables a path stands for: one file, those in a folder, or those that
+    fit a pattern such as ``data/*.csv``, by name. Raises ``FileNotFoundError``
+    when there are none."""
+    file = Path(path).expanduser()
+    if file.is_file():
+        return [file]
+    several = file.is_dir() or any(sign in str(file) for sign in "*?[")
+    found = file.iterdir() if file.is_dir() else map(Path, glob.glob(str(file)))
+    files = sorted(
+        f
+        for f in found
+        if f.is_file()
+        and f.suffix.lower() in TABLE_SUFFIXES
+        and not f.name.startswith((".", "~$"))
+    )
+    if not files:
+        raise FileNotFoundError(
+            f"There are no tables in '{file}'."
+            if several
+            else f"There is no file '{file}'."
+        )
+    return files
+
+
+def pattern_of(paths: Sequence[str | Path]) -> str:
+    """A pattern for exactly these tables, or their folder when it holds no other;
+    empty when there is neither."""
+    files = sorted(map(Path, paths))
+    names = [f.name for f in files]
+    # letter by letter, on purpose: these are names, not paths
+    start = os.path.commonprefix(names)  # noqa: RUF071
+    ends = [n[len(start) :][::-1] for n in names]
+    end = os.path.commonprefix(ends)[::-1]  # noqa: RUF071
+    for tried in (files[0].parent, files[0].parent / f"{start}*{end}"):
+        with contextlib.suppress(FileNotFoundError):
+            if table_files(tried) == files:
+                return str(tried)
+    return ""
+
+
 def raw_lines(path: str | Path, sheet: str = "") -> list[list[Any]]:
     """A file's cells line by line, as they are, to choose ``header_row`` by.
     Empty for a file that has no such line (JSON)."""
@@ -322,13 +367,42 @@ def _typed(rows: list[Row]) -> list[Row]:
 def read_table(
     path: str | Path, header_row: int | str = 1, sheet: str = "", skip: int = 0
 ) -> list[Row]:
-    """The rows of a CSV, TSV, JSON, JSON Lines or Excel file.
+    """The rows of a CSV, TSV, JSON, JSON Lines or Excel file, or of several.
 
     See the ``readTable`` source, which emits them one by one.
     """
-    file = Path(path).expanduser()
-    if not file.is_file():
-        raise FileNotFoundError(f"There is no file '{file}'.")
+    files = table_files(path)
+    several = files != [Path(path).expanduser()]
+    return _read_all(files, header_row, sheet, skip, name_them=several)
+
+
+def _read_all(
+    files: Sequence[Path], header_row: int | str, sheet: str, skip: int, name_them: bool
+) -> list[Row]:
+    """The rows of these files as one table, saying which file each is from."""
+    rows: list[Row] = []
+    as_text: list[Row] = []  # JSON says itself what is a number
+    for file in files:
+        try:
+            read = _rows_of(file, header_row, sheet, skip)
+        except ValueError as e:
+            if len(files) == 1:
+                raise
+            raise ValueError(f"{file.name}: {e}") from e
+        if name_them:
+            # a table that has such a column keeps it
+            read = [{"file": file.name, **row} for row in read]
+        rows += read
+        if file.suffix.lower() not in _JSON:
+            as_text += read
+    _typed(as_text)
+    return rows
+
+
+_JSON = (".jsonl", ".ndjson", ".json")
+
+
+def _rows_of(file: Path, header_row: int | str, sheet: str, skip: int) -> list[Row]:
     suffix = file.suffix.lower()
     if suffix in (".jsonl", ".ndjson", ".json"):
         text = _decoded(file)
@@ -352,21 +426,25 @@ def read_table(
     lines = [line for line in below if not all(map(is_blank, line))]
     width = max((len(line) for line in (grid[header_row - 1], *lines)), default=0)
     names = _header(grid[header_row - 1], width)
-    return _typed(
-        [
-            {n: line[i] if i < len(line) else None for i, n in enumerate(names)}
-            for line in lines
-        ]
-    )
+    return [
+        {n: line[i] if i < len(line) else None for i, n in enumerate(names)}
+        for line in lines
+    ]
 
 
 @register_source("readTable")
 @declare_category(
-    "input", title="Open a table", words="csv excel xlsx spreadsheet tsv data file load"
+    "input",
+    title="Open a table",
+    words="csv excel xlsx spreadsheet tsv data file files several load concat append",
 )
 @source()
 def readTable(
-    path: Annotated[PathStr, "The file: CSV, TSV, JSON, JSON Lines or Excel (.xlsx)"],
+    path: Annotated[
+        PathStr,
+        "The file: CSV, TSV, JSON, JSON Lines or Excel (.xlsx). Or a folder of such "
+        "files with the same columns, or a pattern such as data/*.csv",
+    ],
     header_row: Annotated[
         int | str,
         "The line with the column names: its number, counted from 1, or one of the "
@@ -385,6 +463,9 @@ def readTable(
     such as ``007`` stay text as well. The separator of a CSV file (comma,
     semicolon, tab or bar) is worked out. Excel files need the ``openpyxl``
     package.
+
+    Several files, from a folder or a pattern, are read as one table, in the
+    order of their names; the field ``file`` says which one a row is from.
 
     The whole file is read before the first item is emitted. For files too large
     for that, and for items as ``ExtractionResult``, use ``readcsv``.
@@ -707,6 +788,7 @@ def dropRepeats(
     """
     names = _names(fields)
     seen: set[str] = set()
+    repeats = 0
     for item in items:
         if names:
             key = repr([cell(item, name) for name in names])
@@ -717,6 +799,99 @@ def dropRepeats(
         if key not in seen:
             seen.add(key)
             yield item
+        else:
+            repeats += 1
+    if repeats:
+        left_out.info(f"{repeats} repeat{'s' if repeats > 1 else ''} left out")
+    elif len(seen) > 1:
+        what = f"in {', '.join(names)}" if names else "in every field"
+        hint = "" if names else ". Name the fields that make two items the same"
+        left_out.info(f"no repeats: no two items are the same {what}{hint}")
+
+
+def _look_up_io(p: Params) -> IO:
+    return IO((need(p, "field"),), as_type(dict[str, Any]))
+
+
+def _same_key(value: Any) -> Any:
+    """What two entries of a key have in common: 7 and "7 " are the same."""
+    number = to_number(value)
+    return str(value).strip() if number is None else float(number)
+
+
+@register_segment("lookUp")
+@declare_category(
+    "items",
+    title="Look up in a second table",
+    words="join merge vlookup match combine two tables add columns lookup",
+)
+@declare_io(_look_up_io)
+@segment()
+def lookUp(
+    items: Iterable[Any],
+    field: Annotated[str, "The field to look up, such as Batch"],
+    path: Annotated[PathStr, "The second table: a CSV, Excel or JSON file"],
+    column: Annotated[
+        str, "The column of the second table to find it in; empty: the same name"
+    ] = "",
+    add: Annotated[
+        str, "The columns to add, separated by commas; empty: all the others"
+    ] = "",
+    header_row: Annotated[
+        int | str, "The line of the second table with the column names, or one of them"
+    ] = 1,
+) -> Iterator[Any]:
+    """Add columns of a second table to each item, found by a field both have.
+
+    Every item is passed on. One that is not in the second table gets empty
+    fields, and the log says how many those were and names some. Capitals and
+    spelling must agree (see ``sameSpelling``); ``7`` and ``"7"`` are the same.
+
+    Raises ``ValueError`` when an entry is in the second table twice, or when a
+    column to add has the name of a field the item has already.
+
+    Example: ``| lookUp[field="Batch", path="heat_treatments.csv"]``
+    """
+    column = column or field
+    table: dict[Any, Row] = {}
+    rows = read_table(path, header_row)
+    for row in rows:
+        found = cell(row, column)
+        if is_blank(found):
+            continue
+        if table.setdefault(_same_key(found), row) != row:
+            raise ValueError(
+                f"{found!r} is in '{column}' of {Path(path).name} more than once, with "
+                "different entries. Leave one row for each there."
+            )
+    there = result_columns(rows)
+    wanted = _names(add) or [name for name in there if name != column]
+    if unknown := [name for name in wanted if name not in there]:
+        raise ValueError(
+            f"{Path(path).name} has no column {', '.join(map(repr, unknown))}. It has "
+            f"{', '.join(there)}."
+        )
+    missing: Counter[str] = Counter()
+    for item in items:
+        value = cell(item, field)
+        found_row = None if is_blank(value) else table.get(_same_key(value))
+        if found_row is None:
+            missing["(empty)" if is_blank(value) else str(value)] += 1
+        for name in wanted:
+            if name in columns_of(item):
+                raise ValueError(
+                    f"The items have a field '{name}' already. Set add to the columns "
+                    "to take from the second table."
+                )
+        for name in wanted:
+            item[name] = None if found_row is None else found_row.get(name)
+        yield item
+    if missing:
+        some = ", ".join(list(missing)[:5]) + (", …" if len(missing) > 5 else "")
+        logger.warning(
+            f"{missing.total()} items not found in {Path(path).name}, and left without "
+            f"its columns: {some}"
+        )
 
 
 @register_segment("sortBy")
@@ -925,9 +1100,17 @@ def as_rows(
 ) -> Iterator[Any]:
     """The rows of whatever holds a table: the path of a file, a pandas
     DataFrame, one row, or an iterable of rows (each copied, so that a step
-    that adds a column leaves the caller's own rows alone)."""
+    that adds a column leaves the caller's own rows alone). A list of paths is
+    read as one table, as a folder is."""
     if isinstance(data, str | Path):
         yield from read_table(data, header_row, sheet, skip)
+    elif (
+        isinstance(data, list | tuple)
+        and data
+        and all(isinstance(one, str | Path) for one in data)
+    ):
+        files = [Path(one).expanduser() for one in data]
+        yield from _read_all(files, header_row, sheet, skip, name_them=True)
     elif hasattr(data, "to_dict") and hasattr(data, "columns"):
         for row in data.to_dict("records"):
             yield {k: None if is_blank(v) else v for k, v in row.items()}

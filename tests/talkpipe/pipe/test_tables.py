@@ -1,6 +1,7 @@
 """Steps for tables: a result that looks right is right, or the run stops."""
 
 import io
+import subprocess
 import sys
 
 import pytest
@@ -461,3 +462,87 @@ def test_a_condition_says_how_many_it_left_out_when_asked(caplog):
     caplog.set_level("INFO", tables.left_out.name)
     list(keepWhere(field="y", compare=">", value=2)([{"y": 1}, {"y": 2}, {"y": 3}]))
     assert "2 items left out: only where 'y' > 2 is kept" in caplog.text
+
+
+def test_several_tables_are_read_as_one(tmp_path):
+    for month, y in (("01", "1"), ("02", "n/a"), ("03", "3")):
+        (tmp_path / f"t_{month}.csv").write_text(f"about\n\nk,y\na,{y}\n")
+    (tmp_path / "notes.txt").write_text("no table")
+    rows = read_table(tmp_path, "k")
+    assert rows == read_table(tmp_path / "t_*.csv", "k")
+    # read as text in all of them, as one entry in one is no number
+    assert [(r["file"], r["y"]) for r in rows] == [
+        ("t_01.csv", "1"),
+        ("t_02.csv", "n/a"),
+        ("t_03.csv", "3"),
+    ]
+    with pytest.raises(FileNotFoundError, match="no tables in"):
+        read_table(tmp_path / "*.xlsx")
+    (tmp_path / "t_04.csv").write_text("other\n1\n")
+    with pytest.raises(ValueError, match=r"t_04\.csv"):
+        read_table(tmp_path, "k")
+
+
+def test_a_pattern_stands_for_exactly_the_tables_chosen(tmp_path):
+    files = [tmp_path / f"{n}.csv" for n in ("a_1", "a_2", "b_1", "c_1")]
+    for file in files:
+        file.write_text("x\n1\n")
+    assert tables.pattern_of(files) == str(tmp_path)
+    assert tables.pattern_of(files[:2]) == str(tmp_path / "a_*.csv")
+    assert tables.pattern_of([files[0], files[2]]) == ""
+
+
+def test_drop_repeats_says_when_there_were_none(caplog):
+    caplog.set_level("INFO", tables.left_out.name)
+    list(dropRepeats()([{"id": 1, "x": 1}, {"id": 2, "x": 1}]))
+    assert "no repeats: no two items are the same in every field" in caplog.text
+    assert len(list(dropRepeats(fields="x")([{"x": 1}, {"x": 1}]))) == 1
+    assert "1 repeat left out" in caplog.text
+
+
+def test_basic_config_alone_shows_what_was_left_out():
+    code = (
+        "import logging; logging.basicConfig()\n"
+        "from talkpipe.pipe.tables import keepWhere\n"
+        "list(keepWhere(field='y', compare='>', value=2)([{'y': 1}]))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert "1 item left out" in done.stderr
+
+
+def test_look_up_adds_the_columns_of_a_second_table(tmp_path, caplog):
+    second = tmp_path / "heat.csv"
+    second.write_text("Batch,Treatment,Lab\n7,T6,X\n8,O,Y\n8,O,Y\n")
+    rows = [{"b": "7"}, {"b": 8}, {"b": 9}, {"b": None}]
+    found = list(
+        tables.lookUp(field="b", path=str(second), column="Batch", add="Treatment")(
+            rows
+        )
+    )
+    assert [r["Treatment"] for r in found] == ["T6", "O", None, None]
+    assert "Lab" not in found[0]
+    assert "2 items not found in heat.csv" in caplog.text
+    assert "9, (empty)" in caplog.text
+
+
+def test_look_up_does_not_guess(tmp_path):
+    second = tmp_path / "heat.csv"
+    second.write_text("b,t\n7,T6\n7,O\n")
+    step = tables.lookUp(field="b", path=str(second))
+    with pytest.raises(ValueError, match="more than once"):
+        list(step([{"b": 7}]))
+    second.write_text("b,t\n7,T6\n")
+    with pytest.raises(ValueError, match="'t' already"):
+        list(step([{"b": 7, "t": 1}]))
+    with pytest.raises(ValueError, match="has no column 'z'"):
+        list(tables.lookUp(field="b", path=str(second), add="z")([{"b": 7}]))
+
+
+def test_a_list_of_files_is_one_table(tmp_path):
+    files = [tmp_path / "a.csv", tmp_path / "b.csv"]
+    for file in files:
+        file.write_text("y\n1\n")
+    rows = list(tables.as_rows([str(f) for f in files]))
+    assert rows == [{"file": "a.csv", "y": 1}, {"file": "b.csv", "y": 1}]
