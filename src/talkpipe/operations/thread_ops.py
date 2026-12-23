@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import declare_io, same
 
 
@@ -215,6 +216,9 @@ class ThreadedQueue:
 
 
 @registry.register_segment(name="threaded")
+@declare_category(
+    "flow", title="Run ahead in the background", words="thread parallel queue faster"
+)
 @declare_io(same())
 @core.segment()
 def threadedSegment(

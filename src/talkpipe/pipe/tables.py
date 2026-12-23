@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from talkpipe.chatterlang.registry import register_segment, register_source
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import segment, source
 from talkpipe.pipe.signature import (
     INPUT,
@@ -353,6 +354,9 @@ def read_table(
 
 
 @register_source("readTable")
+@declare_category(
+    "input", title="Open a table", words="csv excel xlsx spreadsheet tsv data file load"
+)
 @source()
 def readTable(
     path: Annotated[PathStr, "The file: CSV, TSV, JSON, JSON Lines or Excel (.xlsx)"],
@@ -426,6 +430,11 @@ def _alike(one: Any, other: Any) -> bool:
 
 
 @register_segment("keepWhere")
+@declare_category(
+    "rows",
+    title="Keep rows where…",
+    words="filter select only above below greater less than remove drop exclude where condition search",
+)
 @declare_io(_field_io)
 @segment()
 def keepWhere(
@@ -492,6 +501,9 @@ def keepWhere(
 
 
 @register_segment("asNumbers")
+@declare_category(
+    "calculate", title="Read as numbers", words="convert numeric number text cast units"
+)
 @declare_io(_fields_io)
 @segment()
 def asNumbers(
@@ -555,6 +567,7 @@ def asNumbers(
 
 
 @register_segment("sortBy")
+@declare_category("rows", title="Sort", words="order rank largest smallest arrange top")
 @declare_io(_field_io)
 @segment()
 def sortBy(
@@ -615,6 +628,11 @@ _ROW = as_type(dict[str, Any])
 
 
 @register_segment("summarizeBy")
+@declare_category(
+    "calculate",
+    title="Average by group",
+    words="average mean median group sum total count pivot statistics standard deviation min max percentile p95 aggregate summarize",
+)
 @declare_io(_summary_io)
 @segment()
 def summarizeBy(
@@ -681,6 +699,11 @@ def answers_agree(one: Any, other: Any) -> bool:
 
 
 @register_segment("compareAnswers")
+@declare_category(
+    "calculate",
+    title="Compare with known answers",
+    words="accuracy check test evaluate correct score validate benchmark baseline",
+)
 @declare_io(lambda p: IO((*need_each(p, "answer"), *need_each(p, "given")), _ROW))
 @segment()
 def compareAnswers(

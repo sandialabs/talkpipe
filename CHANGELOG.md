@@ -8,6 +8,12 @@
   row, number columns and empty cells, before it becomes a step. Steps are
   listed by what they are for and searched in everyday words, and forms offer
   the columns there are.
+- **A component can say what it is for.** `@declare_category("text",
+  title="...", words="...")` puts a source or segment in one of ten categories,
+  or one of its own; the catalog reports it, the generated reference and the
+  assistant in the workbench use it, and the Composer groups, names and finds
+  steps by it. Every built-in declares one. A plugin that also runs on older
+  releases sets the `__category__` attribute instead.
 - **Nothing runs in the Composer until you ask.** Opening data adds the step
   that reads it, *Use It…* writes the copy and leaves *Try the copy* to you,
   and the check that no model is shown the known answers goes only through

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from talkpipe.chatterlang.registry import register_segment, register_source
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import segment, source
 from talkpipe.pipe.interact import (
     InteractionCancelled,
@@ -29,6 +30,9 @@ _DEFAULT = "The answer when nobody is there to ask"
 
 
 @register_source("askFile")
+@declare_category(
+    "input", title="Ask for a file at each run", words="choose open file input"
+)
 @declare_interaction("asks")
 @source()
 def askFile(
@@ -56,6 +60,9 @@ def askFile(
 
 
 @register_source("askUrl")
+@declare_category(
+    "input", title="Ask for a web address at each run", words="url link website input"
+)
 @declare_interaction("asks")
 @source()
 def askUrl(
@@ -73,6 +80,9 @@ def askUrl(
 
 
 @register_source("askText")
+@declare_category(
+    "input", title="Ask for text at each run", words="type question enter input"
+)
 @declare_interaction("asks")
 @source()
 def askText(
@@ -90,6 +100,9 @@ def askText(
 
 
 @register_source("askChoice")
+@declare_category(
+    "input", title="Ask for a choice at each run", words="pick select option menu input"
+)
 @declare_interaction("asks")
 @source()
 def askChoice(
@@ -107,6 +120,7 @@ def askChoice(
 
 
 @register_segment("showGauge")
+@declare_category("output", title="Show on a gauge", words="dial number display")
 @declare_interaction("shows")
 @declare_io(also_reads(same(), "field"))
 @segment()
@@ -129,6 +143,7 @@ def showGauge(
 
 
 @register_segment("showProgress")
+@declare_category("output", title="Show progress", words="count bar display")
 @declare_interaction("shows")
 @declare_io(same())
 @segment()
@@ -146,6 +161,7 @@ def showProgress(
 
 
 @register_segment("showTable")
+@declare_category("output", title="Show as a table", words="display results view")
 @declare_interaction("shows")
 @declare_io(also_reads(same(), "field_list"))
 @segment()
@@ -174,6 +190,7 @@ def showTable(
 
 
 @register_segment("showImage")
+@declare_category("output", title="Show a picture", words="image photo display")
 @declare_interaction("shows")
 @declare_io(also_reads(same(), "field"))
 @segment()
@@ -201,6 +218,7 @@ def showImage(
 
 
 @register_segment("saveAs")
+@declare_category("output", title="Ask where to save", words="write file store")
 @declare_interaction("asks")
 @declare_io(same())
 @segment()

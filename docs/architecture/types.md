@@ -655,7 +655,8 @@ for `can_precede("listFiles")` ends in `-> path`.
 `description` (the first sentence of its docstring) and `interacts`:
 `"asks"` for a component that asks the user something as it runs (`askFile`,
 `saveAs`, `prompt`), `"shows"` for one that shows them something (`showGauge`,
-`showTable`), empty for the rest. A candidate from `can_follow` does not
+`showTable`), empty for the rest. `category`, `title` and `words` say
+[what it is for](extending-talkpipe.md#what-a-component-is-for). A candidate from `can_follow` does not
 carry it, so a tool building a pipeline that will run unattended looks it up
 with `catalog.signature_of(candidate.name).interacts`. Every result has a
 `to_dict()` for JSON. A script passed as an upstream that does not parse, or

@@ -15,6 +15,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel
 
 from talkpipe.chatterlang.registry import register_segment
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.check import declare_check
 from talkpipe.pipe.core import AbstractSegment
 from talkpipe.pipe.signature import (
@@ -60,6 +61,11 @@ PROMPT_ADAPTER_COMPAT_KWARG_DEFAULTS = {
 
 
 @register_segment("llmPrompt")
+@declare_category(
+    "model",
+    title="Ask a model",
+    words="summarize translate explain rewrite prompt chat gpt llm ai question",
+)
 @declare_check(check_prompt_model, depends_on=("model", "source"))
 class LLMPrompt(AbstractSegment[Any, Any]):
     """Send each item to a language model as a prompt and emit its reply.
@@ -417,6 +423,9 @@ class AbstractLLMGuidedGeneration(LLMPrompt):
 
 
 @register_segment("llmScore")
+@declare_category(
+    "model", title="Have a model score it", words="rate rank grade judge ai"
+)
 class LlmScore(AbstractLLMGuidedGeneration):
     """
     Compute an integer relevance (or quality) score and a natural-language explanation
@@ -528,6 +537,9 @@ class LlmScore(AbstractLLMGuidedGeneration):
 
 
 @register_segment("llmExtractTerms")
+@declare_category(
+    "model", title="Have a model list terms", words="keywords topics tags ai"
+)
 class LlmExtractTerms(AbstractLLMGuidedGeneration):
     """For each piece of text read from the input stream, extract terms from the text.
 
@@ -548,6 +560,7 @@ class LlmExtractTerms(AbstractLLMGuidedGeneration):
 
 
 @register_segment("llmBinaryAnswer")
+@declare_category("model", title="Have a model say yes or no", words="decide check ai")
 class LlmBinaryAnswer(AbstractLLMGuidedGeneration):
     """For each piece of text read from the input stream, generate a binary answer (yes/no).
     The system prompt must be provided and should explain the nature of the question.

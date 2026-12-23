@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from talkpipe import AbstractSegment, register_segment
 from talkpipe.llm.chat import LlmBinaryAnswer, LLMPrompt, LlmScore
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.debug import DiagPrint
 from talkpipe.pipe.signature import (
     INPUT,
@@ -135,6 +136,11 @@ def _rag_answer_io(answer: Any) -> Any:
 
 
 @register_segment("constructRagPrompt")
+@declare_category(
+    "search",
+    title="Write the prompt for an answer from documents",
+    words="rag question background",
+)
 @declare_io(_rag_prompt_io)
 class ConstructRAGPrompt(AbstractSegment[Any, Any]):
     """Build a RAG prompt from each item's content and its retrieved background.
@@ -176,6 +182,9 @@ class ConstructRAGPrompt(AbstractSegment[Any, Any]):
 
 
 @register_segment("appendRagSources")
+@declare_category(
+    "search", title="Add the sources to an answer", words="rag citations references"
+)
 @declare_io(also_reads(_rag_sources_io, "partial_answer_field", lenient=True))
 class AppendRAGSources(AbstractSegment[Any, Any]):
     """Appends source file paths from _background to the RAG response in _rag_response, storing the result in set_as while preserving the item structure."""
@@ -404,6 +413,7 @@ class AbstractRAGPipeline(AbstractSegment[Any, Any]):
 
 
 @register_segment("ragToText")
+@declare_category("search", title="Answer from documents", words="question rag sources")
 @declare_io(_rag_answer_io(str))
 class RAGToText(AbstractRAGPipeline):
     """RAG pipeline that outputs text completions from LLM.
@@ -542,6 +552,9 @@ class RAGToText(AbstractRAGPipeline):
 
 
 @register_segment("ragToBinaryAnswer")
+@declare_category(
+    "search", title="Answer yes or no from documents", words="rag question decide"
+)
 @declare_io(_rag_answer_io(LlmBinaryAnswer.Answer))
 class RAGToBinaryAnswer(AbstractRAGPipeline):
     """RAG pipeline that outputs binary answers from LLM.
@@ -658,6 +671,7 @@ class RAGToBinaryAnswer(AbstractRAGPipeline):
 
 
 @register_segment("ragToScore")
+@declare_category("search", title="Score from documents", words="rag rate grade")
 @declare_io(_rag_answer_io(LlmScore.Score))
 class RAGToScore(AbstractRAGPipeline):
     """RAG pipeline that outputs scores from LLM.

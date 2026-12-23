@@ -10,6 +10,7 @@ from typing import Annotated, TypedDict
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import Content, Meta, declare_io
 
 from .config import (
@@ -105,6 +106,11 @@ def list_models(
 
 
 @registry.register_source("listModels")
+@declare_category(
+    "model",
+    title="List the models there are",
+    words="available llm ollama openai anthropic",
+)
 @declare_io(emits=ModelInfo)
 @core.source(source=None, kind=None, fail_on_error=False)
 def list_models_source(

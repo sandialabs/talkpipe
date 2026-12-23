@@ -498,6 +498,47 @@ Let exceptions propagate when they represent programmer or data errors; catch an
 
 Annotate the item types of a decorated function (`Iterable[str]` in, `Iterator[int]` out): TalkPipe reads them as the component's declared input and output, which is what the type check, the reference and "what can come next" work from. For a class, or when the output depends on parameters such as `set_as`, add `@declare_io`; mark the content and metadata fields of any model you emit. See [Declared input and output types](types.md). A component that declares nothing still works and is simply unknown. Use generics (`AbstractSegment[Input, Output]`) when it helps readers and type checkers. Preserve backwards compatibility for public call signatures when possible; use `warnings.warn` for deprecations.
 
+### What a component is for
+
+A component says what kind of thing it does with `@declare_category`, so that tools can list it with others of its kind: the catalog, the generated reference and the ChatterLang Composer.
+
+```python
+from talkpipe import catalog, register_segment, segment
+from talkpipe.pipe.category import declare_category
+
+
+@register_segment("shout")
+@declare_category("text", title="Make it loud", words="uppercase capitals")
+@segment()
+def shout(items):
+    """Turn each text into capitals."""
+    for item in items:
+        yield item.upper()
+
+
+print(catalog.signature_of("shout").category)  # text
+print([s.name for s in catalog.segments() if s.category == "text"])
+```
+
+| Category | Listed under |
+|---|---|
+| `input` | Start with |
+| `rows` | Choose rows and columns |
+| `calculate` | Calculate |
+| `model` | Ask a language model |
+| `text` | Work on text |
+| `convert` | Change the form of the data |
+| `files` | Fetch files and pages |
+| `output` | Show and save |
+| `search` | Search documents |
+| `flow` | Control the run |
+
+- **One category each.** `title` is what a list for people calls the component, and `words` are more words to find it by, which is where its other uses go. Both are optional.
+- **A category of your own** ("lab instruments") is accepted and gets its own heading after these. One that looks like a misspelling of these is logged as a warning.
+- **Without the decorator**: `shout.__category__ = "text"`, or a dictionary with `category`, `title` and `words`, means the same. Use it in a plugin that must also run on TalkPipe 1.4 or earlier, which ignores it; the decorator is not there to import.
+- **Declaring nothing** is fine: the Composer lists the component under *From your modules* or *Everything else*. The components that come with TalkPipe all declare one, which a test checks.
+- **A subclass** is in the category of its base class, but does not inherit the title or the words.
+
 ### Checks for outside services
 
 A component that talks to an outside service (a model server, a database, an API) can be set up without a mistake in its parameters and still not work: the server is somewhere else, the key is missing. Declare a **check** and a tool can find out before a pipeline runs. The [ChatterLang Composer](../api-reference/chatterlang-composer.md#running-and-serving) puts a yellow caution mark on such a step, runs the check when the mark is clicked, and shows a green tick or the reason it failed.

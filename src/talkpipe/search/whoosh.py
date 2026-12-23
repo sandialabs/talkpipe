@@ -10,6 +10,7 @@ from typing import Annotated, Any
 
 from talkpipe.chatterlang import register_segment
 from talkpipe.pipe import segment
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import is_metadata
 from talkpipe.pipe.metadata import Flush
 from talkpipe.pipe.signature import (
@@ -359,6 +360,9 @@ def WhooshSearcher(index_path: str, reload_seconds: int = -1) -> Iterator[Any]:
 
 
 @register_segment("indexWhoosh")
+@declare_category(
+    "search", title="Index by word with Whoosh", words="keyword full text"
+)
 @declare_io(
     also_reads(
         lambda p: IO(emits=MapOf(UNKNOWN) if p["yield_doc"] else INPUT),
@@ -460,6 +464,9 @@ def indexWhoosh(
 
 
 @register_segment("searchWhoosh")
+@declare_category(
+    "search", title="Search by word with Whoosh", words="keyword full text find"
+)
 @declare_io(lambda p: search_results_io(p, STR))
 @segment(process_metadata=True)
 def searchWhoosh(

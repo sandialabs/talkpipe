@@ -5,6 +5,7 @@ from typing import Annotated, Any, TypedDict
 
 from talkpipe.chatterlang import register_segment
 from talkpipe.data.text.operations import shingle_generator
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import AbstractSegment, field_segment
 from talkpipe.pipe.signature import STR, Content, Meta, also_reads, declare_io, field_io
 from talkpipe.util.data_manipulation import assign_property
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 @register_segment("splitText")
+@declare_category("text", title="Split long text", words="chunks pieces")
 @field_segment(multi_emit=True)
 def splitText(
     text: Annotated[str, "Text to split into sentences"],
@@ -71,6 +73,9 @@ def splitText(
 
 
 @register_segment("shingleText")
+@declare_category(
+    "text", title="Overlapping pieces of text", words="chunks shingles window"
+)
 @declare_io(
     also_reads(
         lambda p: field_io(p, STR, ShingleDetail if p["emit_detail"] else STR),

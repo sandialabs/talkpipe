@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 import numpy as np
 
 from talkpipe.chatterlang.registry import register_segment
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.check import CheckFailed, declare_check
 from talkpipe.pipe.core import AbstractFieldSegment, is_metadata
 from talkpipe.pipe.signature import (
@@ -109,6 +110,9 @@ def _check_embedding_model(params: dict[str, Any]) -> str:
 
 
 @register_segment("llmEmbed")
+@declare_category(
+    "model", title="Turn text into a vector", words="embedding meaning similar"
+)
 @declare_check(_check_embedding_model, depends_on=("model", "source"))
 @declare_io(lambda p: field_io(p, STR, ListOf(FLOAT), converts=True))
 class LLMEmbed(AbstractFieldSegment[Any, Any]):

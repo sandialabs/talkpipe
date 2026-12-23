@@ -16,6 +16,7 @@ from prompt_toolkit.history import FileHistory
 import talkpipe.chatterlang.registry as registry
 from talkpipe.chatterlang.registry import register_segment, register_source
 from talkpipe.pipe import interact
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import (
     AbstractSegment,
     AbstractSource,
@@ -110,6 +111,7 @@ class ErrorResilientPromptPipeline(Pipeline):
 
 
 @registry.register_segment(name="print")
+@declare_category("output", title="Print", words="show display output see")
 @declare_io(also_reads(same(), "field_list"))
 class Print(AbstractSegment[Any, Any]):
     """
@@ -148,6 +150,7 @@ class Print(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="log")
+@declare_category("output", title="Write to the log", words="logger record")
 @declare_io(also_reads(same(), "field_list"))
 class Log(AbstractSegment[Any, Any]):
     """
@@ -189,6 +192,7 @@ class Log(AbstractSegment[Any, Any]):
 
 
 @register_source("prompt")
+@declare_category("input", title="Type lines while it runs", words="chat type input")
 @interact.declare_interaction("asks")
 @declare_io(emits=str)
 class Prompt(AbstractSource[str]):
@@ -257,6 +261,7 @@ class Prompt(AbstractSource[str]):
 
 
 @register_source("echo")
+@declare_category("input", title="Fixed values", words="text paste example sample test")
 @source(delimiter=",", n=1)
 def echo(
     data: Annotated[str, "The input string to split and generate items from"],
@@ -279,6 +284,7 @@ def echo(
 
 
 @register_segment("readJsonl")
+@declare_category("files", title="Read JSON Lines files", words="json records load")
 @field_segment(multi_emit=True)
 def readJsonl(
     item: Annotated[PathStr, "The path to the jsonl file"],
@@ -297,6 +303,7 @@ def readJsonl(
 
 
 @register_segment("loadsJsonl")
+@declare_category("convert", title="Read JSON Lines text", words="json parse")
 @segment()
 def loadsJsonl(data: Iterable[str]) -> Iterator[Any]:
     """Deserialize JSONL (JSON Lines) strings from the input stream.
@@ -315,6 +322,7 @@ def loadsJsonl(data: Iterable[str]) -> Iterator[Any]:
 
 
 @register_segment("dumpsJsonl")
+@declare_category("convert", title="Turn into JSON Lines", words="json serialize text")
 @segment()
 def dumpsJsonl(data: Iterable[Any]) -> Iterator[str]:
     """Serialize items from the input stream as JSON Lines strings.
@@ -344,6 +352,7 @@ def _written_io(p: Params) -> IO:
 
 
 @register_segment("writePickle")
+@declare_category("output", title="Save as a pickle file", words="write python store")
 @declare_io(also_reads(_written_io, "field"))
 @segment()
 def writePickle(
@@ -399,6 +408,7 @@ def writePickle(
 
 
 @register_segment("writeString")
+@declare_category("output", title="Save as text", words="write file store")
 @declare_io(also_reads(_written_io, "field"))
 @segment()
 def writeString(
@@ -491,6 +501,9 @@ def _csv_io(p: Params) -> IO:
 
 
 @register_segment("writeCsv")
+@declare_category(
+    "output", title="Save as CSV", words="write export excel spreadsheet file"
+)
 @declare_io(_csv_io)
 @segment()
 def writeCsv(
@@ -593,6 +606,7 @@ def _path_field_io(p: Params) -> IO:
 
 
 @register_segment("fileExistsFilter")
+@declare_category("files", title="Keep files that exist", words="filter missing path")
 @declare_io(_path_field_io)
 @segment()
 def FileExistsFilter(
@@ -620,6 +634,7 @@ def FileExistsFilter(
 
 
 @register_segment("deleteFile")
+@declare_category("files", title="Delete each file", words="remove clean up")
 @declare_io(_path_field_io)
 @segment()
 def DeleteFile(

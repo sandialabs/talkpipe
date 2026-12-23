@@ -209,7 +209,7 @@ class Palette(QWidget):
         bold = QFont()
         bold.setBold(True)
         self._groups: dict[str, QTreeWidgetItem] = {}
-        for title in purposes.GROUPS:
+        for title in purposes.groups(self._components):
             group = QTreeWidgetItem([title])
             group.setFont(0, bold)
             group.setFlags(Qt.ItemFlag.ItemIsEnabled)

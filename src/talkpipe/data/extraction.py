@@ -16,6 +16,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang.registry import register_segment, register_source
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import AbstractFieldSegment, field_segment, segment, source
 from talkpipe.pipe.signature import Content, Meta, PathStr, declare_io, field_io
 
@@ -513,6 +514,7 @@ global_extractor_registry = get_default_registry()
 
 
 @register_segment("readtxt")
+@declare_category("files", title="Read text files", words="document load")
 @field_segment(multi_emit=True)
 def readtxt(
     file_path: Annotated[PathStr, "Path to the text file to read"],
@@ -531,6 +533,7 @@ def readtxt(
 
 
 @register_segment("readhtml")
+@declare_category("files", title="Read HTML files", words="web page text load")
 @field_segment(multi_emit=True)
 def readhtml(
     file_path: Annotated[PathStr, "Path to the HTML file to read"],
@@ -549,6 +552,7 @@ def readhtml(
 
 
 @register_segment("readjson")
+@declare_category("files", title="Read JSON files as documents", words="records load")
 @field_segment(multi_emit=True)
 def readjson(
     file_path: Annotated[PathStr, "Path to the JSON file to read"],
@@ -567,6 +571,9 @@ def readjson(
 
 
 @register_segment("readtsv")
+@declare_category(
+    "files", title="Read TSV files as documents", words="spreadsheet table rows load"
+)
 @field_segment(multi_emit=True)
 def readtsv(
     file_path: Annotated[PathStr, "Path to the TSV file to read"],
@@ -586,6 +593,7 @@ def readtsv(
 
 
 @register_segment("readdocx")
+@declare_category("files", title="Read Word files", words="docx document text load")
 @field_segment(multi_emit=True)
 def readdocx(
     file_path: Annotated[PathStr, "Path to the .docx file to read"],
@@ -604,6 +612,7 @@ def readdocx(
 
 
 @register_segment("readpdf")
+@declare_category("files", title="Read PDF files", words="papers document text load")
 @field_segment(multi_emit=True)
 def readpdf(
     file_path: Annotated[PathStr, "Path to the PDF file to read"],
@@ -623,6 +632,9 @@ def readpdf(
 
 
 @register_segment("readcsv")
+@declare_category(
+    "files", title="Read CSV files as documents", words="spreadsheet table rows load"
+)
 @field_segment(multi_emit=True)
 def readcsv(
     file_path: Annotated[PathStr, "Path to the CSV file to read"],
@@ -648,6 +660,9 @@ def readcsv(
 
 
 @register_segment("readjsonl")
+@declare_category(
+    "files", title="Read JSON Lines files as documents", words="json records text load"
+)
 @field_segment(multi_emit=True)
 def readjsonl(
     file_path: Annotated[PathStr, "Path to the JSONL file to read"],
@@ -680,6 +695,7 @@ def readjsonl(
 
 
 @register_segment("listFiles")
+@declare_category("files", title="List files", words="folder directory find")
 @segment()
 def listFiles(
     patterns: Annotated[
@@ -790,6 +806,9 @@ class FileInfo(BaseModel):
 
 
 @register_segment("fileInfo")
+@declare_category(
+    "files", title="Look up a file's size and date", words="metadata modified"
+)
 @field_segment()
 def fileInfo(
     file_path: Annotated[PathStr | Path, "Path of the file or directory to describe"],
@@ -821,6 +840,7 @@ def fileInfo(
 
 
 @register_segment("readFile", "fileToText")
+@declare_category("files", title="Read each file", words="open text pdf word")
 @declare_io(lambda p: field_io(p, PathStr | Path, ExtractionResult))
 class ReadFile(AbstractFieldSegment[Any, Any]):
     """
@@ -939,6 +959,11 @@ class ReadFile(AbstractFieldSegment[Any, Any]):
 
 
 @register_source("readDocuments")
+@declare_category(
+    "input",
+    title="Open a folder of documents",
+    words="papers pdf word files folder reports articles load",
+)
 @source()
 def readDocuments(
     path: Annotated[PathStr, "A folder, one file, or a pattern such as papers/*.pdf"],

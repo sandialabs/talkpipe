@@ -5,6 +5,7 @@ from typing import Any
 
 from talkpipe import catalog
 from talkpipe.chatterlang.registry import input_registry, segment_registry
+from talkpipe.pipe.category import heading_of
 from talkpipe.util.doc_extraction import (
     ComponentInfo,
     ParamSpec,
@@ -195,8 +196,9 @@ def _visible_params(item: AnalyzedItem, skip: list[str]) -> list[ParamSpec]:
 
 
 def _io_summary(item: AnalyzedItem) -> list[tuple[str, str]]:
-    """``("Requires", ...)`` and ``("Emits", ...)`` for a component with its
-    default parameters; empty when it declares nothing about its types."""
+    """``("Category", ...)`` for a component that declares one, and
+    ``("Requires", ...)`` and ``("Emits", ...)`` with its default parameters
+    for one that declares its types."""
     name = (item.chatterlang_name or item.name).split(",")[0].strip()
     try:
         signature = catalog.signature_of(
@@ -204,12 +206,13 @@ def _io_summary(item: AnalyzedItem) -> list[tuple[str, str]]:
         )
     except Exception:
         return []
+    about = [("Category", heading_of(signature.category))] if signature.category else []
     if not signature.declared:
-        return []
+        return about
     emits = ("Emits", signature.emits_text())
     if item.is_source:
-        return [emits]
-    return [("Requires", signature.requires_text()), emits]
+        return [*about, emits]
+    return [*about, ("Requires", signature.requires_text()), emits]
 
 
 def generate_html(analyzed_items: list[AnalyzedItem], output_file: str) -> None:

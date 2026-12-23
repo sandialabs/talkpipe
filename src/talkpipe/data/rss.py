@@ -8,6 +8,7 @@ import feedparser
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import ConfiguredBy, Content, Meta, UrlStr, declare_io
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import RSS_URL
@@ -162,6 +163,7 @@ def rss_monitor(
 
 
 @registry.register_source("rss")
+@declare_category("input", title="Read a news feed", words="news headlines blog feed")
 @declare_io(emits=RssItem)
 @core.source(url=None)
 def rss_source(

@@ -95,6 +95,11 @@ class Component:
     #: Why its module file no longer loads: what is listed is then the
     #: file's last good version, not what Run would use.
     out_of_sync: str = ""
+    #: What it is for, what it is called in a list and more words to find it
+    #: by, as it declares them (``talkpipe.pipe.category``); else empty.
+    category: str = ""
+    title: str = ""
+    words: str = ""
 
     def param(self, name: str) -> Param | None:
         return next((p for p in self.params if p.name == name), None)
@@ -166,6 +171,16 @@ def _signature_text(
         logger.debug(f"No signature for {kind} {name}: {e}")
         return "", "", False, ""
     return (*_described(signature, kind, required), signature.interacts)
+
+
+def _about(name: str, kind: Registered) -> dict[str, str]:
+    """What the component declares it is for."""
+    declared = catalog.category_of(name, kind)
+    return {
+        "category": declared.name,
+        "title": declared.title,
+        "words": declared.words,
+    }
 
 
 def _described(
@@ -274,6 +289,7 @@ def load_components() -> tuple[Component, ...]:
                     _check_params(name, kind),
                     interacts,
                     *_from_module(kind, name),
+                    **_about(name, kind),
                 )
     return tuple(sorted(found.values(), key=lambda c: (c.kind, c.name.lower())))
 

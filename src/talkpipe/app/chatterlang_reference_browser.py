@@ -30,9 +30,11 @@ def _type_icon(doc_type: str) -> str:
 
 
 def _io_summary(component: "TalkPipeDoc") -> list[tuple[str, str]]:
-    """``("Requires", ...)`` and ``("Emits", ...)`` for a component with its
-    default parameters; empty when it declares nothing about its types."""
+    """``("Category", ...)`` for a component that declares one, and
+    ``("Requires", ...)`` and ``("Emits", ...)`` with its default parameters
+    for one that declares its types."""
     from talkpipe import catalog
+    from talkpipe.pipe.category import heading_of
 
     is_source = component.doc_type == "Source"
     try:
@@ -41,12 +43,13 @@ def _io_summary(component: "TalkPipeDoc") -> list[tuple[str, str]]:
         )
     except Exception:
         return []
+    about = [("Category", heading_of(signature.category))] if signature.category else []
     if not signature.declared:
-        return []
+        return about
     emits = ("Emits", signature.emits_text())
     if is_source:
-        return [emits]
-    return [("Requires", signature.requires_text()), emits]
+        return [*about, emits]
+    return [*about, ("Requires", signature.requires_text()), emits]
 
 
 class TalkPipeDoc:

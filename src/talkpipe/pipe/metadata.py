@@ -3,6 +3,7 @@ from collections.abc import Iterable, Iterator
 from typing import Annotated, Any
 
 from talkpipe.chatterlang import register_segment, register_source
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import IO, declare_io, same
 
 from .core import Metadata, is_metadata, segment, source
@@ -13,6 +14,7 @@ class Flush(Metadata):
 
 
 @register_segment("flushN")
+@declare_category("flow", title="Flush every few items", words="batch signal")
 @declare_io(same())
 @segment()
 def flushN(
@@ -33,6 +35,7 @@ def flushN(
 
 
 @register_segment("flushT")
+@declare_category("flow", title="Flush at intervals", words="timer seconds batch")
 @declare_io(same())
 @segment()
 def flushT(
@@ -60,6 +63,7 @@ def flushT(
 
 
 @register_source("flushT")
+@declare_category("flow", title="Flush at intervals", words="timer seconds batch")
 @declare_io(IO())  # emits only Flush signals, no items
 @source()
 def FlushTSource(
@@ -72,6 +76,7 @@ def FlushTSource(
 
 
 @register_segment("collectMetadata")
+@declare_category("flow", title="Collect metadata", words="signals")
 @segment(process_metadata=True)
 def CollectMetadata(items: Iterable[Any]) -> Iterator[str]:
     """Collects metadata objects from the input stream.

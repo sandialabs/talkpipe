@@ -14,6 +14,7 @@ from pymongo.database import Database
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import (
     INPUT,
     IO,
@@ -61,6 +62,7 @@ def _mongo_search_io(p: Params) -> IO:
 
 
 @registry.register_segment("mongoInsert")
+@declare_category("output", title="Save to MongoDB", words="database store insert")
 @declare_io(also_reads(_mongo_insert_io, "field", "fields", lenient=True))
 class MongoInsert(core.AbstractSegment[Any, Any]):
     """Insert items from the input stream into a MongoDB collection.
@@ -246,6 +248,7 @@ class MongoInsert(core.AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("mongoSearch")
+@declare_category("search", title="Search MongoDB", words="database query find")
 @declare_io(_mongo_search_io)
 class MongoSearch(core.AbstractSegment[Any, Any]):
     """Search a MongoDB collection and yield results.

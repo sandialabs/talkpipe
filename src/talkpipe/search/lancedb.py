@@ -9,6 +9,7 @@ import numpy as np
 
 from talkpipe import segment
 from talkpipe.chatterlang import register_segment
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import is_metadata
 from talkpipe.pipe.metadata import Flush
 from talkpipe.pipe.signature import (
@@ -91,6 +92,9 @@ def parse_db_path(path: str) -> str:
 
 
 @register_segment("searchLanceDB", "searchLancDB")
+@declare_category(
+    "search", title="Search vectors in LanceDB", words="similar vector database find"
+)
 @declare_io(lambda p: search_results_io(p, ListOf(FLOAT)))
 @segment()
 def search_lancedb(
@@ -171,6 +175,9 @@ def _add_to_lancedb_io(p: Params) -> IO:
 
 
 @register_segment("addToLanceDB", "addToLancDB")
+@declare_category(
+    "search", title="Add vectors to LanceDB", words="vector database store index"
+)
 @declare_io(
     also_reads(
         _add_to_lancedb_io,

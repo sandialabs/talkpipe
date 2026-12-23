@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import Content, Meta, PathStr, UrlStr
 
 from .html import can_fetch
@@ -187,6 +188,7 @@ def normalize_image(
 
 
 @register_segment("loadImage")
+@declare_category("files", title="Open a picture", words="image photo read")
 @core.field_segment()
 def loadImageSegment(
     item: Annotated[
@@ -199,6 +201,7 @@ def loadImageSegment(
 
 
 @register_segment("downloadImageURL")
+@declare_category("files", title="Fetch a picture", words="download image photo url")
 @core.field_segment()
 def downloadImageURLSegment(
     url: Annotated[UrlStr, "URL of the image to download"],

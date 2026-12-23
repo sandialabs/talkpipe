@@ -115,7 +115,7 @@ card on another to swap it, and turning a check's score into a test.
 | `keep`, `pipe_form` | write a kept step, and read it back |
 | `use` | write the analytic's folder |
 | `watch`, `rows` | keep and hand back the rows at each step of a run |
-| `purposes` | the groups, titles and search words |
+| `purposes` | groups and finds steps by the category, title and words each [declares](extending-talkpipe.md#what-a-component-is-for) |
 | `ui.workbench` | what ties a run, its rows and the kept steps to the window |
 | `ui.start`, `ui.rows`, `ui.keep`, `ui.using` | the start page, the rows, and the two windows |
 

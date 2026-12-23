@@ -9,6 +9,7 @@ from talkpipe.data.extraction import ReadFile, listFiles
 from talkpipe.data.text.chunking_units import ShingleText, splitText
 from talkpipe.data.text.cleaning import stripBase64
 from talkpipe.llm.embedding import LLMEmbed
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.debug import progressTicks
 from talkpipe.pipe.fields import ToDict, setAs
 from talkpipe.pipe.io import Log, Print
@@ -116,6 +117,9 @@ def _separate_records(items: Iterable[Any]) -> Iterator[Any]:
 
 
 @register_segment("processDocuments")
+@declare_category(
+    "search", title="Prepare documents for search", words="split chunks read"
+)
 @declare_io(accepts=str, emits=DocumentChunk)
 class ProcessDocumentsSegment(AbstractSegment[Any, Any]):
     """Segment to read files, split, shingle, and prepare documents for vector DB ingestion.
@@ -198,6 +202,7 @@ class ProcessDocumentsSegment(AbstractSegment[Any, Any]):
 
 
 @register_segment("makeVectorDatabase")
+@declare_category("search", title="Index by meaning", words="vector database")
 @declare_io(also_reads(_make_vector_database_io, "doc_id_field", lenient=True))
 class MakeVectorDatabaseSegment(AbstractSegment[Any, Any]):
     """Segment to create a vector database in LanceDB.
@@ -297,6 +302,7 @@ class MakeVectorDatabaseSegment(AbstractSegment[Any, Any]):
 
 
 @register_segment("searchVectorDatabase")
+@declare_category("search", title="Search by meaning", words="similar vector find")
 @declare_io(_search_vector_database_io)
 class SearchVectorDatabaseSegment(AbstractSegment[Any, Any]):
     """Segment to search a vector database in LanceDB.

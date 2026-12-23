@@ -18,6 +18,7 @@ from readability import Document
 
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import ConfiguredBy, UrlStr
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import USER_AGENT
@@ -117,6 +118,7 @@ def htmlToText(html: str | None, cleanText: bool = True) -> str:
 
 
 @register_segment("htmlToText")
+@declare_category("text", title="Take the text from a web page", words="html strip")
 @core.field_segment()
 def htmlToTextSegment(
     raw: Annotated[str, "The raw HTML content to be converted"],
@@ -375,6 +377,7 @@ def downloadURL(
 
 
 @register_segment("downloadURL")
+@declare_category("files", title="Fetch a web page", words="download url website")
 @core.field_segment()
 def downloadURLSegment(
     item: Annotated[UrlStr, "The URL to download"],

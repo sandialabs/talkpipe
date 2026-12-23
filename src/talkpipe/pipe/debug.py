@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable, Iterator
 from typing import Annotated, Any
 
 import talkpipe.chatterlang.registry as registry
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import (
     AbstractSegment,
     segment,
@@ -21,6 +22,9 @@ from talkpipe.util.data_manipulation import (
 
 
 @registry.register_segment("diagPrint")
+@declare_category(
+    "output", title="Print details for debugging", words="diagnose inspect type"
+)
 @declare_io(also_reads(same(), "field_list", lenient=True))
 @segment()
 def DiagPrint(
@@ -124,6 +128,7 @@ def DiagPrint(
 
 
 @registry.register_segment(name="progressTicks")
+@declare_category("output", title="Print progress", words="ticks dots count")
 @declare_io(same())
 @segment()
 def progressTicks(
@@ -166,6 +171,7 @@ def progressTicks(
 
 
 @registry.register_segment(name="describe")
+@declare_category("calculate", title="Describe the values", words="statistics overview")
 @declare_io(emits=list | str)
 class DescribeData(AbstractSegment[Any, Any]):
     """Emits a description of each item's attributes: a list of its field
@@ -182,6 +188,7 @@ class DescribeData(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("configureLogger")
+@declare_category("flow", title="Set up logging", words="log level file debug")
 @declare_io(same())
 class ConfigureLogger(AbstractSegment[Any, Any]):
     """Configures loggers based on the provided logger levels and files.

@@ -84,7 +84,8 @@ def _io_entry(name: str, kind: Literal["source", "segment"]) -> dict[str, Any]:
     ``input`` lists its requirements, ``output`` describes the items it
     emits (with each field's role for a fielded item), ``shape_params``
     names the parameters that change either, and ``declared`` is False for
-    a component that says nothing about its types.
+    a component that says nothing about its types. ``category``, ``title`` and
+    ``words`` say what it is for.
     """
     try:
         described = catalog.signature_of(name, kind).to_dict()
@@ -92,7 +93,11 @@ def _io_entry(name: str, kind: Literal["source", "segment"]) -> dict[str, Any]:
         logger.debug(f"No signature for {kind} '{name}': {e}")
         return {}
     return {
-        key: described[key] for key in ("input", "output", "shape_params", "declared")
+        key: described[key]
+        for key in (
+            *("input", "output", "shape_params", "declared"),
+            *("category", "title", "words"),
+        )
     }
 
 

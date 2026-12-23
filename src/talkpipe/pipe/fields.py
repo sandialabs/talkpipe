@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Annotated, Any
 
 import talkpipe.chatterlang.registry as registry
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import (
     AbstractSegment,
     field_segment,
@@ -117,6 +118,9 @@ def _string_or_stored_io(p: Params) -> IO:
 
 
 @registry.register_segment(name="cast")
+@declare_category(
+    "convert", title="Change the type", words="convert int float text number"
+)
 @declare_io(_cast_io)
 class Cast(AbstractSegment[Any, Any]):
     """Casts the input data to a specified type.
@@ -189,6 +193,9 @@ class Cast(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="toDict")
+@declare_category(
+    "rows", title="Keep some columns", words="select columns pick fields rename"
+)
 @declare_io(
     also_reads(
         _to_dict_io, "field_list", lenient=lambda p: p["fail_on_missing"] is False
@@ -227,6 +234,7 @@ class ToDict(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("formatItem")
+@declare_category("text", title="Write fields as text", words="format lines property")
 @declare_io(
     also_reads(IO(emits=STR), "field_list", lenient=lambda p: not p["fail_on_missing"])
 )
@@ -280,6 +288,9 @@ class FormattedItem(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment("setAs")
+@declare_category(
+    "convert", title="Copy a field to another name", words="rename column assign"
+)
 @declare_io(also_reads(_set_as_io, "field_list"))
 @field_segment
 def setAs(
@@ -300,6 +311,7 @@ def setAs(
 
 
 @registry.register_segment("extractProperty")
+@declare_category("rows", title="Take one field", words="column value get pick")
 @declare_io(_extract_property_io)
 @field_segment
 def extractProperty(
@@ -314,6 +326,9 @@ def extractProperty(
 
 
 @registry.register_segment("set")
+@declare_category(
+    "convert", title="Set a field", words="constant value assign add column"
+)
 @declare_io(_assign_io)
 @segment()
 def assign(
@@ -339,6 +354,7 @@ def assign(
 
 
 @registry.register_segment("concat")
+@declare_category("text", title="Join columns into text", words="combine merge")
 @declare_io(also_reads(_string_or_stored_io, "fields", lenient=True))
 @segment(fields=None, delimiter="\n\n", set_as=None)
 def concat(
@@ -386,6 +402,9 @@ def concat(
 
 
 @registry.register_segment("slice")
+@declare_category(
+    "convert", title="Take part of a text or list", words="cut substring first last"
+)
 @declare_io(lambda p: field_io(p, UNKNOWN, _value_of(p)))
 @field_segment()
 def slice(
@@ -429,6 +448,7 @@ def slice(
 
 
 @registry.register_segment("longestStr")
+@declare_category("text", title="Take the longest text", words="field longest")
 @declare_io(also_reads(_string_or_stored_io, "field_list", lenient=True))
 @segment()
 def longestStr(
@@ -471,6 +491,7 @@ def longestStr(
 
 
 @registry.register_segment("flatten")
+@declare_category("convert", title="Take lists apart", words="unnest explode expand")
 @declare_io(lambda p: field_io(p, UNKNOWN, ElementOf(_value_of(p))))
 @field_segment(multi_emit=True)
 def flatten(item: Any) -> Iterator[Any]:
@@ -515,6 +536,7 @@ def _fill_template_io(p: Params) -> IO:
 
 
 @registry.register_segment("fillTemplate")
+@declare_category("text", title="Fill in a sentence", words="template format message")
 @declare_io(_fill_template_io)
 @field_segment
 def fillTemplate(
@@ -569,6 +591,7 @@ def fillTemplate(
 
 
 @registry.register_segment("copy")
+@declare_category("convert", title="Copy each item", words="duplicate shallow")
 @declare_io(same())
 @segment
 def copy_segment(items: Iterable[Any]) -> Iterator[Any]:
@@ -595,6 +618,9 @@ def copy_segment(items: Iterable[Any]) -> Iterator[Any]:
 
 
 @registry.register_segment("deepCopy")
+@declare_category(
+    "convert", title="Copy each item in full", words="duplicate deep nested"
+)
 @declare_io(same())
 @segment
 def deep_copy_segment(items: Iterable[Any]) -> Iterator[Any]:

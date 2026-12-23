@@ -36,6 +36,7 @@ from talkpipe.chatterlang.parsers import (
 )
 from talkpipe.operations.thread_ops import QueueConsumer, ThreadedQueue
 from talkpipe.pipe import io
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import (
     _SILENCE_HINT,
     AbstractSegment,
@@ -1218,6 +1219,9 @@ class VariableSetSegment(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="accum")
+@declare_category(
+    "flow", title="Collect in a variable", words="accumulate remember store"
+)
 @declare_io(same())
 class Accum(AbstractSegment[Any, Any]):
     """Accumulates items from the input stream both in an internal buffer and in the specified variable.
@@ -1272,6 +1276,9 @@ def _looks_like_script_path(text: str) -> bool:
 
 
 @registry.register_segment(name="snippet")
+@declare_category(
+    "flow", title="Run another script as a step", words="include reuse subpipeline"
+)
 class Snippet(AbstractSegment[Any, Any]):
     """A segment that runs another chatterlang script as one step of this pipeline.
 

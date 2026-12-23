@@ -8,6 +8,7 @@ from queue import Queue
 from typing import Annotated, Any
 
 import talkpipe.chatterlang.registry as registry
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import (
     segment,
 )
@@ -15,6 +16,9 @@ from talkpipe.pipe.signature import also_reads, declare_io, same
 
 
 @registry.register_segment("sleep")
+@declare_category(
+    "flow", title="Wait between items", words="pause delay slow rate limit"
+)
 @declare_io(same())
 @segment()
 def sleep(
@@ -37,6 +41,7 @@ def sleep(
 
 
 @registry.register_segment(name="firstN")
+@declare_category("rows", title="Keep the first few", words="top head limit")
 @declare_io(same())
 @segment()
 def firstN(
@@ -60,6 +65,7 @@ def firstN(
 
 
 @registry.register_segment("everyN")
+@declare_category("rows", title="Keep every nth", words="sample thin skip")
 @declare_io(same())
 @segment()
 def everyN(
@@ -84,6 +90,7 @@ def everyN(
 
 
 @registry.register_segment("debounce")
+@declare_category("flow", title="Wait until it settles", words="repeated events delay")
 @declare_io(also_reads(same(), "key_field", lenient=True))
 @segment()
 def Debounce(

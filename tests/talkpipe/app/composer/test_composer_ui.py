@@ -255,7 +255,8 @@ def test_palette_marks_what_fits_after_the_selected_step(window):
     assert picker.fit_of(window.library[("segment", "lambda")]).status == "unknown"
     assert "After <b>Read each file</b>" in picker.context.text()
     shown = picker.visible_names("segment")
-    assert shown.index("llmPrompt") < shown.index("scale")  # fitting first
+    # in one group: fitting first, though the list by itself has concat earlier
+    assert shown.index("shingleText") < shown.index("concat")
     picker.only_fitting.setChecked(True)
     assert "scale" not in picker.visible_names("segment")
     assert "llmPrompt" in picker.visible_names("segment")

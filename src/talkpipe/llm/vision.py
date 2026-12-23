@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator
 from typing import Annotated, Any
 
 from talkpipe.chatterlang.registry import register_segment
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.check import declare_check
 from talkpipe.pipe.core import AbstractSegment
 from talkpipe.pipe.signature import (
@@ -45,6 +46,7 @@ def _vision_io(p: Params) -> IO:
 
 
 @register_segment("llmVisionPrompt")
+@declare_category("model", title="Ask a model about a picture", words="image photo ai")
 @declare_check(check_prompt_model, depends_on=("model", "source"))
 @declare_io(also_reads(_vision_io, "context_field", "prompt_field", lenient=True))
 class LLMVisionPrompt(AbstractSegment[Any, Any]):

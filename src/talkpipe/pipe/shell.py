@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Annotated
 
 import talkpipe.chatterlang.registry as registry
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import (
     source,
 )
@@ -11,6 +12,7 @@ from talkpipe.util.os import run_command
 
 
 @registry.register_source(name="exec")
+@declare_category("input", title="Run a command", words="shell command line program")
 @source()
 def exec(command: Annotated[str, "The shell command to execute."]) -> Iterator[str]:
     """Execute a shell command and yield each line from stdout as a data item.

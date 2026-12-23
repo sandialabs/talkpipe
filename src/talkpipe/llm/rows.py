@@ -15,6 +15,7 @@ from pydantic import BaseModel, create_model
 from talkpipe.chatterlang.registry import register_segment
 from talkpipe.llm.chat import LLMPrompt
 from talkpipe.llm.config import check_prompt_model
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.check import declare_check
 from talkpipe.pipe.signature import (
     INPUT,
@@ -37,6 +38,11 @@ _FIGURE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
 @register_segment("classify")
+@declare_category(
+    "model",
+    title="Sort into my groups",
+    words="classify label category triage tag assign route ai model",
+)
 @declare_check(check_prompt_model, depends_on=("model", "source"))
 class Classify(LLMPrompt):
     """Have a language model put each item under one of the labels you give.
@@ -146,6 +152,11 @@ def doubts(answer: str, sentence: str, text: str) -> str:
 
 
 @register_segment("findInText")
+@declare_category(
+    "model",
+    title="Find facts in text",
+    words="extract facts values numbers papers literature pull out ai model",
+)
 @declare_check(check_prompt_model, depends_on=("model", "source"))
 class FindInText(LLMPrompt):
     """Have a language model find facts in each document, and say where it found them.

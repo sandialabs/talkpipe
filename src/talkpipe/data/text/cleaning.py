@@ -5,6 +5,7 @@ from functools import lru_cache
 from typing import Annotated
 
 from talkpipe.chatterlang import register_segment
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import field_segment
 
 # Default minimum length for an unbroken base64-alphabet run to be treated as an
@@ -57,6 +58,7 @@ def strip_base64_blobs(text: str, min_run: int = DEFAULT_MIN_RUN) -> str:
 
 
 @register_segment("stripBase64")
+@declare_category("text", title="Remove encoded data", words="base64 clean images")
 @field_segment()
 def stripBase64(
     text: Annotated[str, "Text to clean"],

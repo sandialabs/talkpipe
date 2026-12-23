@@ -43,6 +43,7 @@ from talkpipe.app.server_common import (
 from talkpipe.chatterlang import compile, register_source
 from talkpipe.chatterlang.compiler import CompileError, log_type_warnings_only
 from talkpipe.pipe import interact
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import AbstractSource, describe_error
 from talkpipe.pipe.signature import declare_io
 from talkpipe.util.config import (
@@ -879,6 +880,9 @@ def resolve_form_config(
 
 
 @register_source("chatterlangServer")
+@declare_category(
+    "input", title="Receive submitted forms", words="server web api json http post"
+)
 @declare_io(emits=dict)
 class ChatterlangServerSegment(AbstractSource[Any]):
     """Segment for receiving JSON data via FastAPI with configurable form"""

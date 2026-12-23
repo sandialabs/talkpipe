@@ -11,11 +11,13 @@ from numpy import random
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import INPUT, IO, Params, declare_io, need
 from talkpipe.util.data_manipulation import extract_property
 
 
 @registry.register_source(name="randomInts")
+@declare_category("input", title="Random numbers", words="random integers sample test")
 @core.source(n=10, lower=0, upper=100)
 def randomInts(
     n: Annotated[int, "Number of random integers to generate"],
@@ -27,6 +29,7 @@ def randomInts(
 
 
 @registry.register_segment(name="scale")
+@declare_category("calculate", title="Multiply by a number", words="times factor")
 @core.segment(multiplier=2)
 def scale(
     items: Iterable[int | float],
@@ -38,6 +41,7 @@ def scale(
 
 
 @registry.register_source(name="range")
+@declare_category("input", title="Count through numbers", words="sequence numbers")
 @core.source(lower=0, upper=10)
 def arange(
     lower: Annotated[int, "Lower bound of the range (inclusive)"],
@@ -82,11 +86,12 @@ class AbstractComparisonFilter(core.AbstractSegment[Any, Any]):
 
 
 def _make_comparison_segment(
-    name: str, op: Callable[[Any, Any], bool], docstring: str
+    name: str, op: Callable[[Any, Any], bool], docstring: str, title: str, words: str
 ) -> type[AbstractComparisonFilter]:
     """Factory: create a registered comparison segment with given op and docstring."""
 
     @registry.register_segment(name=name)
+    @declare_category("rows", title=title, words=words)
     class ComparisonSegment(AbstractComparisonFilter):
         __doc__ = docstring
 
@@ -106,29 +111,41 @@ EQ = _make_comparison_segment(
     "eq",
     lambda x, y: x == y,
     "Filter items where a specified field's value equals a number.",
+    title="Keep where equal to a number",
+    words="filter equals same",
 )
 NEQ = _make_comparison_segment(
     "neq",
     lambda x, y: x != y,
     "Filter items where a specified field's value does not equal a number.",
+    title="Keep where not equal to a number",
+    words="filter different",
 )
 GT = _make_comparison_segment(
     "gt",
     lambda x, y: x > y,
     "Filter items where a specified field's value is greater than a number.",
+    title="Keep where above a number",
+    words="filter greater more than",
 )
 GTE = _make_comparison_segment(
     "gte",
     lambda x, y: x >= y,
     "Filter items where a specified field's value is greater than or equal to a number.",
+    title="Keep where at least a number",
+    words="filter greater or equal minimum",
 )
 LT = _make_comparison_segment(
     "lt",
     lambda x, y: x < y,
     "Filters items based on a field value being less than a specified number.",
+    title="Keep where below a number",
+    words="filter less smaller than",
 )
 LTE = _make_comparison_segment(
     "lte",
     lambda x, y: x <= y,
     "Filter items where a specified field's value is less than or equal to a number.",
+    title="Keep where at most a number",
+    words="filter less or equal maximum",
 )

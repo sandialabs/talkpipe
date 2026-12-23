@@ -14,6 +14,7 @@ from typing import Annotated, Any, TypedDict
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import (
     ConfiguredBy,
     Content,
@@ -210,6 +211,7 @@ def item_to_text(item: Any, body_fields: str) -> str:
 
 
 @registry.register_segment("sendEmail")
+@declare_category("output", title="Send by email", words="mail notify")
 @declare_io(also_reads(same(), "subject_field", "body_fields"))
 @core.segment(
     subject_field=None, body_fields=None, sender_email=None, recipient_email=None
@@ -517,6 +519,7 @@ def fetch_emails(
 
 
 @registry.register_source("readEmail")
+@declare_category("input", title="Read email", words="mail inbox messages")
 @declare_io(emits=EmailItem)
 @core.source(
     poll_interval_minutes=10,

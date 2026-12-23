@@ -23,6 +23,8 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 from talkpipe.chatterlang import registry
+from talkpipe.pipe.category import Category
+from talkpipe.pipe.category import category_of as _declared_category
 from talkpipe.pipe.check import CheckResult, check_of, run_check
 from talkpipe.pipe.core import effective_params
 from talkpipe.pipe.interact import interaction_of
@@ -57,6 +59,7 @@ __all__ = [
     "ComponentSignature",
     "can_follow",
     "can_precede",
+    "category_of",
     "check_component",
     "check_params",
     "check_step",
@@ -83,7 +86,10 @@ class ComponentSignature:
     ``description`` is the first sentence of its docstring. ``interacts``
     is ``"asks"`` for a component that asks the user something as it runs,
     ``"shows"`` for one that shows them something
-    (``talkpipe.pipe.interact``), and empty for the rest.
+    (``talkpipe.pipe.interact``), and empty for the rest. ``category`` is
+    what the component is for (``talkpipe.pipe.category.CATEGORIES``, or a
+    plugin's own), ``title`` what a list for people calls it and ``words``
+    more words to find it by; each is empty when not declared.
     """
 
     name: str
@@ -94,6 +100,9 @@ class ComponentSignature:
     declared: bool = True
     description: str = ""
     interacts: str = ""
+    category: str = ""
+    title: str = ""
+    words: str = ""
 
     def requires_text(self) -> str:
         """What the component needs of its input, in words."""
@@ -129,6 +138,9 @@ class ComponentSignature:
             "output": type_to_dict(self.io.emits),
             "description": self.description,
             "interacts": self.interacts,
+            "category": self.category,
+            "title": self.title,
+            "words": self.words,
         }
 
 
@@ -279,6 +291,15 @@ def _unknown(name: str, kind: Kind | None, message: str = "") -> KeyError:
     return KeyError(message)
 
 
+def _about(cls: Any) -> dict[str, str]:
+    declared = _declared_category(cls)
+    return {
+        "category": declared.name,
+        "title": declared.title,
+        "words": declared.words,
+    }
+
+
 def signature_of(
     name: str, kind: Kind | None = None, **params: Any
 ) -> ComponentSignature:
@@ -303,6 +324,7 @@ def signature_of(
             declared=not signature.is_unknown,
             description=_description(cls),
             interacts=interaction_of(cls),
+            **_about(cls),
         )
     raise _unknown(name, kind)
 
@@ -344,6 +366,16 @@ def _found(name: str, kind: Kind | None) -> tuple[Kind, Any]:
         if cls is not None:
             return candidate_kind, cls
     raise _unknown(name, kind)
+
+
+def category_of(name: str, kind: Kind | None = None) -> Category:
+    """What the registered component ``name`` declares it is for: its
+    category, title and search words, without working out its types.
+
+    ``kind`` is as for :func:`signature_of`; raises ``KeyError`` for an
+    unknown name.
+    """
+    return _declared_category(_found(name, kind)[1])
 
 
 def check_params(name: str, kind: Kind | None = None) -> tuple[str, ...] | None:
@@ -420,6 +452,7 @@ def _all(kind: Kind) -> list[ComponentSignature]:
                 declared=not signature.is_unknown,
                 description=_description(cls),
                 interacts=interaction_of(cls),
+                **_about(cls),
             )
         )
     return out

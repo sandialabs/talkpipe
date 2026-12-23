@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator
 from typing import Annotated, Any
 
 import talkpipe.chatterlang.registry as registry
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import (
     AbstractSegment,
 )
@@ -118,6 +119,11 @@ def _hash_io(p: Params) -> IO:
 
 
 @registry.register_segment("hash")
+@declare_category(
+    "calculate",
+    title="Work out a hash",
+    words="checksum fingerprint sha md5 identifier",
+)
 @declare_io(
     also_reads(_hash_io, "field_list", lenient=lambda p: p["fail_on_missing"] is False)
 )

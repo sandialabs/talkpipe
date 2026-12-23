@@ -4,6 +4,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 import talkpipe.chatterlang.registry as registry
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import (
     AbstractSegment,
 )
@@ -11,6 +12,7 @@ from talkpipe.pipe.signature import INPUT, ListOf, declare_io
 
 
 @registry.register_segment(name="toDataFrame")
+@declare_category("convert", title="Make a DataFrame", words="pandas table")
 class ToDataFrame(AbstractSegment[Any, Any]):
     """Drain all items from the input stream and emit a single DataFrame.
 
@@ -37,6 +39,7 @@ class ToDataFrame(AbstractSegment[Any, Any]):
 
 
 @registry.register_segment(name="toList")
+@declare_category("convert", title="Make one list", words="collect all gather")
 @declare_io(emits=ListOf(INPUT))
 class ToList(AbstractSegment[Any, Any]):
     """Drains the input stream and emits a list of all items."""

@@ -6,6 +6,7 @@ from typing import Annotated, Any
 
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import also_reads, declare_io, same
 from talkpipe.util.data_manipulation import extract_property
 
@@ -74,6 +75,7 @@ class BloomFilter:
 
 
 @registry.register_segment("distinctBloomFilter")
+@declare_category("rows", title="Drop repeats", words="duplicates unique distinct")
 @declare_io(also_reads(same(), "field_list", lenient=True))
 @core.segment()
 def distinctBloomFilter(

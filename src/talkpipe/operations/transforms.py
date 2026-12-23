@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from talkpipe import AbstractSegment, register_segment
 from talkpipe.chatterlang import registry
 from talkpipe.pipe import core
+from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.signature import (
     INPUT,
     IO,
@@ -34,6 +35,7 @@ def _regex_replace_io(p: Params) -> IO:
 
 
 @registry.register_segment("regexReplace")
+@declare_category("text", title="Find and replace", words="substitute clean pattern")
 @declare_io(_regex_replace_io)
 @core.segment()
 def regex_replace(
@@ -98,6 +100,7 @@ def _fill_null_io(p: Params) -> IO:
 
 
 @registry.register_segment("fillNull")
+@declare_category("rows", title="Fill empty cells", words="blank missing null")
 @declare_io(_fill_null_io)
 @core.segment()
 def fill_null(
@@ -147,6 +150,7 @@ def fill_null(
 
 
 @register_segment("makeLists")
+@declare_category("convert", title="Gather into lists", words="batch group collect")
 @declare_io(
     also_reads(
         lambda p: IO(emits=ListOf(PathOf(INPUT, p["field"]))), "field", lenient=True

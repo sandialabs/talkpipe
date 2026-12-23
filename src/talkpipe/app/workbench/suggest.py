@@ -391,7 +391,8 @@ def _component_lines(reference: dict[str, Any]) -> str:
         if comp.get("error"):
             continue
         summary = comp.get("summary") or ""
-        lines.append(f"- {comp['name']} ({comp['type']}): {summary}"[:160])
+        kind = ", ".join(filter(None, (comp["type"], comp.get("category"))))
+        lines.append(f"- {comp['name']} ({kind}): {summary}"[:160])
     return "\n".join(lines)
 
 
