@@ -21,6 +21,7 @@ from talkpipe.app.composer import settings
 from talkpipe.app.composer.builtin import export
 from talkpipe.app.composer.examples import EXAMPLES
 from talkpipe.app.composer.importer import script_in, workflow_from_script
+from talkpipe.app.composer.ui import rows as rows_ui
 from talkpipe.app.composer.ui import workbench
 from talkpipe.app.composer.ui.main_window import MainWindow
 from talkpipe.app.composer.ui.start import OpenTable
@@ -892,7 +893,7 @@ def test_groups_that_look_alike_are_made_the_same(window, tmp_path):
     ran(window)
     window.scene.select(by_name(window, "summarizeBy").id)
     pane = window.workbench.pane
-    assert "differ only in capitals or spaces" in pane.note.text()
+    assert "differ only in capitals" in pane.note.text()
     assert pane.fix.text() == "Make them the same"
     pane.fix.click()
     assert by_name(window, "sameSpelling").params == {"fields": "heat"}
@@ -997,3 +998,114 @@ def test_the_python_function_points_at_the_form_that_takes_a_file(strong):
     assert "It always reads t.csv" in pane.what_for.text()
     assert export.FOLDER in pane.what_for.text()
     assert "opens its own data" in pane.single_in.toolTip()
+
+
+def test_what_a_comma_means_is_asked_with_the_repair(window, tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("heat;y\nA;12,50\nA;1.500\nB;1.034,11\n")
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{path}"] | summarizeBy[by="heat", value="y"]',
+        True,
+    )
+    window.run()
+    ran(window)
+    pane = window.workbench.pane
+    decimal, _thousands = pane.fix.menu().actions()
+    assert decimal.text() == "12,50 is 12.50"
+    decimal.trigger()
+    numbers = by_name(window, "asNumbers")
+    assert numbers.params == {"fields": "y", "comma": "decimal"}
+    window.run()
+    ran(window)
+    assert [r["y"] for r in rows_at(window, "asNumbers")] == [12.5, 1500, 1034.11]
+    window.scene.select(numbers.id)
+    assert "the point in '1.500' was read as separating thousands" in pane.note.text()
+
+
+def test_a_new_step_does_not_show_the_items_of_a_deleted_one(strong):
+    gone = by_name(strong, "summarizeBy")
+    strong.scene.select(gone.id)
+    strong.scene.delete_selection()
+    added = strong.scene.add_component(
+        "segment", "firstN", after=by_name(strong, "keepWhere").id
+    )
+    assert added.id not in strong.workbench.bench().rows
+
+
+def test_a_change_inside_a_step_of_your_own_counts_as_a_change(strong):
+    keep(strong)
+    before = strong.workbench.mark()
+    file = strong.my_steps["strong_ones"]
+    file.write_text(file.read_text().replace("900", "950"))
+    assert strong.workbench.mark() != before
+
+
+def test_folding_steps_keeps_what_they_had_to_say(strong):
+    window = strong
+    window.workbench.keep()
+    dialog = window.workbench.dialog
+    dialog.name.setText("both")
+    dialog.accept()
+    window.scene.select(by_name(window, "both").id)
+    assert "with no 'y' left out" in window.workbench.pane.note.text()
+
+
+def test_a_search_with_one_unknown_word_lists_the_closest(window):
+    picker = window.picker
+    picker.search.setText("remove zzduplicates")
+    assert "No step has all of" in picker.nothing.text()
+    assert "keepWhere" in picker.visible_names("segment")
+    picker.search.setText("zzduplicates")
+    assert "No step here is for" in picker.nothing.text()
+    assert picker.visible_names("segment") == []
+
+
+def test_the_script_says_which_files_it_needs(strong):
+    keep(strong)
+    pane = export.ExportPane(strong.composer)
+    pane.choose(export.SCRIPT)
+    assert "also needs strong_ones.py" in pane.what_for.text()
+
+
+def test_the_table_saved_is_the_one_at_the_end(strong, tmp_path, monkeypatch):
+    strong.scene.add_component(
+        "segment", "dropRepeats", after=by_name(strong, "readTable").id
+    )
+    strong.run()
+    ran(strong)
+    target = tmp_path / "out.csv"
+    monkeypatch.setattr(
+        rows_ui.QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), "")
+    )
+    banner = strong.workbench.banner
+    next(b for b in banner.buttons if b.text() == "Save the table…").click()
+    assert target.read_text().startswith("heat,count,mean")
+
+
+def test_a_step_of_your_own_says_how_many_its_conditions_left_out(strong):
+    node = by_name(strong, "keepWhere")
+    strong.scene.select(node.id)
+    # on the drawing the card shows it
+    assert "left out: only where" not in strong.workbench.pane.note.text()
+    keep(strong)
+    strong.run()
+    ran(strong)
+    strong.scene.select(by_name(strong, "strong_ones").id)
+    assert "1 item left out: only where 'y' > 900" in strong.workbench.pane.note.text()
+
+
+def test_fields_are_offered_before_the_steps_have_run(window, table):
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{table}", header_row=3] '
+        '| classify[field="heat", labels="a,b"] '
+        '| compareAnswers[known="heat", check="label"]',
+        True,
+    )
+    last = by_name(window, "compareAnswers")
+    assert window.workbench.columns_before(last.id) == ["heat", "y", "label"]
+
+
+def test_saving_says_what_a_drawing_leaves_behind(strong, tmp_path):
+    keep(strong)
+    strong.save_to(tmp_path / "x.tpflow")
+    assert "has your strong_ones too" in strong.statusBar().currentMessage()

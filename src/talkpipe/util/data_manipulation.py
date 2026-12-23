@@ -629,6 +629,12 @@ def compileLambda(expression: str) -> Callable[[Any], Any]:
             error_msg = (
                 f"Error evaluating expression '{expression}' on item {item}: {e}"
             )
+            if isinstance(e, NameError) and isinstance(item, dict):
+                fields = ", ".join(map(str, item))
+                error_msg = (
+                    f"There is no field '{e.name}', which the expression "
+                    f"'{expression}' uses. The fields are: {fields}."
+                )
             raise RuntimeError(error_msg, e) from e
 
     return lambda_function

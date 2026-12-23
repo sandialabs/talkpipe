@@ -47,11 +47,18 @@ logger = logging.getLogger(__name__)
 
 Row = dict[str, Any]
 #: File name endings ``read_table`` reads; anything else is taken for CSV.
+#: How many items a condition left out: what it is for, so no warning. Whoever
+#: runs steps they cannot look into (a window, a command) shows it all the same.
+left_out = logging.getLogger(f"{__name__}.left_out")
+
 TABLE_SUFFIXES = (".csv", ".tsv", ".tab", ".jsonl", ".ndjson", ".json", ".xlsx")
 _NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 #: Digits in groups of three, as in 1,012 or 1,012,500.25.
 _GROUPED = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
 _COMMA = re.compile(r"[+-]?\d+,\d+")
+#: The same with points, as in 1.012 or 1.012.500,25: written where the comma
+#: is the decimal point.
+_POINTED = re.compile(r"[+-]?\d{1,3}(\.\d{3})+(,\d+)?")
 _MISSING = object()
 
 
@@ -107,8 +114,8 @@ def _without_comma(value: Any, comma: str) -> Any:
     text = value.strip() if isinstance(value, str) else ""
     if comma == "thousands" and _GROUPED.fullmatch(text):
         return text.replace(",", "")
-    if comma == "decimal" and _COMMA.fullmatch(text):
-        return text.replace(",", ".")
+    if comma == "decimal" and (_COMMA.fullmatch(text) or _POINTED.fullmatch(text)):
+        return text.replace(".", "").replace(",", ".")
     return value
 
 
@@ -429,6 +436,12 @@ def _alike(one: Any, other: Any) -> bool:
     )
 
 
+def _spelled(text: str) -> str:
+    """What two spellings of one name have in common: not its capitals, nor
+    whether spaces, hyphens or underscores are between its words."""
+    return " ".join(re.split(r"[\s_-]+", text.strip())).casefold()
+
+
 def _warn_of_lookalikes(names: Sequence[str], keys: Iterable[tuple[Any, ...]]) -> None:
     """Log the groups that differ only in case or spacing: they are most
     likely one group, and its numbers are then split without a word."""
@@ -436,13 +449,12 @@ def _warn_of_lookalikes(names: Sequence[str], keys: Iterable[tuple[Any, ...]]) -
         spelled: dict[str, dict[str, None]] = {}
         for key in keys:
             if isinstance(key[at], str):
-                plain = " ".join(key[at].split()).casefold()
-                spelled.setdefault(plain, {})[key[at]] = None
+                spelled.setdefault(_spelled(key[at]), {})[key[at]] = None
         same = [list(ways) for ways in spelled.values() if len(ways) > 1]
         if same:
             pairs = "; ".join(" and ".join(map(repr, ways)) for ways in same[:3])
             logger.warning(
-                f"{name!r} has groups that differ only in capitals or spaces, and "
+                f"{name!r} has groups that differ only in capitals, spaces or hyphens, and "
                 f"are counted apart: {pairs}"
             )
 
@@ -486,7 +498,7 @@ def keepWhere(
     number = to_number(value)
     # text is ordered as text, which is right for dates written year first
     limit: Any = value if number is None else number
-    blanks = 0
+    blanks = others = 0
     for item in items:
         found = cell(item, field)
         blank = is_blank(found)
@@ -509,18 +521,26 @@ def keepWhere(
             keep = inside == (how == "contains")
         else:
             keep = (not blank and _alike(found, value)) == (how == "is")
+        others += not keep
         if keep:
             yield item
+    if others:
+        limit = "" if "blank" in how else f" {value!r}"
+        left_out.info(
+            f"{others} item{'s' if others > 1 else ''} left out: only where "
+            f"'{field}' {how}{limit} is kept"
+        )
     if blanks:
         logger.warning(
-            f"keepWhere: {blanks} item{'s' if blanks > 1 else ''} with no "
-            f"'{field}' left out"
+            f"{blanks} item{'s' if blanks > 1 else ''} with no '{field}' left out"
         )
 
 
 @register_segment("asNumbers")
 @declare_category(
-    "calculate", title="Read as numbers", words="convert numeric number text cast units"
+    "calculate",
+    title="Read as numbers",
+    words="convert numeric number text cast units decimal comma european",
 )
 @declare_io(_fields_io)
 @segment()
@@ -535,7 +555,7 @@ def asNumbers(
     comma: Annotated[
         Literal["ask", "thousands", "decimal"],
         "What a comma means: with thousands 1,012 is 1012, with decimal it is "
-        "1.012; with ask such an entry stops the run",
+        "1.012 and 1.300 is 1300; with ask an entry with a comma stops the run",
     ] = "ask",
 ) -> Iterator[Any]:
     """Read text as numbers in the fields named, and pass every item on.
@@ -553,11 +573,14 @@ def asNumbers(
         raise ValueError(f"comma is {comma!r}. It can be ask, thousands or decimal.")
     names = _names(fields)
     emptied: dict[str, list[str]] = {}
+    pointed: dict[str, list[str]] = {}
     for item in items:
         for name in names:
             found = cell(item, name)
             text = _without_comma(found, comma)
             number = None if is_blank(found) else to_number(text)
+            if comma == "decimal" and text is not found and "," not in found:
+                pointed.setdefault(name, []).append(found.strip())
             if number is None and not is_blank(found):
                 if has_comma(found):
                     raise ValueError(
@@ -577,11 +600,21 @@ def asNumbers(
                 setattr(item, name, number)
         yield item
     for name, entries in emptied.items():
-        some = ", ".join(repr(e[:40]) for e in dict.fromkeys(entries[:5]))
-        more = " and more" if len(entries) > 5 else ""
         logger.warning(
-            f"'{name}': {len(entries)} not a number and left empty: {some}{more}"
+            f"'{name}': {len(entries)} not a number and left empty: {_some(entries)}"
         )
+    for name, entries in pointed.items():
+        logger.warning(
+            f"'{name}': the point in {_some(entries)} was read as separating "
+            "thousands, since a comma is the decimal point here"
+        )
+
+
+def _some(entries: Iterable[str]) -> str:
+    """The first few different entries, to name them in a message."""
+    different = list(dict.fromkeys(entries))
+    more = " and others" if len(different) > 5 else ""
+    return ", ".join(repr(e[:40]) for e in different[:5]) + more
 
 
 @register_segment("sameSpelling")
@@ -589,30 +622,57 @@ def asNumbers(
     "text",
     title="Make spellings the same",
     words="tidy clean trim strip spaces blanks capital lowercase uppercase case "
-    "normalize names groups typos",
+    "normalize names groups typos synonym abbreviation merge",
 )
 @declare_io(_fields_io)
 @segment()
 def sameSpelling(
     items: Iterable[Any],
     fields: Annotated[str, "The fields to tidy, separated by commas"],
+    spelling: Annotated[
+        Literal["first", "lower", "upper"],
+        "Which spelling they get: the first one seen, which can differ from file "
+        "to file, or all lower or upper case, which cannot",
+    ] = "first",
+    names: Annotated[
+        str,
+        "Other names for the same thing, such as SR=stress relieved, "
+        "STA=solution treated and aged",
+    ] = "",
 ) -> Iterator[Any]:
-    """Give texts that differ only in capitals or spaces the spelling seen first.
+    """Give texts that differ only in capitals, spaces or hyphens one spelling.
 
-    ``T6``, ``T6`` with a space after it and ``t6`` all become ``T6``, so that they are one
-    group. Spaces around a text go and several become one; nothing else changes.
+    ``T6``, ``T6`` with a space after it and ``t6`` all become ``T6``, so that
+    they are one group; ``as-cast`` and ``As cast`` are one too. Spaces around a
+    text go and several become one. To compare or join the results of several
+    files, set ``spelling`` to ``lower`` or ``upper``, which also turn hyphens
+    and underscores into spaces: which one is seen first depends on the file.
 
     Example: ``| sameSpelling[fields="Heat treatment"]``
+
+    Example: ``| sameSpelling[fields="Service,Team", spelling="lower"]``
     """
-    names = _names(fields)
+    if spelling not in ("first", "lower", "upper"):
+        raise ValueError(f"spelling is {spelling!r}. It can be first, lower or upper.")
+    listed = _names(fields)
+    also: dict[str, str] = {}
+    for pair in _names(names):
+        short, equals, means = pair.partition("=")
+        if not (short.strip() and equals and means.strip()):
+            raise ValueError(f"names has {pair!r}. Write it as: other name=name.")
+        also[_spelled(short)] = means.strip()
     first: dict[tuple[str, str], str] = {}
     for item in items:
-        for name in names:
+        for name in listed:
             found = cell(item, name)
             if not isinstance(found, str):
                 continue
-            plain = " ".join(found.split())
-            same = first.setdefault((name, plain.casefold()), plain)
+            plain = " ".join(also.get(_spelled(found), found).split())
+            same = _spelled(plain)
+            if spelling == "first":
+                same = first.setdefault((name, same), plain)
+            elif spelling == "upper":
+                same = same.upper()
             if isinstance(item, dict):
                 item[name] = same
             else:
@@ -624,7 +684,7 @@ def sameSpelling(
 @declare_category(
     "items",
     title="Drop repeats",
-    words="duplicates duplicate unique distinct dedup repeated twice",
+    words="duplicates duplicate unique distinct dedup repeated twice remove",
 )
 @declare_io(_fields_io)
 @segment()
@@ -808,16 +868,24 @@ def compareAnswers(
     check: Annotated[
         str, "The field to check, such as a model's; or several separated by commas"
     ],
-) -> Iterator[dict[str, Any]]:
+    show: Annotated[
+        Literal["score", "wrong"],
+        "score counts the right ones; wrong passes on the items where a checked "
+        "field is not the known answer",
+    ] = "score",
+) -> Iterator[Any]:
     """How many answers are right, one item for each field checked.
 
     The last item is what always giving the most common answer would get: a
     result to beat before believing any other. Items without a known answer are
     left out, and ``left_out`` says how many; an empty field to check counts as
-    wrong.
+    wrong. With ``show`` set to ``wrong`` the items that are wrong pass on
+    instead, as they are.
 
     Example: ``| compareAnswers[known="label", check="by_model,by_rule"]``
     """
+    if show not in ("score", "wrong"):
+        raise ValueError(f"show is {show!r}. It can be score or wrong.")
     names = _names(check)
     left_out = 0
     right: Counter[str] = Counter()
@@ -828,10 +896,12 @@ def compareAnswers(
             left_out += 1
             continue
         truths[" ".join(str(truth).split())] += 1
-        for name in names:
-            right[name] += answers_agree(cell(item, name), truth)
+        agree = {name: answers_agree(cell(item, name), truth) for name in names}
+        right.update(name for name, same in agree.items() if same)
+        if show == "wrong" and not all(agree.values()):
+            yield item
     total = truths.total()
-    if not total:
+    if not total or show == "wrong":
         return
     common, most = truths.most_common(1)[0]
     for name, count in [

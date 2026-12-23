@@ -754,7 +754,7 @@ def test_compile_error_missing_required_parameter_on_function_based_components()
         ),
         (
             'INPUT FROM echo[data="a"] | regexReplace',
-            "missing 2 required arguments: 'pattern' and 'replacement'",
+            "missing 1 required argument: 'pattern'",
         ),
         ("INPUT FROM echo | print", "echo() missing 1 required argument: 'data'"),
     ]:

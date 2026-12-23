@@ -6,6 +6,8 @@ import html
 import io
 import re
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -93,7 +96,9 @@ class _Table(QAbstractTableModel):
             if value is None:
                 return ""
             if isinstance(value, float):
-                return f"{value:.6g}"
+                # cents count in a large sum; the tooltip has every digit
+                large = 1000 <= abs(value) < 1e15
+                return f"{value:.2f}" if large else f"{value:.6g}"
             # of a long path, the end is what tells one file from another
             return " ".join(_FOLDERS.sub("…/", str(value)[:300]).split())
         if role == Qt.ItemDataRole.TextAlignmentRole and not isinstance(value, str):
@@ -103,6 +108,8 @@ class _Table(QAbstractTableModel):
         if role == Qt.ItemDataRole.ToolTipRole:
             if value is None:
                 return "Empty"
+            if isinstance(value, float):
+                return str(value)
             if isinstance(value, str) and len(value) > 30:
                 return (
                     f'<p style="white-space:pre-wrap">{html.escape(value[:600])}</p>'
@@ -173,6 +180,11 @@ class RowsTable(QTableView):
         layout.addWidget(buttons)
         dialog.resize(640, 420)
         dialog.open()
+
+
+def no_conditions(said: Sequence[str]) -> list[str]:
+    """Without how many items a condition left out."""
+    return [s for s in said if " left out: only where " not in s]
 
 
 class RowsPane(QWidget):
@@ -256,6 +268,8 @@ class RowsPane(QWidget):
         self.reads = ""
         self._on_show: StepRows | None = None
         self._given: tuple[Any, ...] = ()
+        #: A run is under way, so more may still come.
+        self.running = False
         #: The step on show is one the user kept.
         self.own_step = False
         self._earlier: list[str] = []
@@ -310,6 +324,9 @@ class RowsPane(QWidget):
         """Show a step's rows. ``can_restart`` is why a run cannot start
         here, ``sample`` what to say when the run was of some of the rows only,
         ``earlier`` what the steps before the last one left out."""
+        if not self.own_step and came_out is not None:
+            # the numbers in and out say it, and the condition is on the card
+            came_out = replace(came_out, warned=no_conditions(came_out.warned))
         self._given = (title, came_in, came_out, can_restart, sample)
         self._earlier = list(earlier)
         self._show(*self._given)
@@ -368,6 +385,8 @@ class RowsPane(QWidget):
                 why = "This step has not run yet. Press <b>▶ Run</b>."
             elif shown is not None or self.view != "Before":
                 why = "No items came out of this step."
+                if self.running:
+                    why = "Running. No items have come out of this step yet."
             self.empty.setText(why)
             self.pages.setCurrentWidget(self.empty)
             return
@@ -392,15 +411,35 @@ class RowsPane(QWidget):
         if found is None:
             return
         name = found.group(1)
+        self.fix.setMenu(None)  # type: ignore[arg-type]  # which takes it away
+        entry = re.search(r"[+-]?\d[\d.]*,[\d.,]*", said)
+        if "comma to thousands" in said and entry is not None:
+            self._ask_comma(name, entry.group())
+            return
         if 'Set "otherwise" to "blank"' in said:
             self._repair, text = ("blank", name), "Leave such entries empty"
         elif '"Read as numbers" step' in said:
             self._repair, text = ("numbers", name), f"Read '{name}' as numbers first"
-        elif "differ only in capitals or spaces" in said:
+        elif "differ only in capitals" in said:
             self._repair, text = ("spelling", name), "Make them the same"
         else:
             return
         self.fix.setText(text)
+        self.fix.setVisible(True)
+
+    def _ask_comma(self, name: str, entry: str) -> None:
+        """Only the user knows what a comma means: a button for each."""
+        menu = QMenu(self.fix)
+        for how, means in (
+            ("decimal", entry.replace(".", "").replace(",", ".")),
+            ("thousands", entry.replace(",", "")),
+        ):
+            menu.addAction(
+                f"{entry} is {means}",
+                partial(self.repair_wanted.emit, how, name),
+            )
+        self.fix.setText("What does the comma mean?")
+        self.fix.setMenu(menu)
         self.fix.setVisible(True)
 
     def _warn(self, text: str, bad: bool = False) -> None:
@@ -447,6 +486,9 @@ class RowsPane(QWidget):
                 f"{'has' if doubts == 1 else 'have'} something to look at: see 'check'."
             )
         left_out = shown.rows[0].get("left_out") if "checked" in shown.columns else 0
+        wrong = "checked" in shown.columns and shown.rows[0].get("right", 0)
+        if made and wrong is not False and wrong < (shown.rows[0].get("of") or 0):
+            said.append("To see which ones are wrong, set 'show' to wrong.")
         if made and left_out:
             said.append(
                 f"{how_many(left_out)} had no known answer and "
@@ -457,7 +499,7 @@ class RowsPane(QWidget):
             said[:0] = [f"{w.rstrip('.')}." for w in alike]
             self.fix.setVisible(False)
             self._offer_repair(alike[0])
-        elif made and not self.note.isVisibleTo(self):
+        elif made and not self.note.text().startswith("This step emptied"):
             said += [f"{w.rstrip('.')}." for w in shown.warned]
         earlier = ["Before this:", *self._earlier] if made and self._earlier else []
         if said or earlier:
@@ -481,8 +523,8 @@ class RowsPane(QWidget):
         if texts:
             self._column = texts[0]
             self._warn(
-                f"'{texts[0]}' holds numbers written as text, so it cannot be "
-                "compared or averaged yet."
+                f"'{texts[0]}' holds numbers written as text. To average or sort by "
+                "it, read it as numbers first."
             )
             self.fix.setText(f"Read '{texts[0]}' as numbers")
             self.fix.setVisible(True)

@@ -48,6 +48,7 @@ from talkpipe.app.composer.pipe_form import (
     expression,
 )
 from talkpipe.app.composer.script import Reference, _writable, workflow_script
+from talkpipe.app.composer.ui.using import UseDialog
 from talkpipe.app.composer.use import FILE_SOURCES
 
 SCRIPT = "ChatterLang script"
@@ -57,7 +58,9 @@ SHELL = "Shell command"
 COMPOSE = "Compose service"
 FORMATS = (SCRIPT, FUNCTION, PYTHON, SHELL, COMPOSE)
 #: Not a text but files, chosen in a dialog of its own.
-FOLDER = "Folder to hand on"
+FOLDER = "Python module (folder)"
+#: All of them, in the order they are offered.
+FORMS = (SCRIPT, FOLDER, FUNCTION, PYTHON, SHELL, COMPOSE)
 #: What each form is for.
 ABOUT = {
     SCRIPT: "The workflow itself, as text. Any program or computer with talkpipe "
@@ -69,9 +72,9 @@ ABOUT = {
     SHELL: "One command, for a terminal or a scheduler.",
     COMPOSE: "Runs in a container: as a web form when the workflow takes input, "
     "else once.",
-    FOLDER: "A Python module with a function that takes the next file, a list of "
-    "items or a pandas DataFrame. With it come your own steps, a command, a small "
-    "window for someone who writes no code, and a README.",
+    FOLDER: "A folder with a small window for people (choose the next file, press "
+    "Run, save the table) and a function for programs, which takes a file, a list "
+    "of items or a pandas DataFrame. Your own steps and a README are in it.",
 }
 #: The file name each format is saved under by default.
 FILE_NAMES = {
@@ -329,7 +332,19 @@ def python_function(
             compiling,
             "",
             *options,
-            f"run = pipeline.as_function({arguments})",
+            *(
+                [f"run = pipeline.as_function({arguments})"]
+                if fed
+                else [
+                    f"_run = pipeline.as_function({arguments})",
+                    "",
+                    "",
+                    "def run():",
+                    '    """Run the workflow, which opens its own data (see SCRIPT)."""',
+                    "    return _run()",
+                    "",
+                ]
+            ),
             "",
             "# An example of using it:",
             "#",
@@ -466,6 +481,13 @@ def export(
     return workflow_script(workflow).text + "\n"
 
 
+#: What the window shows of a step's warnings, code does not by itself.
+SEE_WARNINGS = (
+    "\n\n# To be told what steps leave out or cannot read, put this first:\n"
+    "# import logging; logging.basicConfig()"
+)
+
+
 def how_to_use(kind: str, workflow: Workflow, name: str = "workflow") -> str:
     """The lines that put an export, saved under its own file name, to use."""
     module = identifier(name)
@@ -475,19 +497,25 @@ def how_to_use(kind: str, workflow: Workflow, name: str = "workflow") -> str:
     if kind == SCRIPT:
         imports, once, _ = _compiling(workflow)
         compiler = imports.name("talkpipe.chatterlang", "compile")
-        return "\n".join(
-            [
-                "from pathlib import Path",
-                *imports.lines(),
-                *once,
-                f'pipeline = {compiler}(Path("{file}").read_text(encoding="utf-8"))',
-                f"items = list(pipeline({given}))",
-            ]
+        return (
+            "\n".join(
+                [
+                    "from pathlib import Path",
+                    *imports.lines(),
+                    *once,
+                    f'pipeline = {compiler}(Path("{file}").read_text(encoding="utf-8"))',
+                    f"items = list(pipeline({given}))",
+                ]
+            )
+            + SEE_WARNINGS
         )
     if kind == PYTHON:
-        return f"from {module} import pipeline\n\nitems = list(pipeline({given}))"
+        return (
+            f"from {module} import pipeline\n\nitems = list(pipeline({given}))"
+            + SEE_WARNINGS
+        )
     if kind == FUNCTION:
-        return f"from {module} import run\n\nresult = run({given})"
+        return f"from {module} import run\n\nresult = run({given})" + SEE_WARNINGS
     if kind == SHELL:
         return f"sh {file}" + (" < items.txt" if fed else "")
     return f"docker compose -f {file} up"
@@ -513,7 +541,7 @@ class ExportPane(QWidget):
         self.forms = QButtonGroup(self)
         self.grid = QGridLayout()
         self.grid.setVerticalSpacing(2)
-        for at, form in enumerate((*FORMATS, FOLDER)):
+        for at, form in enumerate(FORMS):
             button = QRadioButton(form)
             self.forms.addButton(button, at)
             self.grid.addWidget(button, at // 2, at % 2)
@@ -603,10 +631,10 @@ class ExportPane(QWidget):
 
     def form(self) -> str:
         """The form chosen: one of :data:`FORMATS`, or :data:`FOLDER`."""
-        return [*FORMATS, FOLDER][self.forms.checkedId()]
+        return FORMS[self.forms.checkedId()]
 
     def choose(self, form: str) -> None:
-        self.forms.button([*FORMATS, FOLDER].index(form)).setChecked(True)
+        self.forms.button(FORMS.index(form)).setChecked(True)
 
     def chosen_name(self) -> str:
         """The name typed, else the workflow's file name, else "workflow"."""
@@ -655,6 +683,12 @@ class ExportPane(QWidget):
             about += (
                 f" It always reads {Path(reads).name}; for one that takes other files "
                 f"or a DataFrame, choose <b>{FOLDER}</b>."
+            )
+        if form == SCRIPT and modules:
+            names = " and ".join(Path(m).name for m in modules)
+            about += (
+                f" This one also needs {html.escape(names)}, where your own steps "
+                "are: <b>How to use it</b> loads it."
             )
         self.what_for.setText(about)
         folder = form == FOLDER
@@ -718,6 +752,9 @@ class ExportPane(QWidget):
     def save_dialog(self) -> None:
         if self.form() == FOLDER:
             self.composer.window.use_dialog()
+            dialog = self.composer.window.workbench.dialog
+            if (typed := self.name.text().strip()) and isinstance(dialog, UseDialog):
+                dialog.name.setText(typed)
             return
         suggested = FILE_NAMES[self.form()].format(name=identifier(self.chosen_name()))
         chosen, _ = QFileDialog.getSaveFileName(self, "Export", suggested)

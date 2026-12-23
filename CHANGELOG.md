@@ -15,8 +15,16 @@
   `distinctBloomFilter` stays as it was for endless streams, and now warns when
   more different items arrive than its `capacity`, where it starts to drop
   items that are no repeats. `sameSpelling` makes texts that differ only in
-  capitals or spaces one spelling, and `summarizeBy` warns when groups differ
-  only in that.
+  capitals, spaces or hyphens one spelling (the first seen, lower or upper
+  case) and takes other names for the same thing; `summarizeBy` warns when
+  groups differ only in that.
+- **Fewer dead ends in the table steps.** `asNumbers` with `comma="decimal"`
+  reads `1.034,11` and `1.300` as thousands, and logs the entries that had no
+  comma to say so. `compareAnswers` has `show="wrong"` for the items that are
+  wrong. `regexReplace` leaves empty fields alone and removes what it finds when
+  no replacement is given, takes plain text with `plain=true`, and warns when it
+  found nothing. `lambda` names the field that is missing and those
+  there are.
 - **The Composer is organised around your data.** The empty canvas asks what
   you have: a table, documents, text, lines typed while it runs, a script, a
   step someone sent, or an example with its data. A table is shown as it was read, with its header
@@ -51,7 +59,7 @@
   *Settings ▸ Composer*.
 - **The real names of sources and segments are on the canvas.** Each card, and
   the Selected step tab, shows the name used in scripts under the title.
-- **A workflow can be exported as a folder to hand on.** It has
+- **A workflow can be exported as a Python module.** It has
   the workflow as a Python function of a file, a list of items or a DataFrame,
   runs that copy when asked and says whether it gave the same items,
   and offers the ways to use it: in code, as a .zip for a colleague, in a

@@ -230,3 +230,28 @@ def test_comparing_the_copy_with_the_composer():
     fine, said = use.compared(mine, [{"a": 1}, {"a": 3}], True)
     assert fine
     assert said.startswith("1 of 2 items agree")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell script")
+def test_the_launcher_finds_talkpipe_or_says_it_is_not_there(tmp_path):
+    use.write_launchers("means", tmp_path)
+    (tmp_path / "means.py").write_text("print('window')")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "python3").write_text("#!/bin/sh\nexit 1\n")
+    (bin_ / "python3").chmod(0o755)
+
+    def start():
+        return subprocess.run(
+            ["/bin/sh", str(tmp_path / "Means.sh")],
+            env={"PATH": f"{bin_}:/usr/bin:/bin", "HOME": str(tmp_path)},
+            input="\n",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    assert "talkpipe is not installed on this computer" in start().stdout
+    (bin_ / "chatterlang_composer").write_text(f"#!{sys.executable}\n")
+    (bin_ / "chatterlang_composer").chmod(0o755)
+    assert start().stdout == "window\n"

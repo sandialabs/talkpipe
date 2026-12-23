@@ -487,7 +487,9 @@ def settings_offered(line: Sequence[Node]) -> list[Setting]:
                 continue
             name = python_name(param)
             if name in taken:
-                name = python_name(f"{node.name}_{param}")
+                on = node.params.get("field")
+                about = on if on and param != "field" else node.name
+                name = python_name(f"{about}_{param}")
             base, again = name, 2
             while name in taken:
                 name, again = f"{base}_{again}", again + 1

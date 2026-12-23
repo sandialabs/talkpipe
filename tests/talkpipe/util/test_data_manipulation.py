@@ -367,3 +367,9 @@ def test_missing_property_message_shortens_a_long_key_list():
     data = {f"k{i}": i for i in range(25)}
     with pytest.raises(AttributeError, match=r"'k19' and 5 more$"):
         data_manipulation.extract_property(data, "z", fail_on_missing=True)
+
+
+def test_an_expression_that_names_a_missing_field_says_which_there_are():
+    double = data_manipulation.compileLambda("amount * 2")
+    with pytest.raises(RuntimeError, match=r"no field 'amount'.*fields are: a, b"):
+        double({"a": 1, "b": 2})

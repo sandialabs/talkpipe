@@ -119,7 +119,7 @@ After a good run, the bar above the canvas suggests exporting. Untick **Show thi
 next time** to stop it, or use **Edit ▸ Settings ▸ Composer**, which also
 turns it back on.
 
-The last form, **Folder to hand on**, writes a folder (under `~/my_analyses`
+**Python module (folder)** writes a folder (under `~/my_analyses`
 unless you change it):
 
 | File | What it is |
@@ -136,7 +136,8 @@ not done unasked. The function takes a file
 name, a list of items, or a pandas DataFrame, and returns a list of items.
 
 The name, the steps left out and the settings chosen are saved with the
-drawing, so exporting again updates the same folder with the same function.
+drawing, so exporting again to the same place updates the folder with the same
+function. The place itself is a setting of your computer.
 After a run with changed steps, the bar above the canvas says that the folder
 does not have them yet. To take the items themselves, use *Save as CSV…* above
 them, or copy them (Ctrl+C) into a spreadsheet.
@@ -293,13 +294,14 @@ be wrong, and undeclared components can do anything.
 
 ## A first pipeline
 
-1. Drag **echo** from Sources onto the canvas. It is the simplest source:
-   it emits the text you give it, split at commas.
+1. Double-click **Fixed values** (`echo`) under *Start with*. It is the
+   simplest source: it emits the text you give it, split at commas.
 2. With the step selected, type `hello,world` into **data** on the right.
-3. Drag **print** from Segments onto the echo step (or double-click it).
-   A link joins the two, and the script at the bottom now reads
-   `INPUT FROM echo[data="hello,world"]` and `| print`.
-4. Press **Run** (F5) to test it. The Output tab shows `hello` and `world`.
+3. Search for `print` and double-click **Print** (`print`). A link joins the
+   two, and the *Script* tab now reads `INPUT FROM echo[data="hello,world"]` and
+   `| print`.
+4. Press **Run** (F5). The *Items* tab shows the items at the selected step,
+   and the *Output* tab what `print` wrote: `hello` and `world`.
 5. Press **Export…** for the Export tab (beside Selected step) and choose the form your
    application needs (the ChatterLang script, Python code, or a shell
    command that runs it with `chatterlang_script`), then **Copy** or
@@ -824,7 +826,7 @@ lines that load and run it:
 | Python function | The ChatterLang script, compiled, then the optional part: `run`, a function made of it with `as_function`, and an example of calling it |
 | Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |
 | Compose service | A compose file for talkpipe's container image, tagged with the installed talkpipe's version (`experimental` for a pre-release, `latest` for a development build): `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
-| Folder to hand on | A Python module with a small window for other files: see [Taking it with you](#taking-it-with-you) |
+| Python module (folder) | A function for the next file, a list or a DataFrame, with a command and a small window: see [Taking it with you](#taking-it-with-you) |
 
 For the Python function, **Takes one item** and **Returns one item** set
 `as_function`'s `single_in` and `single_out`: the function then takes one

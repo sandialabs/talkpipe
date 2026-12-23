@@ -19,7 +19,13 @@ from functools import partial
 from typing import Any
 
 from talkpipe.pipe.core import describe_error
-from talkpipe.pipe.tables import Row, columns_of, result_columns, to_number
+from talkpipe.pipe.tables import (
+    Row,
+    columns_of,
+    left_out,
+    result_columns,
+    to_number,
+)
 
 RowsFunction = Callable[..., Iterable[Any]]
 
@@ -98,9 +104,10 @@ def rows_command(function: RowsFunction, folder: bool = False) -> None:
         parser.error(f"name the {what} to work on, or use --window to choose it")
     # what a step leaves out or cannot read is said here too
     logging.basicConfig(format="Note: %(message)s", level=logging.WARNING)
+    left_out.setLevel(logging.INFO)
     try:
         result = rows_of_files(function, files, options)
-    except (ValueError, OSError, ImportError) as e:
+    except Exception as e:  # whatever a step raises, said in one line
         parser.exit(1, f"Stopped: {describe_error(e)}\n")
     if output:
         with open(output, "w", newline="", encoding="utf-8") as f:

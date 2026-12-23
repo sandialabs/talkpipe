@@ -181,3 +181,21 @@ def test_makelists_nested_field():
 
     assert len(result) == 1
     assert result[0] == ["Alice", "Bob", "Charlie"]
+
+
+def test_replacing_with_nothing_and_an_empty_field():
+    step = transforms.regex_replace(pattern=r"\.", field="x")
+    assert list(step([{"x": "1.0"}, {"x": None}])) == [{"x": "10"}, {"x": None}]
+    with pytest.raises(TypeError, match="in field 'x'"):
+        list(step([{"x": 1}]))
+
+
+def test_plain_text_is_replaced_as_it_is_written(caplog):
+    given = {"x": "sol. treated + aged"}
+    step = transforms.regex_replace(pattern=given["x"], replacement="STA", field="x")
+    assert list(step([dict(given)])) == [given]
+    assert "was found in none of the 1 items" in caplog.text
+    step = transforms.regex_replace(
+        pattern=given["x"], replacement=r"a \1", field="x", plain=True
+    )
+    assert list(step([dict(given)])) == [{"x": r"a \1"}]

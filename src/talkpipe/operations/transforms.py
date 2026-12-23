@@ -1,3 +1,4 @@
+import logging
 import re
 from collections.abc import Iterable, Iterator
 from typing import Annotated, Any
@@ -24,6 +25,8 @@ from talkpipe.pipe.signature import (
 )
 from talkpipe.util.data_manipulation import extract_property
 
+logger = logging.getLogger(__name__)
+
 
 def _regex_replace_io(p: Params) -> IO:
     """On the whole item it emits the new string; on a field it updates the
@@ -41,10 +44,15 @@ def _regex_replace_io(p: Params) -> IO:
 def regex_replace(
     items: Annotated[Iterable[Any], "Input items to transform"],
     pattern: Annotated[str, "Regular expression pattern to match"],
-    replacement: Annotated[str, "Replacement string for matched patterns"],
+    replacement: Annotated[
+        str, "Replacement string for matched patterns; empty: they are removed"
+    ] = "",
     field: Annotated[
         str, "Field to apply transformation to. Use '_' for entire item"
     ] = "_",
+    plain: Annotated[
+        bool, "Find the pattern as it is written, with no meaning for signs like . + ("
+    ] = False,
 ) -> Iterator[Any]:
     """Transform items by applying regex pattern replacement.
 
@@ -53,6 +61,9 @@ def regex_replace(
 
     Yields:
         Union[str, dict]: Transformed items. Returns string if field="_", otherwise returns modified item dict.
+
+    An empty field (``None``) stays as it is. When the pattern was in no item,
+    that is logged as a warning.
 
     Raises:
         TypeError: If extracted value is not a string or if item is not subscriptable when field != "_".
@@ -68,15 +79,26 @@ def regex_replace(
         ... )
         [{'text': 'hello everyone'}]
     """
+    find = re.compile(re.escape(pattern) if plain else pattern)
+    # plain text is put in as it is too: a \\1 in it is no group
+    put = (lambda _: replacement) if plain else replacement
+    seen = found = 0
     for item in items:
         if "." in field:
             raise ValueError(
                 "Nested fields are not supported for regex_replace because it cannot re-insert the changed value with a nested field."
             )
         extracted = extract_property(item, field)
+        if extracted is None and field != "_" and field in item:
+            yield item
+            continue
         if not isinstance(extracted, str):
-            raise TypeError(f"Expected a string, but got {type(extracted)} instead.")
-        modified = re.sub(pattern, replacement, extracted)
+            where = "" if field == "_" else f" in field '{field}'"
+            raise TypeError(
+                f"Expected a string{where}, but got {type(extracted)} instead."
+            )
+        modified, times = find.subn(put, extracted)
+        seen, found = seen + 1, found + times
         if field == "_":
             yield modified
         else:
@@ -87,6 +109,9 @@ def regex_replace(
                 raise TypeError(
                     f"Expected something assignable using square brackets, but got {type(item)} instead."
                 ) from e
+    if seen and not found:
+        hint = "" if plain else ". To find signs like . + ( as they are, set plain"
+        logger.warning(f"{pattern!r} was found in none of the {seen} items{hint}")
 
 
 def _fill_null_io(p: Params) -> IO:

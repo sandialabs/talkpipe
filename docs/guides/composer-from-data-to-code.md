@@ -2,8 +2,10 @@
 
 The Composer is where you work an analysis out. This page follows one from a
 file off a testing machine to a function in someone's program, in four moves:
-open the data, build and look, keep what works, take it with you. It uses the
-first example on the Composer's empty canvas, so you can follow along.
+open the data, build and look, keep what works, take it with you. The first
+example on the Composer's empty canvas is close to it: its table is open
+already, and its steps have other settings, so its numbers differ from the
+ones here.
 
 ```bash
 chatterlang_composer
@@ -83,10 +85,13 @@ pipeline = compile_(Path("strong_mean.script").read_text(encoding="utf-8"))
 items = list(pipeline())
 ```
 
+If the workflow uses a step of your own, the script needs its file as well:
+**How to use it** has the line that loads it.
+
 Or choose **Python function** and import `run`, or **Python (pipe API)** to go on
 building in Python.
 
-**Folder to hand on** packs the workflow as a Python module with typed
+**Python module (folder)** packs the workflow as a Python module with typed
 settings, for a colleague or for other data. It takes a file name, a list of items or a
 pandas DataFrame:
 
@@ -112,8 +117,10 @@ often the two agree:
 
 Without known answers a model's results look equally good whether they are
 right or not, so label a few dozen items by hand first, and let the model's
-step read only the text. Change the instructions, run again, and compare. It
-is a step like any other, so it also works in a script or in a program.
+step read only the text. Change the instructions, run again, and compare; keep
+a few labelled items aside for a last check, since instructions tuned on the
+same items flatter the result. Set `show` to `wrong` to see the items it got
+wrong. It is a step like any other, so it also works in a script or in a program.
 
 ## Next
 

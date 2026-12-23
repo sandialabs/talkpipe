@@ -24,6 +24,7 @@ from talkpipe.app.composer.keep import (
     CannotKeep,
     Setting,
     one_each,
+    read_step,
     settings_offered,
     without_examples,
 )
@@ -141,13 +142,17 @@ class Analysis:
         return list(dict.fromkeys([*found, *self.inner_models]))
 
 
-def mark_of(workflow: Workflow) -> str:
-    """What tells whether the steps have changed since they were taken out.
-    Another file to work on is no change."""
+def mark_of(workflow: Workflow, own: Iterable[Path] = ()) -> str:
+    """What tells whether the steps have changed since they were taken out,
+    the files of the user's ``own`` ones among them. Another file to work on
+    is no change, nor are the example items kept in a step."""
     steps = [
         (n.name, {k: str(v) for k, v in sorted(n.params.items()) if k != "path"})
         for n in workflow.nodes.values()
     ]
+    for file in dict.fromkeys(f for one in own for f in (one, *files_beside(one))):
+        text = without_examples(own_step(file.read_text(encoding="utf-8")))
+        steps.append((file.name, {"code": text}))
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()[:16]
 
 
@@ -244,7 +249,10 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
     about = analysis.about.strip().replace("\\", "\\\\").replace('"""', "'''")
     said = [about or f"{title_of(name).capitalize()}."]
     if takes:
-        said.append(f"    ``data`` is {takes}. Returns the items of the result.")
+        said.append(
+            f"    ``data`` is {takes}. Returns the items of the result. What it\n"
+            "    leaves out or cannot read is logged: ``logging.basicConfig()`` shows it."
+        )
     said += [f"    {s.name}: {s.about}" for s in settings if s.about]
     if calls:
         steps = "    steps = (\n        " + "\n        | ".join(calls) + "\n    )\n"
@@ -288,9 +296,26 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
     return text, list(imports.files)
 
 
-def page_text(analysis: Analysis, version: str) -> str:
+def _inside(node: Node, files: Iterable[Path]) -> list[str]:
+    """The steps inside one of the user's own, with their settings."""
+    for file in files:
+        if file.stem == node.name:
+            step = read_step(file.read_text(encoding="utf-8"), file.parent)
+            return [
+                f"{title_of(n.name, n.kind)}: `{' '.join(node_text(n).split())}`"
+                for n in step.workflow.nodes.values()
+            ]
+    return []
+
+
+def page_text(
+    analysis: Analysis, version: str, module: str = "", files: Iterable[Path] = ()
+) -> str:
     """The README.md that goes with the folder, for whoever opens it."""
     name, title = analysis.name, title_of(analysis.name).capitalize()
+    module = module if module.isidentifier() else name
+    # without it pip takes the last full release, which may lack what is used
+    early = "--pre " if re.search(r"\d(a|b|rc)\d", version) else ""
     said = [f"# {title}", ""]
     if analysis.about.strip():
         said += [analysis.about.strip(), ""]
@@ -302,6 +327,7 @@ def page_text(analysis: Analysis, version: str) -> str:
         marks = "``" if "`" in step else "`"
         shown = title_of(node.name, node.kind)
         said.append(f"{number}. {shown}: {marks}{step}{marks}")
+        said += [f"    - {inner}" for inner in _inside(node, files)]
     said += ["", "Look at a few of its results by hand before relying on them.", ""]
     if analysis.models:
         said += [
@@ -323,10 +349,13 @@ def page_text(analysis: Analysis, version: str) -> str:
     said += [
         "## How to use it",
         "",
-        "It needs Python and talkpipe. Once per computer:",
+        (
+            "It needs Python (from python.org, if the computer has none) and "
+            "talkpipe. Once per computer, in a terminal:"
+        ),
         "",
         "```",
-        'pip install "talkpipe[composer]"',
+        f'pip install {early}"talkpipe[composer]"',
         "```",
         "",
     ]
@@ -348,13 +377,19 @@ def page_text(analysis: Analysis, version: str) -> str:
         ]
     said += [
         (
-            f"**In a Python program or a notebook:** this folder, `{name}`, is a Python "
+            f"**In a Python program or a notebook:** this folder, `{module}`, is a Python "
             "module. Copy it into your project or beside your notebook. Then:"
         ),
         "",
         "```python",
-        f"from {name} import {name}",
+        "import logging",
+        "",
+        f"from {module} import {name}",
+        "",
+        "logging.basicConfig()",
         "```",
+        "",
+        "With the last line it says which items it left out and what it could not read.",
         "",
         f"Made with talkpipe {version} on {date.today().isoformat()}.",
         "",
@@ -382,7 +417,9 @@ def write_folder(
     )
     if files:
         write_own_steps(files, folder / f"{analysis.name}_steps", examples=mine)
-    (folder / _README).write_text(page_text(analysis, version), encoding="utf-8")
+    (folder / _README).write_text(
+        page_text(analysis, version, folder.name, files), encoding="utf-8"
+    )
     if analysis.start == "file":
         write_launchers(analysis.name, folder, sys.executable if mine else "")
     note_written(folder)
@@ -458,16 +495,38 @@ def changed_since(folder: Path) -> list[str]:
     return [name for name, mark in _marks(folder).items() if record.get(name) != mark]
 
 
+#: A double click shows no error, and talkpipe may be installed as a tool with
+#: a Python of its own, which the first line of its command names.
+_FIND_TALKPIPE = """\
+PATH="$HOME/.local/bin:$PATH"
+if python3 -c "import talkpipe" 2>/dev/null; then
+    exec python3 "{name}.py" --window
+fi
+tool=$(command -v chatterlang_composer)
+python=$([ -n "$tool" ] && head -n 1 "$tool" | sed 's/^#! *//')
+case "$python" in
+    *python*) exec "$python" "{name}.py" --window ;;
+esac
+echo "talkpipe is not installed on this computer: README.md in this folder says how."
+printf "Press Enter to close. "
+read -r _
+exit 1
+"""
+
+
 def write_launchers(name: str, folder: Path, python: str = "") -> list[Path]:
     """What a double click starts on each system: the small window, with the
     interpreter ``python``, or else the one that is installed there."""
     title = title_of(name).capitalize()
     windows = f'"{python}"' if python else "py"
-    unix = f'"{python}"' if python else "python3"
+    unix = f'"{python}"'
     bat = f'@echo off\r\n{windows} "%~dp0{name}.py" --window\r\n'
     bat += "if errorlevel 1 pause\r\n"
     shell = '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\n'
-    shell += f'exec {unix} "{name}.py" --window\n'
+    if python:
+        shell += f'exec {unix} "{name}.py" --window\n'
+    else:
+        shell += _FIND_TALKPIPE.format(name=name)
     found = []
     for ending, text in ((".bat", bat), (".command", shell), (".sh", shell)):
         path = folder / f"{title}{ending}"

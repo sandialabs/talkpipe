@@ -19,6 +19,7 @@ from talkpipe.app.rows_app import (
     write_rows,
 )
 from talkpipe.pipe.core import describe_error
+from talkpipe.pipe.tables import left_out
 
 try:
     from PySide6.QtCore import QThread, Signal
@@ -49,11 +50,13 @@ class _Notes(logging.Handler):
     """What the steps warn about, for the person at the window."""
 
     def __init__(self) -> None:
-        super().__init__(logging.WARNING)
+        super().__init__(logging.INFO)
+        left_out.setLevel(logging.INFO)
         self.said: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.said.append(record.getMessage())
+        if record.levelno >= logging.WARNING or record.name == left_out.name:
+            self.said.append(record.getMessage())
 
 
 class _Work(QThread):
@@ -175,6 +178,10 @@ class RowsWindow(QWidget):
         self.table.show_rows([shown_row(row) for row in rows])
         said = f"Stopped: {problem}" if problem else how_many(len(rows))
         self.said.setText(f"{said}. {notes}" if notes else said)
+        # what is missing in the result must not look like a footnote
+        self.said.setStyleSheet(
+            "background:#fef9e7; color:#7c4a03; padding:6px" if notes or problem else ""
+        )
 
     def save_to(self, path: str) -> None:
         with open(path, "w", newline="", encoding="utf-8") as f:

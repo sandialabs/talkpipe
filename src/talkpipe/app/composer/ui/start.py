@@ -34,6 +34,7 @@ from talkpipe.app.composer.rows import Row, how_many, some_not_numbers
 from talkpipe.app.composer.ui.rows import RowsTable
 from talkpipe.pipe.tables import (
     guess_header_row,
+    has_comma,
     header_name,
     is_blank,
     is_number,
@@ -276,9 +277,18 @@ class OpenTable(QDialog):
                     f"'{name}' is nearly all numbers but was read as text because of "
                     f"'{odd[0][:40]}'."
                 )
+            comma = next((v for v in full if has_comma(v)), None)
+            if comma is not None:
+                notes.append(
+                    f"'{name}' has numbers with a comma ({comma}): Read as "
+                    "numbers asks what it means."
+                )
             blank = len(self.rows) - len(full)
             if blank and full:
                 notes.append(f"'{name}' is empty in {how_many(blank)}.")
         said = [how_many(len(self.rows)) + "."]
         said += [f"Read as {k}: {', '.join(v)}." for k, v in kinds.items() if v]
+        rows = [repr(row) for row in self.rows]
+        if again := len(rows) - len(set(rows)):
+            notes.append(f"{how_many(again)} repeat another exactly: see Drop repeats.")
         return " ".join([*said, *notes])

@@ -50,7 +50,6 @@ from talkpipe.app.composer.use import (
     changed_since,
     compared,
     defaults_of,
-    mark_of,
     new_folder,
     parts_of,
     settings_for,
@@ -99,6 +98,7 @@ class UseDialog(QDialog):
         self.name = QLineEdit(given)
         self.about = QLineEdit(str(workflow.settings.get("about", "")))
         self.about.setPlaceholderText("What it does, in one sentence")
+        self.about.setCursorPosition(0)
         top = QGridLayout()
         top.addWidget(QLabel("Name"), 0, 0)
         top.addWidget(self.name, 0, 1)
@@ -365,9 +365,14 @@ class UseDialog(QDialog):
         }[self.analysis.start]
         if self.analysis.start == "file" and what == "folder":
             passed, also = '"your_folder"', "Give it a folder or one file"
+        # a second copy is in a folder with another name than the function
+        module = (self.folder or self._folder()).name
+        module = module if module.isidentifier() else name
         code = (
             "# Copy the folder into your project or beside your notebook.\n"
-            f"from {name} import {name}\n\n"
+            "import logging\n\n"
+            f"from {module} import {name}\n\n"
+            "logging.basicConfig()  # says what steps leave out or cannot read\n"
             f"items = {name}({passed})\n"
             f"# {also}.\n"
             "# pandas.DataFrame(map(dict, items)) makes a table of the result."
@@ -513,7 +518,7 @@ class UseDialog(QDialog):
                 {"step": s.step, "param": s.param, "name": s.name, "about": s.about}
                 for s in self.settings.chosen()
             ],
-            "mark": mark_of(self.window_.workflow),
+            "mark": self.window_.workbench.mark(),
         }
         try:
             self.code = self._write(folder, mine=True)

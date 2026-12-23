@@ -571,12 +571,13 @@ class Palette(QWidget):
 
     def _apply_filter(self) -> None:
         asked = self._asked()
+        answers = [c for c in self._components if purposes.matches(c, asked)]
+        near = [] if answers else purposes.closest(self._components, asked)
+        listed = {(c.kind, c.name) for c in (answers or near)}
         hide_unfit = self.only_fitting.isChecked() and self._fits is not None
-        found = 0
         for component in self._components:
             item = self._items[(component.kind, component.name)]
-            matches = bool(purposes.matches(component, asked))
-            found += matches
+            matches = (component.kind, component.name) in listed
             fit = self.fit_of(component)
             unfit = hide_unfit and fit is not None and fit.status == "no"
             item.setHidden(not matches or unfit)
@@ -587,8 +588,13 @@ class Palette(QWidget):
             self.tree.expandAll()
         else:
             self._fold()
-        self.none_found.setVisible(bool(asked) and not found)
-        self.nothing.setText(f"No step here is for “{html.escape(asked)}”.")
+        self.none_found.setVisible(bool(asked) and not answers)
+        wanted = html.escape(asked)
+        self.nothing.setText(
+            f"No step has all of “{wanted}”. The closest are listed."
+            if near
+            else f"No step here is for “{wanted}”."
+        )
 
     def _activate(self, item: QTreeWidgetItem | None) -> None:
         component = item.data(0, _COMPONENT_ROLE) if item is not None else None
@@ -604,7 +610,9 @@ class Palette(QWidget):
         the search best (or the highlighted one, if it is still shown)."""
         current = self.tree.currentItem()
         if self.current_component() is None or current is None or current.isHidden():
-            for component in purposes.search(self._components, self._asked()):
+            asked = self._asked()
+            best = purposes.search(self._components, asked)
+            for component in best or purposes.closest(self._components, asked):
                 item = self._items[(component.kind, component.name)]
                 if not item.isHidden() and (self._asked() or component.kind != "loop"):
                     self.tree.setCurrentItem(item)

@@ -73,7 +73,7 @@ from talkpipe.app.composer.script import (
 from talkpipe.app.composer.ui.choose_model import ChooseModel
 from talkpipe.app.composer.ui.environment import save_to_file
 from talkpipe.app.composer.ui.keep import KeepDialog
-from talkpipe.app.composer.ui.rows import RowsPane
+from talkpipe.app.composer.ui.rows import RowsPane, no_conditions
 from talkpipe.app.composer.ui.start import OpenTable, StartPage, TextToPaste
 from talkpipe.app.composer.use import mark_of, new_folder, own_step, with_models
 from talkpipe.app.composer.watch import shown_row
@@ -677,6 +677,9 @@ class Workbench:
         with the workflow in front."""
         window, bench = self.window, self.bench()
         workflow = window.workflow
+        # a step that is gone takes its items along: a new one may get its id
+        for gone in bench.rows.keys() - workflow.nodes.keys() - {GIVEN}:
+            del bench.rows[gone]
         for node_id, item in window.scene.items_by_id.items():
             rows = bench.rows.get(node_id)
             if rows is not None:
@@ -716,6 +719,7 @@ class Workbench:
             self.pane.show_step("", None, None)
             return
         self.pane.reads_table = node.name == "readTable"
+        self.pane.running = self.window.runner.is_running()
         self.pane.own_step = node.name in self.window.my_steps
         self.pane.reads = str(node.params.get("field") or "")
         self.pane.blank_means = {
@@ -741,9 +745,11 @@ class Workbench:
         at = workflow.feeder_of(node.id)
         while at:
             seen, step = rows.get(at), workflow.nodes[at]
-            if seen is not None and not seen.stale and seen.warned:
+            if seen is not None and not seen.stale:
                 named = title_of(step.name, step.kind)
-                said[:0] = [f"{named}: {w.rstrip('.')}." for w in seen.warned]
+                own = step.name in self.window.my_steps
+                warned = seen.warned if own else no_conditions(seen.warned)
+                said[:0] = [f"{named}: {w.rstrip('.')}." for w in warned]
             at = workflow.feeder_of(at)
         return said
 
@@ -753,18 +759,19 @@ class Workbench:
         workflow, bench = self.window.workflow, self.bench()
         added: list[str] = []
         at = workflow.feeder_of(node_id)
-        head = workflow.nodes.get(at or "")
-        if (
-            head is not None
-            and head.name == "readTable"
-            and ((seen := bench.rows.get(head.id)) is None or seen.stale)
-        ):
-            # not run since it was changed: the file says what it has
-            with contextlib.suppress(OSError, ValueError, ImportError, TypeError):
-                return list(result_columns(read_table(**head.params)))
-        while at and at not in bench.rows:
-            if set_as := workflow.nodes[at].params.get("set_as"):
-                added.append(str(set_as))
+        while at and ((seen := bench.rows.get(at)) is None or seen.stale):
+            node = workflow.nodes[at]
+            if node.name == "readTable":
+                # not run since it was changed: the file says what it has
+                with contextlib.suppress(OSError, ValueError, ImportError, TypeError):
+                    there = result_columns(read_table(**node.params))
+                    return list(dict.fromkeys([*there, *added]))
+            component = self.window.component_for(node)
+            param = component.param("set_as") if component is not None else None
+            usual = param.default.strip("'\"") if param is not None else ""
+            set_as = node.params.get("set_as") or usual
+            if set_as and set_as != "None":
+                added.insert(0, str(set_as))
             at = workflow.feeder_of(at)
         rows = bench.rows.get(at or GIVEN)
         return list(dict.fromkeys([*(rows.columns if rows else []), *added]))
@@ -817,16 +824,18 @@ class Workbench:
         node = window.scene.selected_node()
         if node is None:
             return
-        if how == "blank":  # the entries that are no number
-            node.params["otherwise"] = "blank"
+        comma = how in ("decimal", "thousands")
+        if how == "blank" or (comma and node.name == "asNumbers"):
+            node.params["comma" if comma else "otherwise"] = how
             window._shown_node = None
             window._on_workflow_changed()
-            self._show_banner()
-            window._say("Such entries are left empty now. Press ▶ Run.")
+            window._say("Set. Press ▶ Run.")
             return
-        name = {"numbers": "asNumbers", "spelling": "sameSpelling"}[how]
+        name = "sameSpelling" if how == "spelling" else "asNumbers"
         added = window.scene.add_component("segment", name, before=node.id)
         added.params["fields"] = field
+        if comma:
+            added.params["comma"] = how
         window._shown_node = None
         window._on_workflow_changed()
         window.scene.select(added.id)
@@ -934,7 +943,8 @@ class Workbench:
         before = workflow.inputs_of(line[0].id)
         after = workflow.outputs_of(line[-1].id)
         # what came out of the last of them is what comes out of the one step
-        rows = self.bench().rows.pop(line[-1].id, None)
+        kept = [self.bench().rows.pop(n.id, None) for n in line]
+        rows = kept[-1]
         one = workflow.add(name, "segment", line[0].x, line[0].y)
         for node in line:
             workflow.remove(node.id)
@@ -944,6 +954,8 @@ class Workbench:
             workflow.connect(one.id, start)
         if rows is not None and not rows.stale:
             rows.step = self._written(workflow, one.id)
+            # and what each of them had to say
+            rows.warned = [w for r in kept if r is not None for w in r.warned]
             self.bench().rows[one.id] = rows
         workflow.tidy()
         window.scene.rebuild()
@@ -1209,6 +1221,12 @@ class Workbench:
 
     # -- the line above the canvas -----------------------------------------
 
+    def mark(self) -> str:
+        """What tells whether the steps, or what is in them, have changed."""
+        mine = set(self.window.my_steps.values())
+        own = [Path(m) for m in self.modules_to_run() if Path(m) in mine]
+        return mark_of(self.window.workflow, own)
+
     def _show_banner(self) -> None:
         window, bench = self.window, self.bench()
         if bench.kept is not None and bench.file is not None:
@@ -1245,7 +1263,7 @@ class Workbench:
         fresh = len(done) == len(ids) and not any(r.stale or r.failed for r in done)
         exported = window.workflow.settings.get("export") or {}
         last = bench.rows.get(window.workflow.chains()[0][-1].id) if ids else None
-        same = exported.get("mark") == mark_of(window.workflow)
+        same = exported.get("mark") == self.mark()
         if (
             not ids
             or not fresh
@@ -1263,7 +1281,7 @@ class Workbench:
             self._show_banner()
 
         def save_table() -> None:
-            window.scene.select(ids[-1])
+            window.scene.select(window.workflow.chains()[0][-1].id)
             self.pane.buttons["After"].click()
             self.pane.save.click()
 

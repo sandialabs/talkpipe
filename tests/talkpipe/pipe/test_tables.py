@@ -420,3 +420,44 @@ def test_groups_that_differ_only_in_case_or_spaces_are_warned_of(caplog):
     rows = [{"h": "T6", "y": 1}, {"h": "t6 ", "y": 2}]
     assert len(list(summarizeBy(by="h", value="y")(rows))) == 2
     assert "'T6' and 't6 '" in caplog.text
+
+
+def test_a_spelling_that_is_the_same_in_every_file():
+    for spelling, name in (("lower", "auth"), ("upper", "AUTH")):
+        step = sameSpelling(fields="h", spelling=spelling)
+        assert [r["h"] for r in step([{"h": "Auth "}, {"h": "AUTH"}])] == [name] * 2
+    with pytest.raises(ValueError, match="spelling is 'title'"):
+        list(sameSpelling(fields="h", spelling="title")([]))
+
+
+def test_a_point_where_the_comma_is_decimal_separates_thousands(caplog):
+    rows = [{"y": y} for y in ("900,0", "1.300,5", "1.300", "12.5")]
+    found = list(asNumbers(fields="y", comma="decimal")(rows))
+    assert [r["y"] for r in found] == [900, 1300.5, 1300, 12.5]
+    assert "'y': the point in '1.300' was read as separating thousands" in caplog.text
+
+
+def test_only_different_entries_are_named(caplog):
+    rows = [{"y": "n/a"} for _ in range(9)]
+    list(asNumbers(fields="y", otherwise="blank")(rows))
+    assert "9 not a number and left empty: 'n/a'\n" in caplog.text
+
+
+def test_the_wrong_answers_can_be_seen():
+    rows = [{"k": "a", "m": "a"}, {"k": "a", "m": "b"}, {"k": None, "m": "b"}]
+    step = compareAnswers(known="k", check="m", show="wrong")
+    assert list(step(rows)) == [rows[1]]
+
+
+def test_names_for_the_same_thing_become_one():
+    rows = [{"h": h} for h in ("Stress relieved", "stress-relieved", "SR", "as_cast")]
+    step = sameSpelling(fields="h", names="sr=stress relieved")
+    assert [r["h"] for r in step(rows)] == ["Stress relieved"] * 3 + ["as_cast"]
+    with pytest.raises(ValueError, match="other name=name"):
+        list(sameSpelling(fields="h", names="SR")([]))
+
+
+def test_a_condition_says_how_many_it_left_out_when_asked(caplog):
+    caplog.set_level("INFO", tables.left_out.name)
+    list(keepWhere(field="y", compare=">", value=2)([{"y": 1}, {"y": 2}, {"y": 3}]))
+    assert "2 items left out: only where 'y' > 2 is kept" in caplog.text

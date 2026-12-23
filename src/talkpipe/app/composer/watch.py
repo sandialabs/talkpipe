@@ -33,7 +33,7 @@ from typing import IO, Annotated, Any
 from talkpipe.pipe import core
 from talkpipe.pipe.interact import Show, SocketHost, get_host
 from talkpipe.pipe.signature import declare_io, same
-from talkpipe.pipe.tables import is_blank, is_number, to_number
+from talkpipe.pipe.tables import is_blank, is_number, left_out, to_number
 from talkpipe.util.data_manipulation import extract_property
 
 #: The widget its reports are sent as.
@@ -155,11 +155,14 @@ class _Warnings(logging.Handler):
     the window can say it there, also of a step kept as one of several."""
 
     def __init__(self) -> None:
-        super().__init__(logging.WARNING)
+        super().__init__(logging.INFO)
+        left_out.setLevel(logging.INFO)
 
     def emit(self, record: logging.LogRecord) -> None:
         steps = getattr(_at_work, "steps", None)
         if not steps:
+            return
+        if record.levelno < logging.WARNING and record.name != left_out.name:
             return
         step, said = steps[-1], record.getMessage()[:500]
         if said not in step.warned and len(step.warned) < WARNINGS_KEPT:

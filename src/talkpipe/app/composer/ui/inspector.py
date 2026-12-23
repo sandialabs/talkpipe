@@ -446,7 +446,9 @@ class Inspector(QWidget):
             self.summary.setText(
                 "There is no step of this name here, so the workflow will not run. If "
                 "it was one of My steps and you deleted it, put its file back from the "
-                "trash; if a plugin has it, install that. Or remove this card."
+                "trash. If someone sent you the workflow, ask them to export it as a "
+                "Python module: its .zip has their steps too. If a plugin has it, "
+                "install that."
             )
             self.params_title.setVisible(False)
             return

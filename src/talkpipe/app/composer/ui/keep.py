@@ -37,7 +37,11 @@ class SettingsTable(QWidget):
     ) -> None:
         super().__init__()
         self._offered = list(offered)
-        titles = {n.id: title_of(n.name, n.kind) for n in line}
+        titles = {
+            n.id: title_of(n.name, n.kind)
+            + (f" ({n.params['field']})" if n.params.get("field") else "")
+            for n in line
+        }
         grid = QGridLayout(self)
         grid.setContentsMargins(0, 0, 0, 0)
         for column, text in enumerate(("", "is now", "call it", "what it means")):
@@ -50,6 +54,7 @@ class SettingsTable(QWidget):
             tick.setChecked(setting.name in ticked)
             name, about = QLineEdit(setting.name), QLineEdit(setting.about)
             about.setPlaceholderText("optional, in a few words")
+            about.setCursorPosition(0)
             shown = str(setting.value)
             value = QLabel(shown if len(shown) < 40 else shown[:39] + "…")
             value.setTextFormat(Qt.TextFormat.PlainText)
@@ -92,6 +97,9 @@ def scrolled(widget: QWidget, height: int) -> QScrollArea:
 
 #: Writes the file of the step: name, about, settings, with the examples.
 Writer = Callable[[str, str, list[Setting], bool], str]
+
+
+CODE_HEIGHT = 260
 
 
 class KeepDialog(QDialog):
@@ -146,7 +154,7 @@ class KeepDialog(QDialog):
         self.code.hide()
         self.see_code = QPushButton("See the Python file")
         self.see_code.setCheckable(True)
-        self.see_code.toggled.connect(self.code.setVisible)
+        self.see_code.toggled.connect(self._show_code)
         self.problem = QLabel()
         self.problem.setObjectName("issue")
         self.problem.setWordWrap(True)
@@ -194,6 +202,14 @@ class KeepDialog(QDialog):
 
     def step_name(self) -> str:
         return python_name(self.name.text())
+
+    def _show_code(self, on: bool) -> None:
+        """The window grows for the code, so it does not squeeze the rest."""
+        self.code.setMinimumHeight(CODE_HEIGHT)
+        self.code.setVisible(on)
+        room = self.screen().availableGeometry().height()
+        height = self.height() + (CODE_HEIGHT if on else -CODE_HEIGHT)
+        self.resize(self.width(), min(height, room))
 
     def _changed(self) -> None:
         name, chosen = self.step_name(), self.settings.chosen()

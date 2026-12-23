@@ -163,6 +163,14 @@ _SMALL = frozenset(
 )
 
 
+def closest(components: Iterable[Component], asked: str) -> list[Component]:
+    """For when no step has every word asked for: those with the most of them."""
+    words = [w for w in _words(asked) if w not in _SMALL]
+    hits = [(sum(matches(c, w) > 1 for w in words), c) for c in components]
+    most = max((n for n, _ in hits), default=0)
+    return [c for n, c in hits if n and n == most]
+
+
 def search(components: Iterable[Component], asked: str) -> list[Component]:
     """The steps that answer a search, the best first."""
     ranked = [(matches(c, asked), c) for c in components]

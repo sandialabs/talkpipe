@@ -723,7 +723,7 @@ class MainWindow(QMainWindow):
             self.show_export,
             "Ctrl+E",
             "Take the workflow with you as code for your own application: a script, "
-            "a Python function, a command, a container or a folder to hand on",
+            "a Python module or function, a command or a container",
         )
         self.request_action = self._action(
             "Ask an AI Assistant for a Step…",
@@ -1451,7 +1451,8 @@ class MainWindow(QMainWindow):
                     )
                     + " A step of your own is a file in "
                     f"{settings.my_steps_folder()}: if you deleted it, put it back "
-                    "there from the trash. One from another module file is attached "
+                    "there from the trash; if someone sent you this, ask them for "
+                    "the .zip of the Python module. One from another module file is attached "
                     "in the Modules panel."
                 )
                 severity = "error"
@@ -2148,7 +2149,16 @@ class MainWindow(QMainWindow):
         self.dirty = False
         self._update_title()
         self._remember(target)
-        self._say(f"Saved {target.name}")
+        mine = sorted(
+            {n.name for n in self.workflow.nodes.values()} & set(self.my_steps)
+        )
+        note = (
+            f". To send it to someone, export the Python module: its .zip has your "
+            f"{' and '.join(mine)} too"
+            if mine
+            else ""
+        )
+        self._say(f"Saved {target.name}{note}")
 
     def _write(self, write: Any, path: str | Path) -> None:
         """Save or export, telling the user when the file cannot be written."""
