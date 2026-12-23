@@ -10,6 +10,7 @@ _MODULES = "modules"
 _RECENT = "recent"
 _MY_STEPS = "my_steps"
 _MY_ANALYSES = "my_analyses"
+_SUGGEST_EXPORT = "suggest_export"
 #: How many files File ▸ Open Recent lists.
 RECENT_LIMIT = 10
 
@@ -61,6 +62,15 @@ def _save(key: str, value: str | list[str]) -> None:
     store.sync()
 
 
+def suggest_export() -> bool:
+    """Whether a good run brings up the bar that suggests exporting."""
+    return str(_store().value(_SUGGEST_EXPORT, "true")).lower() != "false"
+
+
+def set_suggest_export(on: bool) -> None:
+    _save(_SUGGEST_EXPORT, "true" if on else "false")
+
+
 def my_steps_folder() -> Path:
     """Where the steps the user keeps are: a Python file each."""
     return _folder(_MY_STEPS)
@@ -71,7 +81,7 @@ def set_my_steps_folder(path: str | Path) -> None:
 
 
 def my_analyses_folder() -> Path:
-    """Where "Use it…" saves: a folder for each analysis."""
+    """Where an export as a folder goes: a folder for each analysis."""
     return _folder(_MY_ANALYSES)
 
 

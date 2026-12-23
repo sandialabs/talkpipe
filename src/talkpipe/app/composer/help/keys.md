@@ -36,7 +36,7 @@ On a Mac, Ctrl is the Command key.
 
 ## Files and help
 
-- **Ctrl+E** Export: take the analysis out of the composer
+- **Ctrl+E** Export: the workflow as code for your application
 - **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** New (in a new tab),
   Open, Save, Save As
 - **Ctrl+W** Close the tab

@@ -64,15 +64,31 @@ print([c.name for c in found if c.name == "strong_specimens"])
 
 ## 4. Take it with you
 
-The drawing stays in the Composer. **Export…** writes what leaves it: a folder
-with the analysis as a Python function. **Try the copy** runs it on its own,
-outside the Composer, and compares its items with the ones you saw.
+The Composer is where you work the workflow out; your application is where it
+runs. **Export…** opens the **Export** tab: the workflow as code, in the form your
+application needs, with the lines that use it underneath.
 
-![The window "Export": the copy gave the same items as here, followed by the ways to use it under two headings, "Use it in something else" and "It does the whole job".](images/composer-5-use.png)
+![The Export tab beside the canvas: six forms to choose from, the ChatterLang script of the workflow, Copy and Save, and under them the Python lines that load and run it.](images/composer-5-use.png)
 
-**If it is part of something larger**, copy the folder into your project, or beside
-your notebook, and import it. It takes a file name, a list
-of items or a pandas DataFrame:
+What you export is the workflow, not the items of the run you just looked at
+(those are saved from the **Items** tab). The script is a few lines of text that any
+program with talkpipe can run:
+
+<!-- doc-example: skip -->
+```python
+from pathlib import Path
+from talkpipe.chatterlang import compile as compile_
+
+pipeline = compile_(Path("strong_mean.script").read_text(encoding="utf-8"))
+items = list(pipeline())
+```
+
+Or choose **Python function** and import `run`, or **Python (pipe API)** to go on
+building in Python.
+
+**Folder to hand on** packs the workflow as a Python package with typed
+settings, for a colleague or for other data. It takes a file name, a list of items or a
+pandas DataFrame:
 
 <!-- doc-example: skip -->
 ```python
@@ -82,9 +98,9 @@ from strong_mean import strong_mean
 table = pd.DataFrame(strong_mean(pd.read_csv("friday.csv")))
 ```
 
-**If it is the whole answer**, talkpipe runs it: a small window to choose a
-file and save the table, a command for a scheduler, or a web page when it
-takes what someone types.
+**If it is the whole answer**, talkpipe runs it: the folder's small window to
+choose a file and save the table, a command for a scheduler, or a web page when
+it takes what someone types.
 
 ## When a step asks a language model
 

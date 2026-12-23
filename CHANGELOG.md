@@ -15,7 +15,7 @@
   steps by it. Every built-in declares one. A plugin that also runs on older
   releases sets the `__category__` attribute instead.
 - **Nothing runs in the Composer until you ask.** Opening data adds the step
-  that reads it, and *Export…* writes the copy and leaves *Try the copy* to you.
+  that reads it, and an export runs nothing: *Try the copy* is left to you.
 - **The Composer shows the items at every step.** After a run, *Items* shows
   what the selected step was given and what it passed on, each card says how
   many items left it, and items from before a change are marked. A run can
@@ -26,7 +26,14 @@
   as a Python file with typed settings, a docstring and example items, listed
   under *My steps* from then on. It opens on a canvas again, and works in
   scripts, in other programs and through `talkpipe.catalog`.
-- **Export… takes the analytic out of the Composer.** It writes a folder with
+- **Export… gives you the workflow as code for your own application.** It opens
+  the *Export* tab: the ChatterLang script, a Python function, pipe-API Python, a
+  shell command or a compose service, each with the lines that use it. A bar
+  suggests it after a good run, until *Show this next time* is unticked there or in
+  *Settings ▸ Composer*.
+- **The real names of sources and segments are on the canvas.** Each card, and
+  the Selected step tab, shows the name used in scripts under the title.
+- **A workflow can be exported as a folder to hand on.** It has
   the workflow as a Python function of a file, a list of items or a DataFrame,
   runs that copy when asked and says whether it gave the same items,
   and offers the ways to use it: in code, as a .zip for a colleague, in a
@@ -951,7 +958,7 @@ Install it with `pip install --pre "talkpipe[all]"`.
   step panel (`talkpipe.app.composer.builtin`, declared in the
   `talkpipe.composer.plugins` entry points like any other plugin).
   **Recipes** puts a starter workflow on the canvas in one undoable step.
-  **Code** shows the workflow as a ChatterLang script, pipe-API Python, a
+  **Export** shows the workflow as a ChatterLang script, pipe-API Python, a
   Python function (the pipeline, then optionally `run`, made of it with
   `as_function` with its `single_in` and `single_out` to choose, and an
   example of calling it), a `chatterlang_script` command or a compose

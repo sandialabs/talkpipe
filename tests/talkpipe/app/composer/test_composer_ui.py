@@ -1496,7 +1496,7 @@ def test_a_loop_frame_holds_the_pipelines_that_start_in_it(window, app):
     assert window.dirty
 
     # a frame too small to hold a pipeline's first step no longer has it
-    scene.resize_frame(loop.id, 400, 100)
+    scene.resize_frame(loop.id, 400, 110)
     assert window.script_view.toPlainText().startswith(
         "INPUT FROM echo;\nLOOP 3 TIMES {\n  INPUT FROM @x\n  | print\n};"
     )

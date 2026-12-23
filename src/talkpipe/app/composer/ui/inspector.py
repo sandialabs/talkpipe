@@ -333,6 +333,15 @@ class Inspector(QWidget):
 
         self.title = QLabel()
         self.title.setObjectName("title")
+        #: The name scripts have for the step, under what it is called here.
+        self.real_name = QLabel()
+        self.real_name.setObjectName("realName")
+        self.real_name.setWordWrap(True)
+        self.real_name.setTextFormat(Qt.TextFormat.RichText)
+        self.real_name.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.real_name.setToolTip("Scripts, Python and the documentation use this name")
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         self.summary.setObjectName("muted")
@@ -360,7 +369,14 @@ class Inspector(QWidget):
         inner = QWidget()
         column = QVBoxLayout(inner)
         column.setContentsMargins(8, 8, 8, 8)
-        for widget in (self.title, self.summary, self.types, self.issues, self.suggest):
+        for widget in (
+            self.title,
+            self.real_name,
+            self.summary,
+            self.types,
+            self.issues,
+            self.suggest,
+        ):
             column.addWidget(widget)
         rule = QFrame()
         rule.setFrameShape(QFrame.Shape.HLine)
@@ -398,6 +414,8 @@ class Inspector(QWidget):
             widget.setVisible(node is not None)
         for widget in (self.issues, self.suggest, self.configured):
             widget.setVisible(False)
+        named = node is not None and node.kind in ("source", "segment")
+        self.real_name.setVisible(named)
         if node is None:
             self.title.setText("Nothing selected")
             self.summary.setText(
@@ -412,6 +430,10 @@ class Inspector(QWidget):
                 "loop": "Loop",
             }.get(node.kind, title_of(node.name, node.kind))
         )
+        self.real_name.setText(
+            f"<code><b>{html.escape(node.name)}</b></code> &nbsp;is this "
+            f"{node.kind}'s name in scripts"
+        )
         if component is None:
             self.summary.setText(
                 "This component is not registered with the installed talkpipe. "
@@ -420,7 +442,6 @@ class Inspector(QWidget):
             self.params_title.setVisible(False)
             return
         self.summary.setText(component.summary or "No description.")
-        self.title.setToolTip(f"{node.name}, a {node.kind}")
         # a parameter the step carries but the component does not take (a
         # typo in a pasted script, say) gets a row too, so it can be cleared
         strays = [

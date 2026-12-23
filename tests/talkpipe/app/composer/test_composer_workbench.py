@@ -12,6 +12,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from talkpipe.app.composer import settings
+from talkpipe.app.composer.builtin import export
 from talkpipe.app.composer.examples import EXAMPLES
 from talkpipe.app.composer.importer import script_in, workflow_from_script
 from talkpipe.app.composer.ui.main_window import MainWindow
@@ -306,10 +307,36 @@ def keep(window, name="Strong ones"):
 
 def test_a_good_run_offers_to_keep_the_steps(strong):
     banner = strong.workbench.banner
-    assert "Export it" in banner.text.text()
+    assert "Export the workflow" in banner.text.text()
     assert "keep these 2 steps as one" in banner.text.text()
     assert banner.buttons[0].text() == "Export…"
     banner.buttons[-1].click()
+    assert not banner.text.text()
+
+
+def test_the_suggestion_to_export_can_be_stopped_and_brought_back(strong):
+    export.plugin(strong.composer)
+    banner = strong.workbench.banner
+    banner.buttons[0].click()
+    [dock] = [p for p in strong.composer.panes() if p.windowTitle() == "Export"]
+    assert not dock.isHidden()
+    assert banner.again.isChecked()
+    banner.again.click()
+    assert not banner.text.text()
+    assert not settings.suggest_export()
+    strong.run()
+    ran(strong)
+    assert not banner.text.text()
+
+    strong.settings_dialog()
+    dialog = strong._settings_dialog
+    assert not dialog.suggest_export.isChecked()
+    dialog.suggest_export.setChecked(True)
+    dialog.accept()
+    assert settings.suggest_export()
+    assert "Export the workflow" in banner.text.text()
+    assert banner.again.isChecked()
+    dock.widget().copy()  # it is taken along
     assert not banner.text.text()
 
 
@@ -746,6 +773,17 @@ def test_a_sent_step_that_does_not_load_can_be_corrected(window, tmp_path, monke
     sent.write_text(good)
     window.workbench.open_sent(str(sent))
     assert "mended" in window.my_steps
+
+
+def test_a_step_shows_the_name_scripts_have_for_it(strong):
+    node = by_name(strong, "keepWhere")
+    strong.scene.select(node.id)
+    assert strong.inspector.title.text() == "Keep items where…"
+    assert "<b>keepWhere</b>" in strong.inspector.real_name.text()
+    assert not strong.inspector.real_name.isHidden()
+    assert strong.scene.items_by_id[node.id].real_name() == "keepWhere"
+    strong.scene.clearSelection()
+    assert strong.inspector.real_name.isHidden()
 
 
 def test_the_script_can_be_taken_as_it_is(strong, tmp_path):

@@ -1,4 +1,4 @@
-"""Export…: what is taken away from the composer, and the ways to use it.
+"""Export as a folder: the workflow to hand on, and the ways to use it.
 
 The analysis is saved as a folder; then the ways to use it are on offer, and
 running the copy on its own, outside the composer, to see that it gives what
@@ -78,7 +78,7 @@ class UseDialog(QDialog):
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
         self.window_ = window
-        self.setWindowTitle("Export")
+        self.setWindowTitle("Export as a folder")
         workflow = window.workflow
         #: Why there can be no Python function; empty when there can.
         self.refused = ""
@@ -87,9 +87,9 @@ class UseDialog(QDialog):
         except CannotUse as e:
             self.parts, self.refused = [], str(e)
         about = QLabel(
-            "<b>The drawing stays here. This is what you take with you:</b> a folder "
-            "with your analysis as a Python function, a small window for other files "
-            "and a page that explains it. It runs without the composer."
+            "<b>The workflow, packed to hand on:</b> a folder with it as a Python "
+            "function, a small window for other files and a page that explains it. It "
+            "runs without the composer. The items of your run are not in it."
         )
         about.setWordWrap(True)
         #: What was chosen the last time.
@@ -161,8 +161,8 @@ class UseDialog(QDialog):
         if self.refused:
             note = QLabel(
                 f"{self.refused} It can be saved as a ChatterLang script, which "
-                "talkpipe runs, but not as a Python function here. The Code "
-                "panel (View menu) has other forms."
+                "talkpipe runs, but not as a Python function here. The "
+                "Export panel has other forms."
             )
             note.setObjectName("warning")
             note.setWordWrap(True)
@@ -266,10 +266,6 @@ class UseDialog(QDialog):
                 f"A small window: choose a {self._what()}, press Run, save the table. "
                 "Double-click it in the folder."
             ),
-            QLabel(
-                "The whole workflow as text, for any program or computer that has "
-                "talkpipe."
-            ),
         ]
         for label in (*texts, self.web):
             label.setWordWrap(True)
@@ -309,12 +305,11 @@ class UseDialog(QDialog):
             )
         way(row + 2, "Every day", self.command, "Copy the command", self.copy_command)
         way(row + 3, "As a web page", self.web, "Serve it", self.serve)
-        way(row + 4, "As a script", texts[2], "Copy the script", self.copy_script)
         self.open_folder = QPushButton("Open the folder")
         self.open_folder.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder)))
         )
-        grid.addWidget(self.open_folder, row + 5, 2)
+        grid.addWidget(self.open_folder, row + 4, 2)
 
     def _what(self) -> str:
         """What the analysis is given: "file" or "folder"."""
@@ -616,9 +611,6 @@ class UseDialog(QDialog):
     def copy_snippet(self) -> None:
         QApplication.clipboard().setText(self.snippet.toPlainText())
         self.window_._say("Copied. Keep the folder beside your program or notebook.")
-
-    def copy_script(self) -> None:
-        self.window_.copy_script()
 
     def copy_command(self) -> None:
         QApplication.clipboard().setText(self.command.text())

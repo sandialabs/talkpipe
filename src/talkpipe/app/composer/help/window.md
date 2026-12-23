@@ -9,7 +9,7 @@ items that left it. Bottom right: **Tidy**, zoom, **Fit**. Right-click a card
 to run from it or replace it.
 
 **Selected step** (right) is a form for the step's parameters, with **▾** to
-choose a field or a value. **Recipes** and **Code** are tabs beside it.
+choose a field or a value. **Recipes** and **Export** are tabs beside it.
 
 **Workflow** (bottom): the **Items** at the selected step, the **Script** the
 canvas stands for, the **Problems** found (click one to go to its step), and

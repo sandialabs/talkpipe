@@ -168,7 +168,7 @@ pip install "talkpipe[composer]"
 chatterlang_composer
 ```
 
-The empty canvas asks what you have. Click the first example: a table of test results opens as cards on the canvas. Press **Run** (F5), click a card, and look at the items before and after it. With a card selected, the list on the left marks what fits after it. **Keep as a Step…** makes one step of several to use again, and **Export…** writes the whole as a Python function for your application. The **Script** tab shows the ChatterLang you built; **Paste Script** goes the other way. [From a table to something you use](guides/composer-from-data-to-code.md) shows this in pictures, and [ChatterLang Composer](api-reference/chatterlang-composer.md) walks through a first pipeline step by step.
+The empty canvas asks what you have. Click the first example: a table of test results opens as cards on the canvas. Press **Run** (F5), click a card, and look at the items before and after it. With a card selected, the list on the left marks what fits after it. **Keep as a Step…** makes one step of several to use again, and **Export…** gives you the whole as code for your application, as a script or as Python. The **Script** tab shows the ChatterLang you built; **Paste Script** goes the other way. [From a table to something you use](guides/composer-from-data-to-code.md) shows this in pictures, and [ChatterLang Composer](api-reference/chatterlang-composer.md) walks through a first pipeline step by step.
 
 ## Local Syntax Sandbox (No LLM Backend Needed)
 

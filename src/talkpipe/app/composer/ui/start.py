@@ -96,13 +96,13 @@ class StartPage(QFrame):
             "<b>2. Keep the steps that work.</b> A few steps become one step with a "
             "name. It is a small Python file, so you, a colleague or an AI "
             "assistant can put it to work in the next analysis.<br><br>"
-            "<b>3. Export it and use it elsewhere.</b> This window is only the "
-            "workbench. What you leave with is yours and runs without it:"
+            "<b>3. Export the workflow and use it elsewhere.</b> This window is only "
+            "the workbench. You leave with code for your own application:"
             "<ul style='margin-left:-22px'>"
-            "<li>a <b>Python function</b> for your own program or Jupyter notebook</li>"
-            "<li>a <b>small window</b> to double-click: choose the next file, press "
-            "Run, save the table</li>"
-            "<li>a <b>script</b>, a command or a web page, run by talkpipe</li></ul>"
+            "<li>the <b>script</b>, a few lines of text that talkpipe runs anywhere</li>"
+            "<li>a <b>Python function</b> for your program or Jupyter notebook</li>"
+            "<li>a <b>command</b>, a container, or a small window for the next "
+            "file</li></ul>"
         )
         self.about.setWordWrap(True)
         self.about.setMaximumWidth(360)

@@ -22,6 +22,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QWidget
 
 from talkpipe.app.composer import examples
+from talkpipe.app.composer.builtin import export
 from talkpipe.app.composer.ui.main_window import MainWindow
 
 HERE = Path(__file__).parent
@@ -55,6 +56,7 @@ def main() -> None:
     window.show()
     settle()
     window.resizeDocks([window.docks["Workflow"]], [270], Qt.Orientation.Vertical)
+    export.plugin(window.composer)
     bench = window.workbench
 
     def run() -> None:
@@ -99,14 +101,10 @@ def main() -> None:
     dialog.accept()
     run()
 
-    window.use_dialog()
-    dialog = bench.dialog
-    dialog.name.setText("Strong mean")
-    dialog.save_it()
-    dialog.try_copy()
-    settle(lambda: dialog.try_it.isEnabled())
-    picture(dialog, "composer-5-use.png")
-    dialog.reject()
+    window.use_action.trigger()
+    [dock] = window.composer.panes()
+    dock.widget().name.setText("strong_mean")
+    picture(window, "composer-5-use.png")
 
     if args.model:
         bench.open_example(len(examples.EXAMPLES) - 1)

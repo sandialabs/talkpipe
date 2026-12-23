@@ -132,6 +132,7 @@ QToolButton:hover { background: #d3d8e0; }
 QFrame#canvasTools { background: #ffffff; border: 1px solid #cfd4dc;
     border-radius: 6px; }
 QLabel#title { font-size: 15px; font-weight: 600; }
+QLabel#realName { font-size: 13px; background: #ffffff; border-radius: 4px; padding: 4px 6px; }
 QLabel#muted { color: #6b7280; }
 QLabel#issue { color: #9b1c1c; background: #fdecec; border: 1px solid #f5b5b5;
     border-radius: 4px; padding: 6px; }

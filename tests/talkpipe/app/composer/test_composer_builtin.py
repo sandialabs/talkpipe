@@ -56,7 +56,7 @@ def test_the_built_in_plugins_are_offered_as_entry_points():
 def test_each_plugin_adds_its_pane(window):
     recipes.plugin(window.composer)
     ex.plugin(window.composer)
-    assert titles(window) == ["Recipes", "Code"]
+    assert titles(window) == ["Recipes", "Export"]
 
 
 # -- recipes ---------------------------------------------------------------
@@ -510,7 +510,7 @@ def test_the_pane_follows_the_workflow_and_saves(window, tmp_path):
     assert pane.text.toPlainText() == composer.script() + "\n"
 
     assert pane.single_out.isHidden()
-    pane.kind.setCurrentText(ex.FUNCTION)
+    pane.choose(ex.FUNCTION)
     assert "run = pipeline.as_function(single_out=False)" in pane.text.toPlainText()
     assert not pane.single_out.isHidden()
     assert not pane.single_in.isEnabled()
@@ -542,6 +542,36 @@ def test_a_hidden_pane_catches_up_when_shown(window):
     pane.close()
 
 
+@pytest.mark.parametrize("kind", [ex.SCRIPT, ex.PYTHON, ex.FUNCTION])
+@pytest.mark.parametrize("fed", [False, True])
+def test_the_lines_that_use_an_export_work(window, tmp_path, monkeypatch, kind, fed):
+    source = "" if fed else 'INPUT FROM echo[data="an item|another", delimiter="|"] '
+    window.composer.import_script(source + "| firstN[n=5]", replace=True)
+    pane = ex.ExportPane(window.composer)
+    name = f"used_{ex.FORMATS.index(kind)}_{fed}".lower()
+    pane.choose(kind)
+    pane.name.setText(name)
+    pane.save_to(tmp_path / ex.FILE_NAMES[kind].format(name=name))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    pane.copy_usage()
+    seen: dict = {}
+    exec(QApplication.clipboard().text(), seen)
+    assert seen.get("items", seen.get("result")) == ["an item", "another"]
+
+
+def test_every_form_says_what_it_is_for_and_the_folder_has_a_window(window):
+    window.composer.import_script(LINEAR, replace=True)
+    pane = ex.ExportPane(window.composer)
+    for form in (*ex.FORMATS, ex.FOLDER):
+        pane.choose(form)
+        assert pane.what_for.text() == ex.ABOUT[form]
+    assert pane.text.isHidden()
+    pane.save_button.click()
+    assert window.workbench.dialog.windowTitle() == "Export as a folder"
+    window.workbench.dialog.reject()
+
+
 def test_the_export_loads_the_modules_from_settings_too(window, tmp_path):
     from talkpipe.app.composer import settings
 
@@ -551,11 +581,11 @@ def test_the_export_loads_the_modules_from_settings_too(window, tmp_path):
         window.set_project_modules([own])
         pane = ex.ExportPane(window.composer)
         window.composer.import_script(LINEAR, replace=True)
-        pane.kind.setCurrentText(ex.SHELL)
+        pane.choose(ex.SHELL)
         text = pane.text.toPlainText()
         assert f"--load-module {shared}" in text
         assert text.index(shared) < text.index(own)
-        pane.kind.setCurrentText(ex.FUNCTION)
+        pane.choose(ex.FUNCTION)
         assert f"load_module_file({shared!r}" in pane.text.toPlainText()
     finally:
         settings.set_global_modules([])

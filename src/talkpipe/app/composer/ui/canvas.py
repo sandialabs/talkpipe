@@ -20,6 +20,7 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QFontDatabase,
     QFontMetricsF,
     QKeyEvent,
     QNativeGestureEvent,
@@ -68,7 +69,7 @@ from talkpipe.app.composer.script import node_text
 from talkpipe.app.composer.ui import theme
 from talkpipe.app.composer.ui.palette import MIME_TYPE, decode
 
-HEADER_HEIGHT = 26.0
+HEADER_HEIGHT = 42.0
 PORT_RADIUS = 6.0
 BADGE_SIZE = 16.0
 GAP = COLUMN_WIDTH - NODE_WIDTH
@@ -212,6 +213,12 @@ class NodeItem(QGraphicsObject):
             return f"@{self.node.name}"
         return title_of(self.node.name, self.node.kind)
 
+    def real_name(self) -> str:
+        """What scripts call the step, where the title says something else."""
+        name = self.node.name
+        steps = self.node.kind in ("source", "segment")
+        return name if steps and name != self.title() else ""
+
     def detail(self) -> str:
         """The line under the title of a step with no parameters set."""
         scene = self.scene()
@@ -289,7 +296,16 @@ class NodeItem(QGraphicsObject):
         title.setBold(True)
         painter.setFont(title)
         painter.setPen(QColor("#ffffff"))
-        _draw_elided(painter, QRectF(inset, 0, wide, HEADER_HEIGHT), self.title())
+        name = self.real_name()
+        _draw_elided(
+            painter,
+            QRectF(inset, 3 if name else 0, wide, 20 if name else HEADER_HEIGHT),
+            self.title(),
+        )
+        if name:
+            mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+            painter.setFont(mono)
+            _draw_elided(painter, QRectF(inset, 21, wide, 18), name)
 
         small = QFont()
         small.setPointSizeF(max(small.pointSizeF() - 1.0, 7.0))
@@ -693,7 +709,7 @@ class CanvasScene(QGraphicsScene):
             name = _NEW_NAMES[kind]
         after_frame = pos is None and after in self.workflow.loops
         if after_frame and after is not None:
-            room = (320.0, 130.0) if kind == "loop" else (NODE_WIDTH, NODE_HEIGHT)
+            room = (320.0, 146.0) if kind == "loop" else (NODE_WIDTH, NODE_HEIGHT)
             pos = self._place_in_frame(self.workflow.loops[after], *room)
         if kind in ("source", "loop") or after not in self.workflow.nodes:
             after = None
@@ -701,7 +717,7 @@ class CanvasScene(QGraphicsScene):
             pos = self._free_spot() if pos is None else pos
             loop = self.workflow.add_loop(pos.x(), pos.y())
             if after_frame:  # a loop in a loop starts small enough to fit
-                loop.width, loop.height = 320.0, 130.0
+                loop.width, loop.height = 320.0, 146.0
             self.frames[loop.id] = FrameItem(loop)
             self.addItem(self.frames[loop.id])
             self.select(loop.id)

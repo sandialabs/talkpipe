@@ -29,7 +29,7 @@ FORMAT_VERSION = 2
 # Sizes on the canvas, here because which frame a step lies in (and so the
 # script) depends on them.
 NODE_WIDTH = 210.0
-NODE_HEIGHT = 78.0
+NODE_HEIGHT = 94.0
 COLUMN_WIDTH = 280.0
 ROW_HEIGHT = 138.0
 MARGIN = 40.0

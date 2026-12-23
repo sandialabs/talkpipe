@@ -47,7 +47,8 @@ This page is the reference. The reasons behind the design are in
    many agree, and how many the most common answer alone would get.
 5. **Keep steps.** *Keep as a Step…* (Ctrl+K) makes one step of several. See
    [Steps of your own](#steps-of-your-own).
-6. **Export it.** *Export…* (Ctrl+E) takes the analytic out of the composer. See
+6. **Export it.** *Export…* (Ctrl+E) shows the workflow as code for your own
+   application. See
    [Taking it with you](#taking-it-with-you).
 
 A step no component covers can be written with an AI assistant: *Ask an AI
@@ -104,7 +105,18 @@ A step with a fork, a loop or a source inside it cannot be kept yet.
 
 ### Taking it with you
 
-*Export…* writes a folder (under `~/my_analyses` unless you change it):
+*Export…* opens the **Export** tab beside Selected step. It shows the workflow,
+not the items of a run, as code in the form you choose: a ChatterLang script, a
+Python function, pipe-API Python, a shell command or a compose service, each
+with the lines that use it. [The plugins it comes with](#the-plugins-it-comes-with) describes
+the forms.
+
+After a good run, the bar above the canvas suggests exporting. Untick **Show this
+next time** to stop it, or use **Edit ▸ Settings ▸ Composer**, which also
+turns it back on.
+
+The last form, **Folder to hand on**, writes a folder (under `~/my_analyses`
+unless you change it):
 
 | File | What it is |
 |------|------------|
@@ -121,10 +133,9 @@ name, a list of items, or a pandas DataFrame, and returns a list of items.
 
 The name, the steps left out and the settings chosen are saved with the
 drawing, so exporting again updates the same folder with the same function.
-After a run with changed steps, the bar above the canvas says that the export
+After a run with changed steps, the bar above the canvas says that the folder
 does not have them yet. To take the items themselves, use *Save as CSV…* above
-them, or copy them (Ctrl+C) into a spreadsheet; for the ChatterLang text there
-are *Copy* and *Save…* on the **Script** tab.
+them, or copy them (Ctrl+C) into a spreadsheet.
 
 When the analytic is the whole solution, talkpipe runs it: `python
 strong_mean.py data.csv` for a scheduler, `python
@@ -136,8 +147,7 @@ back, drawing and steps. The `.zip` has neither your data nor the example
 items kept in your steps. Saving into the folder again asks first when a file
 in it was edited.
 
-A workflow with a fork or a loop is written as a script only. The **Code**
-panel has the other forms.
+A workflow with a fork or a loop is written to the folder as a script only.
 
 What makes it more than a diagram editor: talkpipe components declare what
 they require and what they emit, and the composer uses that to show **what
@@ -286,7 +296,7 @@ be wrong, and undeclared components can do anything.
    A link joins the two, and the script at the bottom now reads
    `INPUT FROM echo[data="hello,world"]` and `| print`.
 4. Press **Run** (F5) to test it. The Output tab shows `hello` and `world`.
-5. Open the **Code** tab (beside Selected step) and choose the form your
+5. Press **Export…** for the Export tab (beside Selected step) and choose the form your
    application needs (the ChatterLang script, Python code, or a shell
    command that runs it with `chatterlang_script`), then **Copy** or
    **Save…** it.
@@ -607,7 +617,7 @@ Two older ways to name module files remain: **Run with Config** (the
 drop-down beside Run, Ctrl+F5) for this project, and **Edit ▸ Settings ▸
 Extra modules** for the global ones. They edit the same two lists.
 
-File ▸ Export Script saves the ChatterLang for use outside the app
+**Save…** on the Script tab saves the ChatterLang for use outside the app
 (`chatterlang_script --script workflow.script`). Workflows themselves are
 saved as `.tpflow` files (JSON: the steps, their parameters, positions and
 links, and the loop frames). A workflow that uses a fork, a variable step or
@@ -799,16 +809,17 @@ says so. A plugin or an installed package can
 [add recipes of its own](#recipes-from-a-plugin-or-a-package); they follow
 the built-in ones.
 
-**Code** shows the workflow in a form to use elsewhere, kept current as
-the workflow changes, with **Copy** and **Save…**:
+**Export** shows the workflow in a form to use elsewhere, kept current as
+the workflow changes, with **Copy** and **Save…**, and the lines that use it:
 
 | Form | What you get |
 |---|---|
-| ChatterLang script | The script, as File ▸ Export Script writes it |
+| ChatterLang script | The script, as on the Script tab |
 | Python (pipe API) | A Python file that builds the same pipeline with talkpipe's classes and `\|`, and runs it |
 | Python function | The ChatterLang script, compiled, then the optional part: `run`, a function made of it with `as_function`, and an example of calling it |
 | Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |
 | Compose service | A compose file for talkpipe's container image, tagged with the installed talkpipe's version (`experimental` for a pre-release, `latest` for a development build): `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
+| Folder to hand on | A Python package with a small window for other files: see [Taking it with you](#taking-it-with-you) |
 
 For the Python function, **Takes one item** and **Returns one item** set
 `as_function`'s `single_in` and `single_out`: the function then takes one

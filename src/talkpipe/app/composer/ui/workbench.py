@@ -131,11 +131,22 @@ class Banner(QFrame):
         self._row.setContentsMargins(12, 6, 12, 6)
         self._row.addWidget(self.text, 1)
         self.buttons: list[QPushButton] = []
+        #: Unticked, the bar does not come by itself any more.
+        self.again = QCheckBox("Show this next time")
+        self.again.toggled.connect(self._again)
+        self._stop: Callable[[], object] | None = None
         self._shown: tuple[str, ...] = ()
         self.hide()
 
-    def say(self, text: str, *actions: tuple[str, Callable[[], object]]) -> None:
-        shown = (text, *(name for name, _ in actions))
+    def say(
+        self,
+        text: str,
+        *actions: tuple[str, Callable[[], object]],
+        stop: Callable[[], object] | None = None,
+    ) -> None:
+        """``stop``: offer "Show this next time", and call it when unticked."""
+        self._stop = stop
+        shown = (text, *(name for name, _ in actions), "stop" if stop else "")
         if shown == self._shown:
             return
         self._shown = shown
@@ -151,7 +162,15 @@ class Banner(QFrame):
                 button.setObjectName("primary")
             self._row.addWidget(button)
             self.buttons.append(button)
+        self._row.removeWidget(self.again)
+        self._row.addWidget(self.again)
+        self.again.setChecked(True)
+        self.again.setVisible(stop is not None)
         self.setVisible(bool(text))
+
+    def _again(self, on: bool) -> None:
+        if not on and self._stop is not None:
+            self._stop()
 
     @staticmethod
     def _act(call: Callable[[], object], _checked: bool = False) -> None:
@@ -1117,6 +1136,7 @@ class Workbench:
             or window.tab.mode
             or tuple(ids) == bench.declined
             or same
+            or not settings.suggest_export()
         ):
             self.banner.say("")
             return
@@ -1125,12 +1145,18 @@ class Workbench:
             bench.declined = tuple(ids)
             self._show_banner()
 
+        def stop() -> None:
+            settings.set_suggest_export(False)
+            self._show_banner()
+            window._say("Edit ▸ Settings ▸ Composer brings the suggestion back.")
+
         if exported:
             self.banner.say(
-                f"The copy you exported, <b>{html.escape(str(exported.get('name')))}"
+                f"The folder you exported, <b>{html.escape(str(exported.get('name')))}"
                 "</b>, does not have your last changes yet.",
                 ("Export again…", window.use_dialog),
                 ("Not now", decline),
+                stop=stop,
             )
             return
         mine = whole_line(window.workflow)
@@ -1140,18 +1166,28 @@ class Workbench:
             and all(window.workflow.nodes[i].kind == "segment" for i in mine)
         )
         self.banner.say(
-            "Working as you want? <b>Export it</b> to use it without the composer: in "
-            "your own code or notebook, on the next file, or by a colleague."
+            "Working as you want? <b>Export the workflow</b> as code and use it in your "
+            "own application: a script, a Python function, a command."
             + (
                 f" Or keep these {len(mine)} steps as one, to build the next analysis "
                 "with."
                 if keep
                 else ""
             ),
-            ("Export…", window.use_dialog),
+            ("Export…", window.show_export),
             *([("Keep as a step…", lambda: self.keep(mine))] if keep else []),
             ("Not now", decline),
+            stop=stop,
         )
+
+    def exported(self) -> None:
+        """The workflow was taken along: do not suggest it again."""
+        self.bench().declined = tuple(
+            n.id
+            for n in self.window.workflow.nodes.values()
+            if n.kind in ("source", "segment")
+        )
+        self._show_banner()
 
     def _say_kept(self, bench: Bench) -> None:
         """A step was kept: where it is, here and for a program."""

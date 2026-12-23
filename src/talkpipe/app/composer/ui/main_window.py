@@ -598,8 +598,8 @@ class MainWindow(QMainWindow):
         copy.clicked.connect(self.copy_script)
         save.clicked.connect(self.export_dialog)
         more = QPushButton("Export…")
-        more.setToolTip("As a Python function, a small window, for a colleague…")
-        more.clicked.connect(self.use_dialog)
+        more.setToolTip("Also as Python, a command, a container or a folder")
+        more.clicked.connect(self.show_export)
         self.script_buttons = (copy, save, more)
         row = QHBoxLayout()
         row.addWidget(about, 1)
@@ -616,6 +616,7 @@ class MainWindow(QMainWindow):
         self.inspector.commit()
         QApplication.clipboard().setText(self.script.text)
         self._say("Copied. In Python: compile(script) from talkpipe.chatterlang.")
+        self.workbench.exported()
 
     def _action(
         self,
@@ -659,11 +660,6 @@ class MainWindow(QMainWindow):
         self.open_action = self._action("Open…", self.open_dialog, Std.Open)
         self.save_action = self._action("Save", self.save, Std.Save)
         self.save_as_action = self._action("Save As…", self.save_as_dialog, Std.SaveAs)
-        self.export_action = self._action(
-            "Export Script…",
-            self.export_dialog,
-            tip="Save the workflow as a ChatterLang script to run with chatterlang_script",
-        )
         self.paste_action = self._action(
             "Paste Script…",
             self.paste_dialog,
@@ -719,10 +715,10 @@ class MainWindow(QMainWindow):
         )
         self.use_action = self._action(
             "Export…",
-            self.use_dialog,
+            self.show_export,
             "Ctrl+E",
-            "Take the analysis with you: a Python function for your own code, a small "
-            "window for other files, a script, or a .zip for a colleague",
+            "Take the workflow with you as code for your own application: a script, "
+            "a Python function, a command, a container or a folder to hand on",
         )
         self.request_action = self._action(
             "Ask an AI Assistant for a Step…",
@@ -881,7 +877,6 @@ class MainWindow(QMainWindow):
             self.new_project_action,
             self.use_action,
             self.import_action,
-            self.export_action,
             self.new_module_action,
             self.rename_action,
             self.close_tab_action,
@@ -1195,6 +1190,9 @@ class MainWindow(QMainWindow):
             say=self._say,
         )
         dialog.accepted.connect(lambda: self.apply_settings(dialog.modules.paths()))
+        dialog.accepted.connect(
+            lambda: settings.set_suggest_export(dialog.suggest_export.isChecked())
+        )
         # a setting changed there may be one the selected step falls back on
         dialog.finished.connect(self._settings_closed)
         self._settings_dialog = dialog
@@ -2419,7 +2417,18 @@ class MainWindow(QMainWindow):
         self.tab.printed = self.tab.displayed = self.tab.prompted = False
         self.tab.cancelled = False
 
+    def show_export(self) -> None:
+        """Bring the Export panel forward: the workflow in every form."""
+        self.inspector.commit()
+        for dock in self.composer.panes():
+            if dock.windowTitle() == "Export":
+                dock.show()
+                dock.raise_()
+                return
+        self.use_dialog()  # started without plugins
+
     def use_dialog(self) -> None:
+        """Export the workflow as a folder."""
         self.inspector.commit()
         if self.workflow.nodes:
             dialog = UseDialog(self)

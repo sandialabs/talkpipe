@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from talkpipe.app.composer.settings import suggest_export
 from talkpipe.app.composer.ui.environment import EnvironmentPage
 
 MODULE_FILTER = "Python files (*.py);;All files (*)"
@@ -177,6 +178,20 @@ class SettingsDialog(_ModulesDialog):
         self.modules = ModuleList(modules)
         page.addWidget(self.modules, 1)
         self.pages.addTab(extra, "Extra modules")
+
+        composer = QWidget()
+        page = QVBoxLayout(composer)
+        self.suggest_export = QCheckBox("After a run, suggest exporting the workflow")
+        self.suggest_export.setChecked(suggest_export())
+        page.addWidget(self.suggest_export)
+        page.addWidget(
+            _note(
+                "The bar above the canvas. Export… at the top right is there "
+                "either way."
+            )
+        )
+        page.addStretch(1)
+        self.pages.addTab(composer, "Composer")
         layout.addWidget(_buttons(self))
 
 

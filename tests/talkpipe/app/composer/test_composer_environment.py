@@ -250,6 +250,7 @@ def test_settings_opens_on_the_configuration_with_the_workflows_keys(
         assert [dialog.pages.tabText(i) for i in range(dialog.pages.count())] == [
             "TalkPipe configuration",
             "Extra modules",
+            "Composer",
         ]
         assert dialog.pages.currentIndex() == 0
         group, item = find(dialog.environment, "my_text")

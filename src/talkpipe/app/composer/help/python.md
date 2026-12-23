@@ -22,7 +22,7 @@ print(double("21"))   # 42
 - A script that starts with `INPUT FROM` brings its own input: call the
   function with no argument.
 
-The **Code** tab writes this for the open workflow, as a script, as Python
+The **Export** tab writes this for the open workflow, as a script, as Python
 or as a function with these two switches chosen.
 
 ## Without Python
