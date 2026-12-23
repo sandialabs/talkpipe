@@ -471,7 +471,7 @@ def test_the_copy_is_saved_tried_and_compared(strong, tmp_path):
     assert {p.name for p in folder.glob("*.*")} >= {
         "strong_mean.py",
         "strong_mean.tpflow",
-        "READ ME.txt",
+        "README.md",
     }
     assert (folder / "strong_mean_steps" / "strong_ones.py").exists()
     assert "strong_mean(" in dialog.snippet.toPlainText()

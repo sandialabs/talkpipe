@@ -2,7 +2,7 @@
 
 The pane shows the workflow in the chosen form and keeps it current as the
 workflow changes: the ChatterLang script, a Python function, Python that builds
-the same pipeline, a shell command, or a compose service. Under it are the
+the same pipeline, a shell command, or a compose service. Beside it are the
 lines that use it. A folder with a small window is made in a dialog.
 """
 
@@ -13,20 +13,25 @@ import keyword
 import re
 import shlex
 from pathlib import Path, PureWindowsPath
+from typing import Any
+from weakref import WeakKeyDictionary
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize
 from PySide6.QtGui import QFontDatabase, QGuiApplication, QShowEvent
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QCheckBox,
     QFileDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QPlainTextEdit,
     QPushButton,
+    QRadioButton,
     QScrollArea,
+    QTabBar,
     QVBoxLayout,
     QWidget,
 )
@@ -61,7 +66,7 @@ ABOUT = {
     SHELL: "One command, for a terminal or a scheduler.",
     COMPOSE: "Runs in a container: as a web form when the workflow takes input, "
     "else once.",
-    FOLDER: "The workflow as a Python package, with a small window for running it "
+    FOLDER: "The workflow as a Python module, with a small window for running it "
     "on other files and a page that explains it. For a colleague, or for using it "
     "without writing code.",
 }
@@ -442,12 +447,15 @@ class ExportPane(QWidget):
     def __init__(self, composer: Composer) -> None:
         super().__init__()
         self.composer = composer
-        self.kind = QListWidget()
-        self.kind.addItems([*FORMATS, FOLDER])
-        self.kind.setCurrentRow(0)
-        self.kind.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        rows = self.kind.sizeHintForRow(0) * self.kind.count()
-        self.kind.setFixedHeight(rows + 2 * self.kind.frameWidth() + 4)
+        #: The forms, all in view: two in a row leave the height to the code.
+        self.forms = QButtonGroup(self)
+        self.grid = QGridLayout()
+        self.grid.setVerticalSpacing(2)
+        for at, form in enumerate((*FORMATS, FOLDER)):
+            button = QRadioButton(form)
+            self.forms.addButton(button, at)
+            self.grid.addWidget(button, at // 2, at % 2)
+        self.forms.button(0).setChecked(True)
         self.what_for = QLabel()
         self.what_for.setWordWrap(True)
         self.what_for.setObjectName("muted")
@@ -473,26 +481,24 @@ class ExportPane(QWidget):
         self.text.setMinimumHeight(CODE_HEIGHT)
         self.text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.usage = QPlainTextEdit()
-        self.usage.setReadOnly(True)
-        self.usage.setFont(self.text.font())
-        self.usage.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.usage.setFixedHeight(5 * self.usage.fontMetrics().lineSpacing() + 26)
-        self.usage_title = QLabel()
-        self.usage_copy = QPushButton("Copy")
-        self.usage_copy.clicked.connect(self.copy_usage)
+        #: Which of the two texts is on view: the code, or how to use it.
+        self.view = QTabBar()
+        self.view.addTab("The code")
+        self.view.addTab("How to use it")
+        self.view.setDrawBase(False)
+        self.view.setExpanding(False)
         self.copy_button = QPushButton("Copy")
         self.save_button = QPushButton("Save…")
         self.save_button.setObjectName("primary")
-        # the name, then the form under it: each gets the panel's full width
-        top = QHBoxLayout()
+        views = QHBoxLayout()
+        views.addWidget(self.view)
+        views.addStretch(1)
+        views.addWidget(self.copy_button)
+        saving = QHBoxLayout()
         self.name_label = QLabel("Name")
-        top.addWidget(self.name_label)
-        top.addWidget(self.name, 1)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        buttons.addWidget(self.copy_button)
-        buttons.addWidget(self.save_button)
+        saving.addWidget(self.name_label)
+        saving.addWidget(self.name, 1)
+        saving.addWidget(self.save_button)
         # a short window scrolls: squeezed, the parts would overlap
         inner, scroll, outer = QWidget(), QScrollArea(), QVBoxLayout(self)
         scroll.setWidgetResizable(True)
@@ -501,32 +507,33 @@ class ExportPane(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scroll)
         layout = QVBoxLayout(inner)
-        about = QLabel(
-            "<b>The workflow as code for your own application.</b> To save the items "
-            "a run gave instead, use the <b>Items</b> tab."
-        )
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(5)
+        about = QLabel("<b>Your workflow as code</b>, for another application")
         about.setWordWrap(True)
+        about.setToolTip("The items of a run are saved from the Items tab instead.")
         layout.addWidget(about)
         options = QHBoxLayout()
         options.addWidget(self.single_in)
         options.addWidget(self.single_out)
         options.addStretch(1)
-        layout.addLayout(top)
-        layout.addWidget(self.kind)
+        layout.addLayout(self.grid)
         layout.addWidget(self.what_for)
         layout.addLayout(options)
-        layout.addLayout(buttons)
+        layout.addLayout(views)
         layout.addWidget(self.text, 1)
-        using = QHBoxLayout()
-        using.addWidget(self.usage_title, 1)
-        using.addWidget(self.usage_copy)
-        layout.addLayout(using)
-        layout.addWidget(self.usage)
+        layout.addLayout(saving)
         # takes the room of the text when the form has none
         self.filler = QWidget()
         layout.addWidget(self.filler, 1)
-        self.kind.currentTextChanged.connect(lambda _text: self.refresh())
-        self.name.textChanged.connect(lambda _text: self.refresh())
+        #: The code, whichever text is on view; and the name typed for each
+        #: open workflow.
+        self.code = ""
+        self._names: WeakKeyDictionary[Any, str] = WeakKeyDictionary()
+        self._tab: Any = composer.window.tab
+        self.view.currentChanged.connect(lambda _at: self.refresh())
+        self.forms.idToggled.connect(lambda _id, on: self.refresh() if on else None)
+        self.name.textChanged.connect(self._named)
         self.single_in.toggled.connect(lambda _on: self.refresh())
         self.single_out.toggled.connect(lambda _on: self.refresh())
         self.copy_button.clicked.connect(self.copy)
@@ -538,10 +545,10 @@ class ExportPane(QWidget):
 
     def form(self) -> str:
         """The form chosen: one of :data:`FORMATS`, or :data:`FOLDER`."""
-        return self.kind.currentItem().text()
+        return [*FORMATS, FOLDER][self.forms.checkedId()]
 
     def choose(self, form: str) -> None:
-        self.kind.setCurrentRow([*FORMATS, FOLDER].index(form))
+        self.forms.button([*FORMATS, FOLDER].index(form)).setChecked(True)
 
     def chosen_name(self) -> str:
         """The name typed, else the workflow's file name, else "workflow"."""
@@ -549,6 +556,19 @@ class ExportPane(QWidget):
             return typed
         path = self.composer.path()
         return Path(path).stem if path else "workflow"
+
+    def _named(self, typed: str) -> None:
+        self._names[self._tab] = typed
+        self.refresh()
+
+    def _follow_tab(self) -> None:
+        """A name is typed for one workflow, not for the next one too."""
+        tab = self.composer.window.tab
+        if tab is not self._tab:
+            self._tab = tab
+            self.name.blockSignals(True)
+            self.name.setText(self._names.get(tab, ""))
+            self.name.blockSignals(False)
 
     def _on_changed(self) -> None:
         # the workflow changes at every keystroke: write it out only when seen
@@ -564,6 +584,7 @@ class ExportPane(QWidget):
 
     def refresh(self) -> None:
         self._stale = False
+        self._follow_tab()
         workflow = Workflow.from_dict(self.composer.workflow())
         # the module files Run and Serve load, or a workflow that runs in
         # the composer exports without them
@@ -578,9 +599,7 @@ class ExportPane(QWidget):
             self.name,
             self.text,
             self.copy_button,
-            self.usage_title,
-            self.usage,
-            self.usage_copy,
+            self.view,
         ):
             part.setVisible(not folder)
         self.filler.setVisible(folder)
@@ -593,35 +612,36 @@ class ExportPane(QWidget):
         there = bool(workflow.nodes or workflow.loops)
         self.copy_button.setEnabled(there)
         self.save_button.setEnabled(there)
-        self.usage_copy.setEnabled(there)
         if folder:
             return
         name = self.chosen_name()
         single_in, single_out = self.single_in.isChecked(), self.single_out.isChecked()
-        text = export(form, workflow, name, single_in, single_out)
-        file = FILE_NAMES[form].format(name=identifier(name))
-        self.usage_title.setText(f"<b>To use it</b> ({file}):")
-        self.usage_title.setWordWrap(True)
-        usage = how_to_use(form, workflow, name) if there else ""
-        if function and single_in and takes_input(workflow):
-            usage = usage.replace('["an item", "another"]', '"an item"')
-        self.usage.setPlainText(usage)
+        self.code = export(form, workflow, name, single_in, single_out)
+        self.name.setToolTip(
+            f"Saved as {FILE_NAMES[form].format(name=identifier(name))}. Empty: the "
+            "workflow's file name."
+        )
+        text = self.code
+        if self.view.currentIndex() == 1:
+            text = how_to_use(form, workflow, name) if there else ""
+            if function and single_in and takes_input(workflow):
+                text = text.replace('["an item", "another"]', '"an item"')
         if text != self.text.toPlainText():
             self.text.setPlainText(text)
 
     def copy(self) -> None:
+        """Copy the text on view."""
         self.refresh()  # Settings' modules may have changed since
         QGuiApplication.clipboard().setText(self.text.toPlainText())
+        if self.view.currentIndex() == 1:
+            self.composer.say("Copied the lines that use it")
+            return
         self.composer.say(f"Copied: {self.form()}")
         self.composer.window.workbench.exported()
 
-    def copy_usage(self) -> None:
-        QGuiApplication.clipboard().setText(self.usage.toPlainText())
-        self.composer.say("Copied the lines that use it")
-
     def save_to(self, path: str | Path) -> None:
         self.refresh()
-        Path(path).write_text(self.text.toPlainText(), encoding="utf-8")
+        Path(path).write_text(self.code, encoding="utf-8")
         self.composer.say(f"Exported {Path(path).name}")
         self.composer.window.workbench.exported()
 

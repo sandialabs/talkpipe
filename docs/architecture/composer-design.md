@@ -68,7 +68,7 @@ disagree with the code: the Composer reads the drawing back out of the file.
 
 The product is what leaves it, and that is the workflow as code, not the items
 of a run. *Export…* opens a panel beside the canvas that always shows the
-workflow in the form chosen, and under it the lines that put it to use:
+workflow in the form chosen, and the lines that put it to use:
 
 - **Is it part of something larger?** Then it is a script, a Python function
   or pipe-API Python to build into that.

@@ -121,10 +121,10 @@ unless you change it):
 | File | What it is |
 |------|------------|
 | `strong_mean.py` | the analytic as a function; run as a program, it reads a file and writes a table |
-| `__init__.py` | makes the folder a package: copied into a project or beside a notebook, `from strong_mean import strong_mean` works |
+| `__init__.py` | makes the folder a Python module: copied into a project or beside a notebook, `from strong_mean import strong_mean` works |
 | `strong_mean_steps/` | the steps of your own that it uses, as they are now: two analyses in one program each keep their own version |
 | `strong_mean.tpflow` | the drawing, to open in the composer again |
-| `READ ME.txt`, launchers | how to run it, and files to double-click that open the small window |
+| `README.md`, launchers | how to run it, and files to double-click that open the small window |
 
 **Try the copy** runs it in a process of its own on the same data, and the
 window says whether it gave the same items. It runs every step again, so it is
@@ -810,7 +810,8 @@ says so. A plugin or an installed package can
 the built-in ones.
 
 **Export** shows the workflow in a form to use elsewhere, kept current as
-the workflow changes, with **Copy** and **Save…**, and the lines that use it:
+the workflow changes, with **Copy** and **Save…**. *How to use it* shows the
+lines that load and run it:
 
 | Form | What you get |
 |---|---|
@@ -819,7 +820,7 @@ the workflow changes, with **Copy** and **Save…**, and the lines that use it:
 | Python function | The ChatterLang script, compiled, then the optional part: `run`, a function made of it with `as_function`, and an example of calling it |
 | Shell command | The `chatterlang_script` command, with `--stdin` when the workflow takes input |
 | Compose service | A compose file for talkpipe's container image, tagged with the installed talkpipe's version (`experimental` for a pre-release, `latest` for a development build): `chatterlang_serve` when the workflow takes input, `chatterlang_script` when it does not |
-| Folder to hand on | A Python package with a small window for other files: see [Taking it with you](#taking-it-with-you) |
+| Folder to hand on | A Python module with a small window for other files: see [Taking it with you](#taking-it-with-you) |
 
 For the Python function, **Takes one item** and **Returns one item** set
 `as_function`'s `single_in` and `single_out`: the function then takes one

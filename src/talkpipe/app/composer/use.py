@@ -37,7 +37,7 @@ from talkpipe.app.composer.pipe_form import (
 )
 from talkpipe.app.composer.purposes import title_of
 from talkpipe.app.composer.rows import Row
-from talkpipe.app.composer.script import Reference
+from talkpipe.app.composer.script import Reference, node_text
 from talkpipe.pipe.tables import answers_agree, result_columns
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
@@ -289,56 +289,74 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
 
 
 def page_text(analysis: Analysis, version: str) -> str:
-    """The page that goes with the folder, for whoever opens it."""
+    """The README.md that goes with the folder, for whoever opens it."""
     name, title = analysis.name, title_of(analysis.name).capitalize()
-    said = [title, "=" * len(title), ""]
+    said = [f"# {title}", ""]
     if analysis.about.strip():
         said += [analysis.about.strip(), ""]
-    said += ["What it does, step by step", "--------------------------"]
+    said += ["## What it does, step by step", ""]
     for number, node in enumerate(analysis.line, 1):
-        given = ", ".join(
-            f"{k} {v}" for k, v in node.params.items() if v is not None and k != "path"
-        )
-        said.append(
-            f"{number}. {title_of(node.name, node.kind)}"
-            + (f" ({given})" if given else "")
-        )
-    said += ["", "Look at a few of its results by hand before relying on them."]
+        # not where the data was on this computer
+        given = {k: v for k, v in node.params.items() if k != "path"}
+        step = " ".join(node_text(replace(node, params=given)).split())
+        marks = "``" if "`" in step else "`"
+        shown = title_of(node.name, node.kind)
+        said.append(f"{number}. {shown}: {marks}{step}{marks}")
+    said += ["", "Look at a few of its results by hand before relying on them.", ""]
     if analysis.models:
         said += [
-            "",
             (
                 f"It asks a language model: {', '.join(analysis.models)}. The model must "
                 "be reachable from the computer it runs on, what it reads is sent "
                 "there, and it may not answer the same way twice."
             ),
+            "",
         ]
         if any("(ollama)" in model for model in analysis.models):
             said += [
                 (
-                    "If Ollama is on another computer, set TALKPIPE_OLLAMA_SERVER_URL "
+                    "If Ollama is on another computer, set `TALKPIPE_OLLAMA_SERVER_URL` "
                     "to its address wherever this runs."
-                )
+                ),
+                "",
             ]
-    said += ["", "How to use it", "-------------"]
+    said += [
+        "## How to use it",
+        "",
+        "It needs Python and talkpipe. Once per computer:",
+        "",
+        "```",
+        'pip install "talkpipe[composer]"',
+        "```",
+        "",
+    ]
     if analysis.start == "file":
-        given = "file" if analysis.line[0].name == "readTable" else "folder"
+        given_a = "file" if analysis.line[0].name == "readTable" else "folder"
         said += [
-            f'Double-click "{title}" in this folder, choose your {given} and press Run.',
-            "(.bat is for Windows, .command for a Mac, .sh for Linux.)",
+            (
+                f'**In a small window:** double-click "{title}" in this folder, choose '
+                f"your {given_a} and press Run. (`.bat` is for Windows, `.command` for a "
+                "Mac, `.sh` for Linux.)"
+            ),
             "",
-            "Or, in a terminal in this folder:",
-            f"    python {name}.py your_{given} -o result.csv",
+            "**In a terminal**, in this folder:",
+            "",
+            "```",
+            f"python {name}.py your_{given_a} -o result.csv",
+            "```",
             "",
         ]
     said += [
-        f"In a Python program or a notebook: copy this folder, {name}, into your",
-        "project or beside your notebook. Then:",
-        f"    from {name} import {name}",
+        (
+            f"**In a Python program or a notebook:** this folder, `{name}`, is a Python "
+            "module. Copy it into your project or beside your notebook. Then:"
+        ),
         "",
-        "It needs Python and talkpipe. Once per computer:",
-        '    pip install "talkpipe[composer]"',
-        f"It was made with talkpipe {version} on {date.today().isoformat()}.",
+        "```python",
+        f"from {name} import {name}",
+        "```",
+        "",
+        f"Made with talkpipe {version} on {date.today().isoformat()}.",
         "",
     ]
     return "\n".join(said)
@@ -356,7 +374,7 @@ def write_folder(
     folder.mkdir(parents=True, exist_ok=True)
     code = folder / f"{analysis.name}.py"
     code.write_text(text, encoding="utf-8")
-    # the folder is a package: it can be copied into a program as it is
+    # the folder is a module: it can be copied into a program as it is
     (folder / "__init__.py").write_text(
         f"from .{analysis.name} import {analysis.name}\n\n"
         f'__all__ = ["{analysis.name}"]\n',
@@ -364,7 +382,7 @@ def write_folder(
     )
     if files:
         write_own_steps(files, folder / f"{analysis.name}_steps", examples=mine)
-    (folder / "READ ME.txt").write_text(page_text(analysis, version), encoding="utf-8")
+    (folder / _README).write_text(page_text(analysis, version), encoding="utf-8")
     if analysis.start == "file":
         write_launchers(analysis.name, folder, sys.executable if mine else "")
     note_written(folder)
@@ -412,6 +430,7 @@ def write_own_steps(
     return every
 
 
+_README = "README.md"
 #: What the composer wrote into a folder, to see what was changed since.
 _RECORD = ".composer.json"
 
@@ -419,7 +438,7 @@ _RECORD = ".composer.json"
 def _marks(folder: Path) -> dict[str, str]:
     return {
         str(f.relative_to(folder)): hashlib.sha256(f.read_bytes()).hexdigest()
-        for f in sorted(folder.rglob("*.py"))
+        for f in sorted([*folder.rglob("*.py"), *folder.glob(_README)])
     }
 
 
@@ -428,7 +447,7 @@ def note_written(folder: Path) -> None:
 
 
 def changed_since(folder: Path) -> list[str]:
-    """The Python files in ``folder`` that somebody changed after the composer
+    """The Python files and the page in ``folder`` that somebody changed after the composer
     wrote them, and that writing it again would undo."""
     if not folder.is_dir():
         return []

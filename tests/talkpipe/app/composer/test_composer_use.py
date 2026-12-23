@@ -81,8 +81,10 @@ def test_the_function_works_on_a_file_rows_or_a_command(table, tmp_path):
 def test_the_folder_has_a_page_and_something_to_double_click(table, tmp_path):
     made = analysis(mean_of(table), about="Mean yield.")
     use.write_folder(made, tmp_path / "out", "1.5")
-    page = (tmp_path / "out" / "READ ME.txt").read_text()
-    assert "2. Keep items where… (field y, compare >, value 900)" in page
+    page = (tmp_path / "out" / "README.md").read_text()
+    assert (
+        '2. Keep items where…: `keepWhere[field="y", compare=">", value=900]`' in page
+    )
     assert str(tmp_path) not in page
     names = {p.name for p in (tmp_path / "out").iterdir()}
     assert {"Strong mean.bat", "Strong mean.command", "Strong mean.sh"} <= names
@@ -157,7 +159,7 @@ def test_an_analysis_of_a_folder_asks_for_one(tmp_path):
     made = analysis(f'INPUT FROM readDocuments[path="{tmp_path}"]')
     code = use.write_folder(made, tmp_path / "out", "1.5")
     assert "folder=True" in code.read_text()
-    page = (tmp_path / "out" / "READ ME.txt").read_text()
+    page = (tmp_path / "out" / "README.md").read_text()
     assert "choose your folder" in page
     assert "your_file" not in page
 
@@ -168,6 +170,8 @@ def test_what_was_changed_in_the_folder_is_noticed(table, tmp_path):
     assert use.changed_since(code.parent) == []
     code.write_text(code.read_text() + "# mine\n")
     assert use.changed_since(code.parent) == [code.name]
+    (code.parent / "README.md").write_text("# Mine\n")
+    assert use.changed_since(code.parent) == ["README.md", code.name]
 
 
 def test_a_workflow_that_starts_with_text_takes_one_text_or_several(tmp_path):

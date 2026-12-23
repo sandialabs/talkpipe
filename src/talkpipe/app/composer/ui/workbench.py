@@ -1166,11 +1166,10 @@ class Workbench:
             and all(window.workflow.nodes[i].kind == "segment" for i in mine)
         )
         self.banner.say(
-            "Working as you want? <b>Export the workflow</b> as code and use it in your "
-            "own application: a script, a Python function, a command."
+            "Working as you want? <b>Export the workflow</b> as code for your own "
+            "application."
             + (
-                f" Or keep these {len(mine)} steps as one, to build the next analysis "
-                "with."
+                f" Or keep these {len(mine)} steps as one, to use again."
                 if keep
                 else ""
             ),

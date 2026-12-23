@@ -554,7 +554,8 @@ def test_the_lines_that_use_an_export_work(window, tmp_path, monkeypatch, kind, 
     pane.save_to(tmp_path / ex.FILE_NAMES[kind].format(name=name))
     monkeypatch.chdir(tmp_path)
     monkeypatch.syspath_prepend(str(tmp_path))
-    pane.copy_usage()
+    pane.view.setCurrentIndex(1)
+    pane.copy()
     seen: dict = {}
     exec(QApplication.clipboard().text(), seen)
     assert seen.get("items", seen.get("result")) == ["an item", "another"]
@@ -591,14 +592,32 @@ def test_the_export_loads_the_modules_from_settings_too(window, tmp_path):
         settings.set_global_modules([])
 
 
-def test_the_export_form_is_chosen_under_the_name(window, app):
+def test_a_name_is_for_the_workflow_it_was_typed_for(window):
     pane = ex.ExportPane(window.composer)
-    pane.resize(260, 500)
+    pane.show()
+    window.composer.import_script(LINEAR, replace=True)
+    pane.name.setText("first")
+    first = window.tab
+    window.new_tab()
+    window.composer.import_script(LINEAR, replace=True)
+    pane.refresh()
+    assert pane.chosen_name() == "workflow"
+    window.show_tab(first)
+    pane.refresh()
+    assert pane.chosen_name() == "first"
+    pane.close()
+
+
+def test_the_export_panel_fits_a_small_screen(window, app):
+    pane = ex.ExportPane(window.composer)
+    pane.resize(300, 500)
     pane.show()
     app.processEvents()
-    assert pane.kind.y() > pane.name.y()
-    # the list has the whole width of a narrow panel
-    assert pane.kind.width() > pane.width() - 40
+    # every form is in view, and most of the height is the code's
+    for button in pane.forms.buttons():
+        assert button.width() >= button.sizeHint().width()
+        assert button.mapTo(pane, button.rect().topRight()).x() < pane.width()
+    assert pane.text.height() > 200
     pane.close()
 
 

@@ -38,7 +38,7 @@
   runs that copy when asked and says whether it gave the same items,
   and offers the ways to use it: in code, as a .zip for a colleague, in a
   small window, as a command, as a script, or as a web page. The folder is a
-  package that can be copied into a program, and exporting again updates it with
+  Python module that can be copied into a program, and exporting again updates it with
   the same name and settings. The folder and the .zip open
   in the Composer again, with the steps they use.
 - **The Composer helps with what is missing.** A step that needs a language

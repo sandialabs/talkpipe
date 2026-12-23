@@ -3,7 +3,7 @@
 The composer is where you work a workflow out, not where it lives. What you
 take is the workflow itself, as code for your own application.
 **Export…** (Ctrl+E) opens the **Export** tab, beside Selected step. Choose a
-form, then **Copy** or **Save…**. The lines that use it are below.
+form, then **Copy** or **Save…**. *How to use it* shows the lines that run it.
 
 | Form | For |
 |---|---|

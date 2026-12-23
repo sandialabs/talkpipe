@@ -66,9 +66,9 @@ print([c.name for c in found if c.name == "strong_specimens"])
 
 The Composer is where you work the workflow out; your application is where it
 runs. **Export…** opens the **Export** tab: the workflow as code, in the form your
-application needs, with the lines that use it underneath.
+application needs. **How to use it** shows the lines that load and run it.
 
-![The Export tab beside the canvas: six forms to choose from, the ChatterLang script of the workflow, Copy and Save, and under them the Python lines that load and run it.](images/composer-5-use.png)
+![The Export tab beside the canvas: six forms to choose from, the ChatterLang script of the workflow, Copy and Save, and a second view with the lines that use it.](images/composer-5-use.png)
 
 What you export is the workflow, not the items of the run you just looked at
 (those are saved from the **Items** tab). The script is a few lines of text that any
@@ -86,7 +86,7 @@ items = list(pipeline())
 Or choose **Python function** and import `run`, or **Python (pipe API)** to go on
 building in Python.
 
-**Folder to hand on** packs the workflow as a Python package with typed
+**Folder to hand on** packs the workflow as a Python module with typed
 settings, for a colleague or for other data. It takes a file name, a list of items or a
 pandas DataFrame:
 

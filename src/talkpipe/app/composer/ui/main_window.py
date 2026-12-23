@@ -518,6 +518,11 @@ class MainWindow(QMainWindow):
         return dock
 
     def _build_docks(self) -> None:
+        # the right side runs the whole height: forms and code need it, most of
+        # all on a small screen
+        self.setCorner(
+            Qt.Corner.BottomRightCorner, Qt.DockWidgetArea.RightDockWidgetArea
+        )
         self.docks: dict[str, QDockWidget] = {}
         self._dock("Components", self.picker, Qt.DockWidgetArea.LeftDockWidgetArea)
         self._dock(
