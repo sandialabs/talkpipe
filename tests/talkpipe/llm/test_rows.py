@@ -5,9 +5,12 @@ from typing import ClassVar
 
 import pytest
 
+from talkpipe import catalog
+from talkpipe.chatterlang import compile
 from talkpipe.data.extraction import ExtractionResult
 from talkpipe.llm.config import registerPromptAdapter
 from talkpipe.llm.rows import Classify, FindInText, doubts
+from talkpipe.util.data_manipulation import extract_property
 
 TEXT = "We tested 316L. The yield strength reached 1,250 MPa. It is ductile."
 
@@ -101,6 +104,63 @@ def test_facts_come_with_their_sentence_and_what_does_not_hold_up(scripted):
     }
 
 
+def test_what_is_found_can_be_put_on_the_document(scripted):
+    scripted.replies = [SimpleNamespace(item_1=found("316L", "We tested 316L."))]
+    document = {"content": TEXT, "source": "p.txt"}
+    (out,) = FindInText(find="alloy", set_as="facts", **MODEL)([document])
+    assert (out["content"], out["source"]) == (TEXT, "p.txt")
+    assert out["facts"] == {
+        "alloy": "316L",
+        "alloy: sentence": "We tested 316L.",
+        "check": "",
+    }
+
+
+def test_each_finding_can_be_an_item_of_its_own(scripted, caplog):
+    several = SimpleNamespace(
+        item_1=[found("316L", "We tested 316L."), found("304", "We tested 316L.")],
+        item_2=[found("ductile", "It is ductile."), found()],
+    )
+    nothing = SimpleNamespace(item_1=[], item_2=[])
+    scripted.replies = [several, nothing]
+    documents = [{"content": TEXT, "source": s} for s in ("p.txt", "q.txt")]
+    step = FindInText(find="alloy,property", multi_emit=True, **MODEL)
+    out = list(step(documents))
+    assert [(r["source"], r["find"], r["answer"]) for r in out] == [
+        ("p.txt", "alloy", "316L"),
+        ("p.txt", "alloy", "304"),
+        ("p.txt", "property", "ductile"),
+    ]
+    assert [r["check"] for r in out] == ["", "304 is not in the text", ""]
+    assert "nothing was found in 1 items" in caplog.text
+    schema = scripted.made["output_format"].model_json_schema()
+    assert schema["properties"]["item_1"]["type"] == "array"
+
+
+@pytest.mark.parametrize("extracted", [True, False])
+def test_each_finding_comes_with_its_own_copy_of_the_document(scripted, extracted):
+    scripted.replies = [SimpleNamespace(item_1=[found("tested"), found("ductile")])]
+    document = {"content": TEXT, "source": "p.txt"}
+    if extracted:
+        document = ExtractionResult(**document, id="1", title="p")
+    step = FindInText(find="word", set_as="found", multi_emit=True, **MODEL)
+    one, two = step([document])
+    assert extract_property(one, "found.answer") == "tested"
+    assert extract_property(two, "found.answer") == "ductile"
+    assert extract_property(two, "content") == TEXT
+
+
+def test_the_script_form_and_the_declared_types(scripted):
+    scripted.replies = [SimpleNamespace(item_1=[found("tested"), found("ductile")])]
+    script = (
+        '| findInText[find="word", field="_", multi_emit=true, model="m", '
+        'source="scripted"] | extractProperty[property="answer"]'
+    )
+    assert compile(script).as_function()([TEXT]) == ["tested", "ductile"]
+    declared = catalog.can_follow('| findInText[find="a", set_as="facts"]')
+    assert "keepWhere" in {c.name for c in declared}
+
+
 @pytest.mark.parametrize(
     ("answer", "sentence", "doubt"),
     [
@@ -109,6 +169,7 @@ def test_facts_come_with_their_sentence_and_what_does_not_hold_up(scripted):
         ("25", "The yield strength reached 1,250 MPa.", "25 is not in the text"),
         ("ductile", "It is brittle.", "the sentence given is not in the text"),
         ("ductile", "", "no sentence given for it"),
+        ("alloy", "We tested 316L.", "the answer is not in the text"),
     ],
 )
 def test_doubts(answer, sentence, doubt):
