@@ -8,7 +8,7 @@ yours from then on, beside the built-in ones.
 - **The next file takes a minute.** The same steps, already checked, with
   only what is different to fill in.
 - **It is checked once.** Correct it in one place, and each analysis that
-  uses it is correct the next time it runs.
+  uses it is correct from then on.
 - **People and AI assistants can build with it.** Its name, sentence and typed
   settings are what they need to use it instead of writing it again.
 
@@ -31,8 +31,8 @@ step in its place.
 
 ## Delete it
 
-Right-click it under *My steps*: **Delete this step…**. Whatever uses it stops
-working, except folders you exported.
+Right-click it under *My steps*: **Delete this step…**. What uses it stops
+working, except exported folders.
 
 ## What it is
 
