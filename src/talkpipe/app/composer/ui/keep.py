@@ -126,7 +126,7 @@ class KeepDialog(QDialog):
         self.about.setPlaceholderText("What it does, in one sentence")
         self.settings = SettingsTable(offered, line, ())
         self.examples = QCheckBox(
-            f"Put {len(examples)} of your rows in the file, as an example of what "
+            f"Put {len(examples)} of your items in the file, as an example of what "
             "it works on"
         )
         self.examples.setVisible(bool(examples))
@@ -204,7 +204,9 @@ class KeepDialog(QDialog):
         elif len(set(names)) < len(names):
             problem = "Two of the settings have the same name."
         elif "items" in names:
-            problem = "A setting cannot be called items: that is what the rows are."
+            problem = (
+                "A setting cannot be called items: that is what the step is given."
+            )
         self.text = ""
         if not problem:
             try:

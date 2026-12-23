@@ -16,19 +16,20 @@ chatterlang_composer
 The canvas asks what you have. A table is shown the way it was read, before
 anything is done to it; no step runs until you press **Run**. This one has four lines from the machine above the
 column names, which the Composer noticed; if it guesses wrong, click the right
-line.
+line. Each row becomes an **item** and each column a **field** of it, the words
+used from here on.
 
 ![The window "Open a table": the first lines of the file with line 5 marked as the column names, and the table it gives.](images/composer-2-table.png)
 
-## 2. Build, and look at the rows
+## 2. Build, and look at the items
 
 Choose a step by what it does and fill in the form; it offers your own
-columns. Run, then click a step to see the rows before and after it.
+fields. Run, then click a step to see the items before and after it.
 
-![Three cards: Open a table, Keep rows where, Average by group, each with the number of rows that left it, and the rows of the selected step below.](images/composer-3-rows.png)
+![Three cards: Open a table, Keep items where, Average by group, each with the number of items that left it, and the items of the selected step below.](images/composer-3-rows.png)
 
-Look at the rows rather than at the drawing. A wrong step shows there: too
-few rows, a column that is not what you thought. Steps for tables stop when
+Look at the items rather than at the drawing. A wrong step shows there: too
+few items, a field that is not what you thought. Steps for tables stop when
 they would have to guess, so a word among numbers ends the run instead of
 bending the average.
 
@@ -65,12 +66,12 @@ print([c.name for c in found if c.name == "strong_specimens"])
 
 The drawing stays in the Composer. **Use It…** writes what leaves it: a folder
 with the analysis as a Python function. **Try the copy** runs it on its own,
-outside the Composer, and compares its rows with the ones you saw.
+outside the Composer, and compares its items with the ones you saw.
 
-![The window "Use it": the copy gave the same rows as here, followed by the ways to use it under two headings, "Use it in something else" and "It does the whole job".](images/composer-5-use.png)
+![The window "Use it": the copy gave the same items as here, followed by the ways to use it under two headings, "Use it in something else" and "It does the whole job".](images/composer-5-use.png)
 
 **If it is part of something larger**, import it. It takes a file name, a list
-of rows or a pandas DataFrame:
+of items or a pandas DataFrame:
 
 <!-- doc-example: skip -->
 ```python
@@ -89,11 +90,11 @@ takes what someone types.
 The second example sorts support messages into groups and has the right answer
 beside each. **Check** counts:
 
-![The Check view: "29 of 40 right. Always answering 'bug' would get 12.", and the rows it got wrong.](images/composer-6-check.png)
+![The Check view: "29 of 40 right. Always answering 'bug' would get 12.", and the items it got wrong.](images/composer-6-check.png)
 
 Without known answers a model's results look equally good whether they are
-right or not, so label a few dozen rows by hand first. The model never sees
-that column: a run that would show it stops. Change the
+right or not, so label a few dozen items by hand first. The model never sees
+that field: a run that would show it stops. Change the
 instructions, run again, and compare.
 
 ## Next

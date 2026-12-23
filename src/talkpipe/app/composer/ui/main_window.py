@@ -560,7 +560,7 @@ class MainWindow(QMainWindow):
         self._set_prompt_active(False)
 
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.workbench.pane, "Rows")
+        self.tabs.addTab(self.workbench.pane, "Items")
         self.tabs.addTab(self.script_view, "Script")
         self.tabs.addTab(self.problems, "Problems")
         self.tabs.addTab(self.run_panel, "Output")
@@ -663,20 +663,20 @@ class MainWindow(QMainWindow):
             "Line every pipeline up left to right",
         )
         self.run_action = self._action(
-            "▶ Run", self.run, "F5", "Run the workflow and show the rows at every step"
+            "▶ Run", self.run, "F5", "Run the workflow and show the items at every step"
         )
         self.run_few_action = self._action(
-            f"Try {A_FEW} Rows",
+            f"Try {A_FEW} Items",
             lambda: self.workbench.run(A_FEW),
             "Ctrl+Shift+F5",
-            f"Run it on {A_FEW} rows picked from the whole file, the same ones each "
+            f"Run it on {A_FEW} items picked from the whole file, the same ones each "
             "time",
         )
         self.run_from_action = self._action(
             "Run from This Step",
             self.workbench.run_from_selected,
             "F8",
-            "Use the rows already before the selected step, and run it and the "
+            "Use the items already before the selected step, and run it and the "
             "steps after it",
         )
         self.keep_action = self._action(

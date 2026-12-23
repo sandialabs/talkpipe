@@ -104,7 +104,7 @@ def test_a_step_changed_in_code_still_works_and_says_it_has_no_drawing(line, loa
     text = kept(line).replace(
         "    yield from steps(items)", "    for r in steps(items):\n        yield r"
     )
-    assert "more than pass rows" in read_step(text).not_drawn
+    assert "more than pass items" in read_step(text).not_drawn
     loaded(text, "strong")
     assert len(list(compile("| strong")(list(ROWS)))) == 1
 

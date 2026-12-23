@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 #: them, so one may be added but not renamed.
 CATEGORIES: dict[str, str] = {
     "input": "Start with",
-    "rows": "Choose rows and columns",
+    "items": "Choose items and fields",
     "calculate": "Calculate",
     "model": "Ask a language model",
     "text": "Work on text",
@@ -53,7 +53,7 @@ class Category:
 
     #: One of ``CATEGORIES``, or a plugin's own.
     name: str = ""
-    #: What the component is called in a list for people ("Keep rows where…").
+    #: What the component is called in a list for people ("Keep items where…").
     title: str = ""
     #: Other words people use for what it does, to find it by.
     words: str = ""

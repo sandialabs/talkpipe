@@ -73,7 +73,7 @@ def _bool_filter_io(p: Params) -> IO:
 
 
 @registry.register_segment("isIn")
-@declare_category("rows", title="Check if it contains a value", words="filter keep in")
+@declare_category("items", title="Check if it contains a value", words="filter keep in")
 @declare_io(_bool_filter_io)
 @segment()
 def isIn(
@@ -110,7 +110,7 @@ def isIn(
 
 @registry.register_segment("isNotIn")
 @declare_category(
-    "rows", title="Check if it lacks a value", words="filter drop exclude without"
+    "items", title="Check if it lacks a value", words="filter drop exclude without"
 )
 @declare_io(_bool_filter_io)
 @segment()
@@ -147,7 +147,7 @@ def isNotIn(
 
 
 @registry.register_segment("isTrue")
-@declare_category("rows", title="Check if true", words="filter keep yes")
+@declare_category("items", title="Check if true", words="filter keep yes")
 @declare_io(_bool_filter_io)
 @segment()
 def isTrue(
@@ -183,7 +183,7 @@ def isTrue(
 
 
 @registry.register_segment("isFalse")
-@declare_category("rows", title="Check if false", words="filter keep no empty")
+@declare_category("items", title="Check if false", words="filter keep no empty")
 @declare_io(_bool_filter_io)
 @segment()
 def isFalse(
@@ -274,7 +274,7 @@ class EvalExpression(AbstractFieldSegment[Any, Any]):
 
 @registry.register_segment("lambdaFilter")
 @declare_category(
-    "rows", title="Keep where an expression holds", words="filter condition"
+    "items", title="Keep where an expression holds", words="filter condition"
 )
 @declare_io(also_reads(same(), "field", lenient=True))
 class FilterExpression(AbstractSegment[Any, Any]):

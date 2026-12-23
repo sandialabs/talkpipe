@@ -47,7 +47,7 @@ from talkpipe.app.composer.ui import theme
 from talkpipe.pipe.tables import is_number, result_columns
 
 NOT_RUN = (
-    "Press <b>▶ Run</b> to see the rows before and after each step here. "
+    "Press <b>▶ Run</b> to see the items before and after each step here. "
     "Click a step to look at it."
 )
 _Index = QModelIndex | QPersistentModelIndex
@@ -154,7 +154,7 @@ class RowsTable(QTableView):
         name = self.table.columns[index.column()]
         dialog = QDialog(self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.setWindowTitle(f"{name}, row {self.table.at[index.row()] + 1}")
+        dialog.setWindowTitle(f"{name}, item {self.table.at[index.row()] + 1}")
         value = self.table.value(index)
         text = QPlainTextEdit("" if value is None else str(value))
         text.setReadOnly(True)
@@ -217,7 +217,7 @@ class CheckView(QWidget):
         is where an answer to check is most likely to be."""
         names = [n for n in result_columns(rows) if n != answer]
         self.answer.clear()
-        self.answer.addItem("choose a column…", "")
+        self.answer.addItem("choose a field…", "")
         for name in likely_answers(rows):
             if name not in new:
                 self.answer.addItem(name, name)
@@ -225,7 +225,7 @@ class CheckView(QWidget):
             self.answer.addItem(answer, answer)
         self.answer.setCurrentIndex(max(self.answer.findData(answer), 0))
         self.given.clear()
-        self.given.addItem("choose a column…", "")
+        self.given.addItem("choose a field…", "")
         for name in names:
             self.given.addItem(name, name)
         made = next((n for n in new if n in names), "")
@@ -250,14 +250,14 @@ class CheckView(QWidget):
         if self.score is None:
             self.result.setText("")
             self.about.setText(
-                "Do some of your rows already have the right answer? Choose that "
-                "column to see how many this step gets right. Label twenty or "
+                "Do some of your items already have the right answer? Choose that "
+                "field to see how many this step gets right. Label twenty or "
                 "thirty by hand if you have none: a result nobody has checked "
                 "only looks right."
                 if not answer
-                else f"'{answer}' is empty in every row."
+                else f"'{answer}' is empty in every item."
                 if given
-                else "Now choose the column with the answers to compare."
+                else "Now choose the field with the answers to compare."
             )
             return
         found = self.score
@@ -266,7 +266,7 @@ class CheckView(QWidget):
         if self.unguarded:
             said.append(
                 f"It was not checked whether a model was shown '{answer}': a step "
-                "before it may do more than work on the rows, so it was not tried "
+                "before it may do more than work on the items, so it was not tried "
                 "out first."
                 if self.unfollowed
                 else "Run again: only then is it certain that no model was shown "
@@ -279,10 +279,10 @@ class CheckView(QWidget):
         if found.right <= found.guessing:
             said.append("This is no better than always giving the same answer.")
         if found.of < 30:
-            said.append("With this few rows, one or two either way is chance.")
+            said.append("With this few items, one or two either way is chance.")
         others = rivals(self._rows, answer, given)[:3]
         said += [
-            f"On the same rows, '{other.column}': {other.text}." for other in others
+            f"On the same items, '{other.column}': {other.text}." for other in others
         ]
         if self.earlier:
             told = []
@@ -330,8 +330,8 @@ class RowsPane(QWidget):
         top = QHBoxLayout()
         top.setSpacing(0)
         for name, tip in (
-            ("Before", "The rows this step was given"),
-            ("After", "The rows this step passed on"),
+            ("Before", "The items this step was given"),
+            ("After", "The items this step passed on"),
             ("Check", "Compare its answers with ones you know are right"),
         ):
             button = QPushButton(name)
@@ -345,7 +345,7 @@ class RowsPane(QWidget):
         top.addWidget(self.step, 1)
         self.again = QPushButton("▶ Run from this step")
         self.again.setToolTip(
-            "Use the rows already read before this step, and run only this step "
+            "Use the items already read before this step, and run only this step "
             "and the ones after it (F8)"
         )
         self.again.clicked.connect(self.run_from_here)
@@ -453,7 +453,7 @@ class RowsPane(QWidget):
             if self.view != "Before" and came_out is None:
                 why = "This step has not run yet. Press <b>▶ Run</b>."
             elif shown is not None or self.view != "Before":
-                why = "No rows came out of this step."
+                why = "No items came out of this step."
             self.empty.setText(why)
             self.pages.setCurrentWidget(self.empty)
             return
@@ -480,7 +480,7 @@ class RowsPane(QWidget):
                     f"This step emptied '{column}' in {how_many(len(gone))}, where "
                     "it was not a number: "
                     + ", ".join(f"'{g[:40]}'" for g in dict.fromkeys(gone[:5]))
-                    + ". Those rows are left out of averages."
+                    + ". Those items are left out of averages."
                 )
                 return
         texts = numbers_as_text(shown.rows)
@@ -500,8 +500,8 @@ class RowsPane(QWidget):
                 first = shown.rows[0].get(name)
                 if self.reads_table and len(odd) == 1 and str(first) == odd[0]:
                     self._warn(
-                        f"'{name}' has '{odd[0][:40]}' in the first row, which looks "
-                        "like a unit, so the whole column stayed text."
+                        f"'{name}' has '{odd[0][:40]}' in the first item, which looks "
+                        "like a unit, so the whole field stayed text."
                     )
                     self.fix.setText("Leave out that line")
                     self.fix.setVisible(True)
@@ -509,7 +509,7 @@ class RowsPane(QWidget):
                 self._warn(
                     f"'{name}' is nearly all numbers, but {how_many(len(odd))} "
                     f"hold something else, such as '{odd[0][:40]}', so the whole "
-                    "column stayed text."
+                    "field stayed text."
                 )
                 return
         blank = {
@@ -522,7 +522,7 @@ class RowsPane(QWidget):
             self._warn(
                 f"'{most}' is empty in {how_many(blank[most])}."
                 + (
-                    " Empty cells are left out of averages, not counted as zero."
+                    " Empty values are left out of averages, not counted as zero."
                     if numbers
                     else ""
                 )

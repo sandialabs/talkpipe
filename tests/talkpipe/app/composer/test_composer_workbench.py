@@ -112,7 +112,7 @@ def test_opening_a_table_shows_it_first_and_then_its_rows(window, table):
     assert isinstance(dialog, OpenTable)
     assert dialog.header.value() == 3  # guessed: the machine's lines are above
     assert "Read as numbers: y." in dialog.said.text()
-    assert "'y' is empty in 1 row." in dialog.said.text()
+    assert "'y' is empty in 1 item." in dialog.said.text()
     dialog.header.setValue(4)  # wrong: the first row is taken for names
     assert "872" in dialog.table.table.columns
     dialog.lines.cellClicked.emit(2, 0)
@@ -121,7 +121,7 @@ def test_opening_a_table_shows_it_first_and_then_its_rows(window, table):
     assert shown(window) == {"readTable": ""}
     window.run()
     ran(window)
-    assert shown(window) == {"readTable": "4 rows"}
+    assert shown(window) == {"readTable": "4 items"}
     assert not window.view.cover.isVisibleTo(window.view)
     assert window.workbench.pane.after.table.columns == ["heat", "y"]
 
@@ -136,9 +136,9 @@ def test_a_file_that_is_no_table_is_refused(window, tmp_path):
 
 def test_a_run_leaves_the_rows_at_every_step(strong):
     assert shown(strong) == {
-        "readTable": "4 rows",
-        "keepWhere": "2 rows",
-        "summarizeBy": "1 row",
+        "readTable": "4 items",
+        "keepWhere": "2 items",
+        "summarizeBy": "1 item",
     }
     keep = by_name(strong, "keepWhere")
     strong.scene.select(keep.id)
@@ -366,7 +366,7 @@ def test_steps_are_kept_folded_opened_changed_and_used(strong, monkeypatch):
     assert "inside" in strong.workbench.banner.text.text()
     strong.run()
     ran(strong)
-    assert shown(strong) == {"keepWhere": "2 rows", "summarizeBy": "1 row"}
+    assert shown(strong) == {"keepWhere": "2 items", "summarizeBy": "1 item"}
     inner = by_name(strong, "keepWhere")
     strong.scene.select(inner.id)
     strong.inspector.set_value("value", "1000")
@@ -470,7 +470,7 @@ def test_the_copy_is_saved_tried_and_compared(strong, tmp_path):
     dialog.try_it.click()
     settle(lambda: dialog.try_it.isEnabled())
     assert dialog.verdict.text() == (
-        "The copy works on its own. It gave the same 1 row as here."
+        "The copy works on its own. It gave the same 1 item as here."
     )
     folder = settings.my_analyses_folder() / "strong_mean"
     assert {p.name for p in folder.glob("*.*")} >= {
@@ -510,7 +510,7 @@ def test_a_copy_that_differs_says_so(strong):
     dialog.save_it()
     dialog.try_it.click()
     settle(lambda: dialog.try_it.isEnabled())
-    assert "It gave 2 rows, and here there were 1" in dialog.verdict.text()
+    assert "It gave 2 items, and here there were 1" in dialog.verdict.text()
     dialog.reject()
 
 
@@ -603,8 +603,8 @@ def test_the_score_shown_is_the_score_kept(labelled):
     check.answer.activated.emit(0)
     assert check.given.currentData() == "always"  # the column this step added
     assert "2 of 4" in check.result.text()
-    assert "1 row without a known answer left out" in check.about.text()
-    assert "by_rule" in check.about.text()  # the other way, on the same rows
+    assert "1 item without a known answer left out" in check.about.text()
+    assert "by_rule" in check.about.text()  # the other way, on the same items
     line = list(window.workflow.nodes.values())
     assert bench.checked_now(line).right == 2
 

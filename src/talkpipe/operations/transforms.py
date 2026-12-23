@@ -100,7 +100,7 @@ def _fill_null_io(p: Params) -> IO:
 
 
 @registry.register_segment("fillNull")
-@declare_category("rows", title="Fill empty cells", words="blank missing null")
+@declare_category("items", title="Fill empty fields", words="blank cells missing null")
 @declare_io(_fill_null_io)
 @core.segment()
 def fill_null(

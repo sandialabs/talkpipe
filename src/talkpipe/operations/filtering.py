@@ -75,7 +75,7 @@ class BloomFilter:
 
 
 @registry.register_segment("distinctBloomFilter")
-@declare_category("rows", title="Drop repeats", words="duplicates unique distinct")
+@declare_category("items", title="Drop repeats", words="duplicates unique distinct")
 @declare_io(also_reads(same(), "field_list", lenient=True))
 @core.segment()
 def distinctBloomFilter(

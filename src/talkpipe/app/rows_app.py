@@ -98,7 +98,7 @@ def rows_command(function: RowsFunction) -> None:
     if output:
         with open(output, "w", newline="", encoding="utf-8") as f:
             write_rows(result, f)
-        print(f"{len(result)} rows written to {output}")
+        print(f"{len(result)} items written to {output}")
     else:
         write_rows(result, sys.stdout)
 

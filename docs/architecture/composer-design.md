@@ -25,7 +25,7 @@ printing anything". Beyond that they differed:
 
 - **Engineer**: nothing on screen said what you would *end up with*; the
   export and the modules, which are the product, were behind other things.
-- **Materials scientist**: got wrong numbers and was not told. Columns of a
+- **Materials scientist**: got wrong numbers and was not told. Fields of a
   CSV were text, so 872 passed a filter for "greater than 1000".
 - **Data scientist**: a model scored 40 of 40 because the composer had put the
   known answer in the prompt. The honest score was 29.
@@ -39,12 +39,12 @@ visible because the last thing you did is: a table in front of you suggests
 "keep the strong ones" in a way an empty canvas never does.
 
 So: the empty canvas asks what you have; steps are grouped by purpose and
-named by what they do; forms offer your columns; each run keeps the rows at
+named by what they do; forms offer your fields; each run keeps the items at
 every step.
 
 **Wrong must not look right.** What is known to be wrong stops the run (text
-compared with a number, a column that does not exist, the answers shown to
-the model). What needs judgement is said beside the rows (empty cells, a
+compared with a number, a field that does not exist, the answers shown to
+the model). What needs judgement is said beside the items (empty values, a
 score no better than guessing). The guards are in the steps, not in the
 window, so they are still there after export.
 
@@ -57,7 +57,7 @@ that worked, it offers to keep the steps as one.
 - **For a person**, a kept step is checked once and used many times. The
   second file takes a minute, and a correction reaches every analysis.
 - **For an agent**, it is a component with a name, a sentence, typed settings
-  and example rows, found through `talkpipe.catalog` like any other. An agent
+  and example items, found through `talkpipe.catalog` like any other. An agent
   that assembles tested steps has less to get wrong than one that writes the
   analysis afresh each time, and what it did can be read.
 
@@ -67,7 +67,7 @@ disagree with the code: the Composer reads the drawing back out of the file.
 ### 3. The Composer is a means to an end
 
 The product is what leaves it. *Use It…* says so in its first sentence and
-offers to run the exported copy in a process of its own and compare the rows,
+offers to run the exported copy in a process of its own and compare the items,
 because an export nobody has tried is a promise. It waits to be asked: like
 Run, that may save, send or delete something. Then two questions decide what is next:
 
@@ -80,9 +80,9 @@ Run, that may save, send or delete something. Then two questions decide what is 
 | Question | Views | Settled as |
 |---|---|---|
 | What to call it | data scientist: a kept step is a *piece*; the others: a *step* like any other | *step*, under *My steps* |
-| Show the script and the code? | engineer and data scientist: it is why they trust the canvas; scientist: never make it my question | a tab beside the rows |
-| What a kept step is | engineer: one Python file; data scientist: a folder with the drawing, examples and scores | one Python file, with example rows and the last check in it |
-| Is checking answers part of this? | engineer: a second product; data scientist: belongs in front | a third view of the rows, no more |
+| Show the script and the code? | engineer and data scientist: it is why they trust the canvas; scientist: never make it my question | a tab beside the items |
+| What a kept step is | engineer: one Python file; data scientist: a folder with the drawing, examples and scores | one Python file, with example items and the last check in it |
+| Is checking answers part of this? | engineer: a second product; data scientist: belongs in front | a third view of the items, no more |
 | How to state a score | data scientist: against a baseline; scientist: lost at that word | "29 of 40 right. Always answering 'bug' would get 12." |
 | Correct a kept step for everyone? | engineer: yes, and say so; the others: not my old results without asking | ask, naming the analyses open here that use it |
 | Which way out comes first | program, other files or a colleague, one each | all shown, under two questions: part of something, or the whole job |
@@ -99,7 +99,7 @@ mislead. All are closed, and there is a test for each:
   one more line at the top did not work with the export; a step that failed to
   load stood in the way of its own correction.
 - **Data scientist**: the score saved with a step could be that of another
-  column; the guard against showing a model the answers did not look inside
+  field; the guard against showing a model the answers did not look inside
   kept steps.
 
 ## Left for later
@@ -114,10 +114,10 @@ card on another to swap it, and turning a check's score into a test.
 |---|---|
 | `keep`, `pipe_form` | write a kept step, and read it back |
 | `use` | write the analytic's folder |
-| `watch`, `rows` | keep and hand back the rows at each step of a run |
+| `watch`, `rows` | keep and hand back the items at each step of a run |
 | `purposes` | groups and finds steps by the category, title and words each [declares](extending-talkpipe.md#what-a-component-is-for) |
-| `ui.workbench` | what ties a run, its rows and the kept steps to the window |
-| `ui.start`, `ui.rows`, `ui.keep`, `ui.using` | the start page, the rows, and the two windows |
+| `ui.workbench` | what ties a run, its items and the kept steps to the window |
+| `ui.start`, `ui.rows`, `ui.keep`, `ui.using` | the start page, the items, and the two windows |
 
 The steps for tables are in `talkpipe.pipe.tables`, and what runs an exported
 function as a command or a window is in `talkpipe.app.rows_app` and

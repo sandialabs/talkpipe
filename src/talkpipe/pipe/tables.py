@@ -370,7 +370,7 @@ def readTable(
         int, "How many lines under the column names to leave out, such as units"
     ] = 0,
 ) -> Iterator[dict[str, Any]]:
-    """Read a table from a file, one item for each row, its fields the columns.
+    """Read a table from a file: each row becomes an item, each column a field.
 
     A column that holds only numbers is read as numbers, and an empty cell is
     ``None``. A column with even one entry that is not a number (a unit, a
@@ -379,8 +379,8 @@ def readTable(
     semicolon, tab or bar) is worked out. Excel files need the ``openpyxl``
     package.
 
-    The whole file is read before the first row is emitted. For files too large
-    for that, and for rows as ``ExtractionResult``, use ``readcsv``.
+    The whole file is read before the first item is emitted. For files too large
+    for that, and for items as ``ExtractionResult``, use ``readcsv``.
 
     Example: ``INPUT FROM readTable[path="tensile.csv"] | print``
     """
@@ -431,9 +431,9 @@ def _alike(one: Any, other: Any) -> bool:
 
 @register_segment("keepWhere")
 @declare_category(
-    "rows",
-    title="Keep rows where…",
-    words="filter select only above below greater less than remove drop exclude where condition search",
+    "items",
+    title="Keep items where…",
+    words="filter rows select only above below greater less than remove drop exclude where condition search",
 )
 @declare_io(_field_io)
 @segment()
@@ -567,7 +567,9 @@ def asNumbers(
 
 
 @register_segment("sortBy")
-@declare_category("rows", title="Sort", words="order rank largest smallest arrange top")
+@declare_category(
+    "items", title="Sort", words="order rank largest smallest arrange top"
+)
 @declare_io(_field_io)
 @segment()
 def sortBy(

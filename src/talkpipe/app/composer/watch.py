@@ -305,7 +305,7 @@ class AnswerReachesModel(ValueError):
 @declare_io(same())
 @core.segment()
 def mark_answer(
-    items: Iterable[Any], column: Annotated[str, "The column with the right answer"]
+    items: Iterable[Any], column: Annotated[str, "The field with the right answer"]
 ) -> Iterator[Any]:
     """Puts a mark in place of the answer, in its column and in the text
     ``readcsv`` and its kin make of the whole row."""
@@ -334,17 +334,17 @@ def _put(item: Any, name: str, value: Any) -> None:
 def refuse_answer(
     items: Iterable[Any],
     step: Annotated[str, "The model step's name, as the user sees it"],
-    column: Annotated[str, "The column with the right answer"],
+    column: Annotated[str, "The field with the right answer"],
     field: Annotated[str | None, "What the model reads"] = None,
 ) -> Iterator[Any]:
     """Stops when the mark is in what the model would be sent."""
     for item in items:
         if _MARK in str(extract_property(item, field) if field else item):
-            what = f"'{field}'" if field else "the whole row"
+            what = f"'{field}'" if field else "the whole item"
             raise AnswerReachesModel(
                 f"{step} reads {what}, which has the right answer ('{column}') "
                 "in it, so it could copy the answer instead of working it out. "
-                "Choose the column with only the text."
+                "Choose the field with only the text."
             )
         yield item
 

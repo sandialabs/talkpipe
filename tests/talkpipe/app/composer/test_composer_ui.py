@@ -1084,7 +1084,7 @@ def test_run_and_serve_have_drop_downs(window):
     serve = [a.text() for a in window.serve_button.menu().actions()]
     assert run == [
         "▶ Run",
-        "Try 20 Rows",
+        "Try 20 Items",
         "Run from This Step",
         "Run with Config…",
     ]

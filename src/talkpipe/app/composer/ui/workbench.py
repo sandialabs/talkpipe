@@ -264,7 +264,7 @@ class Workbench:
         window._on_workflow_changed()
         window.scene.select(node.id)
         window.tabs.setCurrentWidget(self.pane)
-        window._say("Add a step, or press ▶ Run to see the rows.")
+        window._say("Add a step, or press ▶ Run to see the items.")
 
     def open_example(self, index: int) -> None:
         example = EXAMPLES[index]
@@ -756,7 +756,7 @@ class Workbench:
             bench.rows.get(node.id),
             answer,
             self.cannot_start(node.id),
-            f"tried on {A_FEW} rows picked at random" if bench.sampled else "",
+            f"tried on {A_FEW} items picked at random" if bench.sampled else "",
         )
         if self.pane.view == "Check" and self.pane.check.score is not None:
             bench.given[node.id] = self.pane.check.score.column
@@ -894,7 +894,7 @@ class Workbench:
         if found is None or self.bench().sampled:
             return None
         head = window.workflow.chains()[0][0]
-        data = Path(str(head.params.get("path", ""))).name or "rows given by hand"
+        data = Path(str(head.params.get("path", ""))).name or "items given by hand"
         models = {
             str(n.params.get("model") or get_config().get(TALKPIPE_MODEL_NAME) or "")
             for step in line
@@ -1209,7 +1209,7 @@ class Workbench:
             on = (
                 f"Run tries it on {how_many(rows.count)}."
                 if rows is not None
-                else "Type rows to try it on under Output."
+                else "Type items to try it on under Output."
             )
             different = ", ".join(
                 f"<b>{html.escape(s.name)}</b> ({title_of(n.name)}: {s.param})"
@@ -1339,7 +1339,7 @@ class Workbench:
         want.setPlaceholderText("What should the step do?")
         node = window.scene.selected_node()
         rows = self.bench().rows.get(node.id) if node is not None else None
-        examples = QCheckBox("Include three of your rows (they leave this computer)")
+        examples = QCheckBox("Include three of your items (they leave this computer)")
         examples.setEnabled(rows is not None and bool(rows.rows))
         text = QPlainTextEdit()
 

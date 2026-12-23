@@ -182,7 +182,7 @@ class UseDialog(QDialog):
         self.back.clicked.connect(self._changed)
         self.try_it = QPushButton("Try the copy")
         self.try_it.setToolTip(
-            "Runs every step again, outside the composer, and compares the rows "
+            "Runs every step again, outside the composer, and compares the items "
             "with the ones here."
         )
         self.try_it.clicked.connect(self.try_copy)
@@ -313,7 +313,7 @@ class UseDialog(QDialog):
         ]
         if self.analysis.start == "file" and self.analysis.line[0].name != "readTable":
             passed = '"your_folder"'
-        code = f"from {name} import {name}\n\nrows = {name}({passed})"
+        code = f"from {name} import {name}\n\nitems = {name}({passed})"
         path = (self.folder or self._folder()) / f"{name}.py"
         given = " your_file -o result.csv" if self.analysis.start == "file" else ""
         return code, f'python "{path}"{given}'
@@ -452,7 +452,7 @@ class UseDialog(QDialog):
         said = f"Saved in {folder}."
         if self._can_try():
             said += (
-                " Try the copy to see that it gives the same rows. That runs every "
+                " Try the copy to see that it gives the same items. That runs every "
                 "step again, also one that saves, sends or deletes something."
             )
         self._say(said, "good")
@@ -502,8 +502,8 @@ class UseDialog(QDialog):
         mine = bench.rows.get(self.analysis.line[-1].id)
         if mine is None or mine.stale or mine.failed or bench.sampled:
             self._say(
-                f"The copy works on its own: {len(copy):,} rows came out. To compare "
-                "them with the rows here, run all of it here first.",
+                f"The copy works on its own: {len(copy):,} items came out. To compare "
+                "them with the items here, run all of it here first.",
                 "good",
             )
             return

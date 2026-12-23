@@ -41,7 +41,7 @@ def sleep(
 
 
 @registry.register_segment(name="firstN")
-@declare_category("rows", title="Keep the first few", words="top head limit")
+@declare_category("items", title="Keep the first few", words="top head limit")
 @declare_io(same())
 @segment()
 def firstN(
@@ -65,7 +65,7 @@ def firstN(
 
 
 @registry.register_segment("everyN")
-@declare_category("rows", title="Keep every nth", words="sample thin skip")
+@declare_category("items", title="Keep every nth", words="sample thin skip")
 @declare_io(same())
 @segment()
 def everyN(

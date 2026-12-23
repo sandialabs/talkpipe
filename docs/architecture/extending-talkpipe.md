@@ -523,7 +523,7 @@ print([s.name for s in catalog.segments() if s.category == "text"])
 | Category | Listed under |
 |---|---|
 | `input` | Start with |
-| `rows` | Choose rows and columns |
+| `items` | Choose items and fields |
 | `calculate` | Calculate |
 | `model` | Ask a language model |
 | `text` | Work on text |

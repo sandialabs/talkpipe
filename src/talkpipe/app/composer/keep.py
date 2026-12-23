@@ -128,7 +128,7 @@ def steps_to_keep(workflow: Workflow, chosen: Iterable[str]) -> list[Node]:
         )
     nodes = [n for n in nodes if n.kind != "source"]
     if not nodes:
-        raise CannotKeep("Choose at least one step that works on rows.")
+        raise CannotKeep("Choose at least one step that works on items.")
     ids = {n.id for n in nodes}
     first = [n for n in nodes if not ids & set(workflow.inputs_of(n.id))]
     line = [n for n in workflow.chain_from(first[0].id) if n.id in ids]
@@ -206,7 +206,7 @@ def write_step(
         text = _merged(into, text)
     elif examples:
         rows = ",\n    ".join(literal(row) for row in examples)
-        text += f"\n\n#: Rows to try it on.\nEXAMPLES = [\n    {rows},\n]\n"
+        text += f"\n\n#: Items to try it on.\nEXAMPLES = [\n    {rows},\n]\n"
     if checked is not None:
         # one done before the last change keeps the mark of what was checked
         mark = checked.fingerprint or fingerprint(text, folder)
@@ -421,7 +421,7 @@ def _draw(function: ast.FunctionDef, tree: ast.Module, step: KeptStep) -> None:
         ]:
             pass
         case _:
-            raise _NotDrawn("it does more than pass rows through a line of steps")
+            raise _NotDrawn("it does more than pass items through a line of steps")
     imported = {
         alias.asname or alias.name: (statement.module or "", alias.name)
         for statement in tree.body

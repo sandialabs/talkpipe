@@ -83,7 +83,7 @@ def test_the_folder_has_a_page_and_something_to_double_click(table, tmp_path):
     made = analysis(mean_of(table), checked=checked, about="Mean yield.")
     use.write_folder(made, tmp_path / "out", "1.5")
     page = (tmp_path / "out" / "READ ME.txt").read_text()
-    assert "2. Keep rows where… (field y, compare >, value 900)" in page
+    assert "2. Keep items where… (field y, compare >, value 900)" in page
     assert "29 of 40 right" in page
     assert str(tmp_path) not in page
     names = {p.name for p in (tmp_path / "out").iterdir()}
@@ -190,10 +190,10 @@ def test_comparing_the_copy_with_the_composer():
     mine = [{"a": 1}, {"a": 2}]
     assert use.compared(mine, list(mine), False) == (
         True,
-        "It gave the same 2 rows as here.",
+        "It gave the same 2 items as here.",
     )
     assert not use.compared(mine, mine[:1], False)[0]
     assert not use.compared(mine, [{"a": 1}, {"a": 3}], False)[0]
     fine, said = use.compared(mine, [{"a": 1}, {"a": 3}], True)
     assert fine
-    assert said.startswith("1 of 2 rows agree")
+    assert said.startswith("1 of 2 items agree")

@@ -1,7 +1,7 @@
 # ChatterLang Composer
 
 **`chatterlang_composer`** - A desktop application for working out an analytic
-and taking it with you. You open your data, add steps, and see the rows at
+and taking it with you. You open your data, add steps, and see the items at
 every step until they are right. Steps that work are kept as steps of your
 own, to use again. The finished analytic leaves the composer as a Python
 function for your application, or runs as it is through one of talkpipe's
@@ -11,11 +11,11 @@ way to learn the language.
 To start it: `pip install "talkpipe[composer]"`, then `chatterlang_composer`
 (details under [Install](#install)), and follow [A first pipeline](#a-first-pipeline).
 
-![The composer with a table opened, filtered and averaged. Each card shows its settings and how many rows left it; the rows after the selected step are underneath, and a bar offers to keep the two steps as one.](images/chatterlang-composer.png)
+![The composer with a table opened, filtered and averaged. Each card shows its settings and how many items left it; the items after the selected step are underneath, and a bar offers to keep the two steps as one.](images/chatterlang-composer.png)
 
 *A table of tensile tests is opened, filtered and averaged by heat
-treatment. The cards say what each step does and how many rows left it, the
-rows themselves are underneath, and since the run went well the composer
+treatment. The cards say what each step does and how many items left it, the
+items themselves are underneath, and since the run went well the composer
 offers to keep the two steps as one.*
 
 To see the whole path with pictures, read
@@ -31,22 +31,23 @@ This page is the reference. The reasons behind the design are in
    someone sent, a script, or an example. A table is shown first as it was
    read: the row that holds the column names (lines above it are common in
    files from instruments), a line of units under them, which can be left out,
-   which columns are numbers, which have empty cells. Names that are not on
+   which columns are numbers, which have empty cells. Each row becomes an
+   item, and each column a field. Names that are not on
    the first line are found by one of them, so the next file may have a line
    more above them.
 2. **Add steps.** The component list is grouped by purpose and searched in
    everyday words. *▾* beside a parameter offers the fields there are.
-3. **Run and look.** The **Rows** tab shows the selected step's rows *Before*
-   and *After*. Rows from before a change are marked as such. *Run from This
-   Step* (F8) reuses the rows before it, and *Try 20 Rows* takes the same
+3. **Run and look.** The **Items** tab shows the selected step's items *Before*
+   and *After*. Items from before a change are marked as such. *Run from This
+   Step* (F8) reuses the items before it, and *Try 20 Items* takes the same
    random twenty each time. A run that would mislead does not start: a
    required setting is missing, a filter compares text with a number, a model
-   would be shown the column with the right answer.
-4. **Check a model.** *Check* compares a column of answers with one that is
+   would be shown the field with the right answer.
+4. **Check a model.** *Check* compares a field of answers with one that is
    known to be right, says how many are right and how many the most common
-   answer alone would get, how other columns with answers do on the same
-   rows, and lists the wrong rows. Counts of earlier runs stay, with the
-   column and what changed since. Steps of your own are looked into as well,
+   answer alone would get, how other fields with answers do on the same
+   items, and lists the wrong items. Counts of earlier runs stay, with the
+   field and what changed since. Steps of your own are looked into as well,
    so a model inside one is not shown the answer either.
 5. **Keep steps.** *Keep as a Step…* (Ctrl+K) makes one step of several. See
    [Steps of your own](#steps-of-your-own).
@@ -87,7 +88,7 @@ def strong_specimens(
 ```
 
 The Python is the drawing: double-clicking the card opens these steps on a
-canvas, with the rows the step was given, and saving writes the file. A file
+canvas, with the items the step was given, and saving writes the file. A file
 edited beyond this form still works, and opens as code. Because it is an
 ordinary registered segment, the same file serves the composer, a script
 (`--load-module`), another Python program (`import`) and an assistant that
@@ -118,9 +119,9 @@ A step with a fork, a loop or a source inside it cannot be kept yet.
 | `READ ME.txt`, launchers | how to run it, and files to double-click that open the small window |
 
 **Try the copy** runs it in a process of its own on the same data, and the
-window says whether it gave the same rows. It runs every step again, so it is
+window says whether it gave the same items. It runs every step again, so it is
 not done unasked. The function takes a file
-name, a list of rows, or a pandas DataFrame, and returns a list of rows.
+name, a list of items, or a pandas DataFrame, and returns a list of items.
 
 When the analytic is the whole solution, talkpipe runs it: `python
 strong_mean.py data.csv` for a scheduler, `python
@@ -129,7 +130,7 @@ strong_mean.py --window` for a small window (choose a file, Run, save the table)
 
 *Open data ▸ A step someone sent me* takes the folder's `.py` or the `.zip`
 back, drawing and steps. The `.zip` has neither your data nor the example
-rows kept in your steps. Saving into the folder again asks first when a file
+items kept in your steps. Saving into the folder again asks first when a file
 in it was edited.
 
 A workflow with a fork or a loop is written as a script only. The **Export**
@@ -380,7 +381,7 @@ from pass to pass is shown as unknown.
 ## Starting from a script
 
 **Paste Script** (Ctrl+Shift+V, also on the toolbar) takes ChatterLang text,
-from the clipboard or typed, and puts its pipelines on the canvas as rows of
+from the clipboard or typed, and puts its pipelines on the canvas as items of
 linked steps (a fork's branches stacked between the fork and the step where
 they rejoin, a loop as a frame around its pipelines), either replacing what
 is there or adding to it. File ▸ Import
@@ -555,7 +556,7 @@ own: you write the file in the editor you already use, and the composer
 loads it again each time you come back to its window.
 
 The **Modules** panel (a tab beside Workflow, Ctrl+4) lists the module files
-in use, one row each: the file, its scope (*global*, or *this project*),
+in use, one item each: the file, its scope (*global*, or *this project*),
 its status, and the components it registers. Every module listed works in
 every open workflow.
 
@@ -577,7 +578,7 @@ every open workflow.
   composer's window does the same.
 
 The components appear in the component list with their help and parameters,
-which names the file each comes from (click the name to go to its row), and
+which names the file each comes from (click the name to go to its item), and
 the files are passed to Run and Serve and written into every Export form
 (`--load-module` in the shell command, `load_module_file` in the Python
 files). So the loop is: save in your editor, switch back to the composer,

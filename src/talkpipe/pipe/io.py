@@ -290,7 +290,8 @@ def readJsonl(
     item: Annotated[PathStr, "The path to the jsonl file"],
 ) -> Iterator[Any]:
     """Reads each item from the input stream as a path to a jsonl file. Loads each line of
-    each file as a json object and yields each individually.
+    each file as a json object and yields each individually: a line becomes an
+    item, and the keys of an object its fields.
 
     Not to be confused with the lower-case ``readjsonl`` segment, which yields an
     ``ExtractionResult`` per line like the other ``read<format>`` file readers;

@@ -105,7 +105,7 @@ def parts_of(workflow: Workflow) -> list[Part]:
     line = line_of(workflow)
     for at, node in enumerate(line):
         if node.name in SHOWS:
-            why = "only shows the rows here; the function returns them"
+            why = "only shows the items here; the function returns them"
         elif node.name in CHECKS and at == len(line) - 1:
             why = "checks the analysis; it is not part of it"
         else:
@@ -219,7 +219,7 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
         raise CannotUse(f"It cannot be written as Python: {e}.") from e
 
     takes = {
-        "file": "a file, a list of rows or a pandas DataFrame"
+        "file": "a file, a list of items or a pandas DataFrame"
         if first.name == "readTable"
         else "a folder, or a file",
         "items": "one text, or a list of items",
@@ -236,7 +236,7 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
     about = analysis.about.strip().replace("\\", "\\\\").replace('"""', "'''")
     said = [about or f"{title_of(name).capitalize()}."]
     if takes:
-        said.append(f"    ``data`` is {takes}. Returns the rows of the result.")
+        said.append(f"    ``data`` is {takes}. Returns the items of the result.")
     said += [f"    {s.name}: {s.about}" for s in settings if s.about]
     if calls:
         steps = "    steps = (\n        " + "\n        | ".join(calls) + "\n    )\n"
@@ -250,7 +250,7 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
         ending = f"    rows_command({name})\n"
         how = (
             f"In a program or notebook:  from {name} import {name}\n"
-            f'                           rows = {name}("a file")\n'
+            f'                           items = {name}("a file")\n'
             f"On files, as a command:    python {name}.py a_file -o result.csv\n"
             f"In a small window:         python {name}.py --window\n"
         )
@@ -258,10 +258,10 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
         passed = '"some text"' if start == "items" else ""
         how = (
             f"In a program or notebook:  from {name} import {name}\n"
-            f"                           rows = {name}({passed})\n"
+            f"                           items = {name}({passed})\n"
         )
         lines = 'line.rstrip("\\n") for line in sys.stdin' if start == "items" else ""
-        ending = f"    for row in {name}({lines}):\n        print(row)\n"
+        ending = f"    for item in {name}({lines}):\n        print(item)\n"
     text = (
         f'"""{title_of(name).capitalize()}.\n\n{how}'
         + (f"\nChecked: {analysis.checked.text}.\n" if analysis.checked else "")
@@ -446,7 +446,7 @@ def compared(mine: Sequence[Row], copy: Sequence[Row], model: bool) -> tuple[boo
     """Whether the copy did what the composer did, and how to say so. An
     analysis that asks a model may answer differently each time, so there the
     answers that agree are counted."""
-    rows = f"{len(copy):,} row{'' if len(copy) == 1 else 's'}"
+    rows = f"{len(copy):,} item{'' if len(copy) == 1 else 's'}"
     if list(mine) == list(copy):
         return True, f"It gave the same {rows} as here."
     if len(mine) != len(copy):
@@ -461,10 +461,10 @@ def compared(mine: Sequence[Row], copy: Sequence[Row], model: bool) -> tuple[boo
     )
     if model:
         return True, (
-            f"{same} of {len(copy)} rows agree with the ones here. A model does "
+            f"{same} of {len(copy)} items agree with the ones here. A model does "
             "not always answer the same way twice."
         )
-    return False, f"Only {same} of {len(copy)} rows are the same as here."
+    return False, f"Only {same} of {len(copy)} items are the same as here."
 
 
 def new_folder(where: Path, name: str) -> Path:

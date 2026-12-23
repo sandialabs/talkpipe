@@ -194,7 +194,7 @@ class Cast(AbstractSegment[Any, Any]):
 
 @registry.register_segment(name="toDict")
 @declare_category(
-    "rows", title="Keep some columns", words="select columns pick fields rename"
+    "items", title="Keep some fields", words="select columns pick fields rename"
 )
 @declare_io(
     also_reads(
@@ -311,7 +311,7 @@ def setAs(
 
 
 @registry.register_segment("extractProperty")
-@declare_category("rows", title="Take one field", words="column value get pick")
+@declare_category("items", title="Take one field", words="column value get pick")
 @declare_io(_extract_property_io)
 @field_segment
 def extractProperty(
@@ -354,7 +354,7 @@ def assign(
 
 
 @registry.register_segment("concat")
-@declare_category("text", title="Join columns into text", words="combine merge")
+@declare_category("text", title="Join fields into text", words="combine merge columns")
 @declare_io(also_reads(_string_or_stored_io, "fields", lenient=True))
 @segment(fields=None, delimiter="\n\n", set_as=None)
 def concat(

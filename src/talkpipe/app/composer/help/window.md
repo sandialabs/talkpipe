@@ -5,13 +5,13 @@ Search in your own words. Click one to read about it; double-click to add it
 after the selected step, or drag it.
 
 **Canvas** (centre): a card per step, with its settings and the number of
-rows that left it. Bottom right: **Tidy**, zoom, **Fit**. Right-click a card
+items that left it. Bottom right: **Tidy**, zoom, **Fit**. Right-click a card
 to run from it or replace it.
 
 **Selected step** (right) is a form for the step's parameters, with **▾** to
-choose a column or a value. **Recipes** and **Export** are tabs beside it.
+choose a field or a value. **Recipes** and **Export** are tabs beside it.
 
-**Workflow** (bottom): the **Rows** at the selected step, the **Script** the
+**Workflow** (bottom): the **Items** at the selected step, the **Script** the
 canvas stands for, the **Problems** found (click one to go to its step), and
 the **Output** of a run.
 

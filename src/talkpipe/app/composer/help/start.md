@@ -8,9 +8,9 @@ own code, to a colleague, or as they are.
    JSON lines, Excel), a folder of documents or text you paste. You see it
    as it was read. No step runs until you press Run.
 2. **Add a step.** Choose what to do from **Components** and double-click
-   it: *Keep rows where…*, *Average by group*, *Sort into my groups*. Fill in
-   the form on the right; it offers your own columns.
-3. **Run** (F5) and look at the **Rows**. Click any step to see the rows
+   it: *Keep items where…*, *Average by group*, *Sort into my groups*. Fill in
+   the form on the right; it offers your own fields.
+3. **Run** (F5) and look at the **Items**. Click any step to see the items
    before and after it. Go on until they are right.
 4. **Keep the steps that work** as one step with a name. It joins *My steps*,
    ready for the next file. See [Steps of your own](topic:steps).
@@ -22,7 +22,7 @@ a language model.
 
 ## What to read next
 
-- [The window](topic:window) and [Rows and checking](topic:rows).
+- [The window](topic:window) and [Items and checking](topic:rows).
 - New to TalkPipe itself: [TalkPipe in brief](topic:talkpipe) and
   [Items and fields](topic:data).
 - No step does what you want: *Ask an AI assistant for it…* under the

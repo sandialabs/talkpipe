@@ -344,7 +344,7 @@ def test_a_function_of_a_table_as_a_command(tensile, tmp_path, monkeypatch, caps
     monkeypatch.setattr(sys, "argv", [*command, "-o", str(out)])
     rows_command(above)
     assert out.read_text().splitlines()[1:] == ["T3,STA,1105", "T5,STA,998"]
-    assert "2 rows written" in capsys.readouterr().out
+    assert "2 items written" in capsys.readouterr().out
 
     monkeypatch.setattr(sys, "argv", ["above.py", str(tensile)])
     with pytest.raises(SystemExit) as stopped:

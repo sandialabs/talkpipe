@@ -580,7 +580,8 @@ def readtsv(
 ) -> Iterator[ExtractionResult]:
     """Read and extract rows from a TSV (tab-separated) file.
 
-    Each row is emitted as an ExtractionResult, following the same logic
+    Each row becomes an item, an ExtractionResult, and each column a field of
+    it, following the same logic
     as readcsv but with tab delimiters.
 
     Yields:
@@ -641,7 +642,8 @@ def readcsv(
 ) -> Iterator[ExtractionResult]:
     """Read and extract rows from a CSV file.
 
-    Each row is emitted as an ExtractionResult. If a CSV column name matches
+    Each row becomes an item, an ExtractionResult, and each column a field of
+    it. If a CSV column name matches
     an ExtractionResult field (content, source, id, title), that value is used.
     Otherwise, content is a string of all fields, source is the file path,
     id is path plus row number, and title is filename plus row number.
@@ -673,7 +675,7 @@ def readjsonl(
     the raw parsed JSON value of each line; this segment wraps each line in an
     ``ExtractionResult`` like the other ``read<format>`` file readers.
 
-    Each non-empty line is emitted as an ExtractionResult. If the JSON value is
+    Each non-empty line becomes an item, an ExtractionResult. If the JSON value is
     a dictionary with keys matching ExtractionResult fields (content, source, id,
     title), those values are used. Otherwise, content is the string value (for
     strings) or JSON representation (for other types), source is the file path,

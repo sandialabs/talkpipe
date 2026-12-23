@@ -7,7 +7,7 @@
   example with its data. A table is shown as it was read, with its header
   row, number columns and empty cells, before it becomes a step. Steps are
   listed by what they are for and searched in everyday words, and forms offer
-  the columns there are.
+  the fields there are.
 - **A component can say what it is for.** `@declare_category("text",
   title="...", words="...")` puts a source or segment in one of ten categories,
   or one of its own; the catalog reports it, the generated reference and the
@@ -18,19 +18,19 @@
   that reads it, *Use It…* writes the copy and leaves *Try the copy* to you,
   and the check that no model is shown the known answers goes only through
   steps that cannot change anything outside the workflow.
-- **The Composer shows the rows at every step.** After a run, *Rows* shows
+- **The Composer shows the items at every step.** After a run, *Items* shows
   what the selected step was given and what it passed on, each card says how
-  many rows left it, and rows from before a change are marked. A run can
-  start from the selected step with the rows already there (F8), or use
-  twenty rows picked at random. *Check* compares a column of answers with
+  many items left it, and items from before a change are marked. A run can
+  start from the selected step with the items already there (F8), or use
+  twenty items picked at random. *Check* compares a field of answers with
   known ones, beside what always giving the most common answer would score.
 - **Steps that work can be kept as one step.** *Keep as a Step…* writes them
-  as a Python file with typed settings, a docstring and example rows, listed
+  as a Python file with typed settings, a docstring and example items, listed
   under *My steps* from then on. It opens on a canvas again, and works in
   scripts, in other programs and through `talkpipe.catalog`.
 - **Use It… takes the analytic out of the Composer.** It writes a folder with
-  the workflow as a Python function of a file, a list of rows or a DataFrame,
-  runs that copy when asked and says whether it gave the same rows,
+  the workflow as a Python function of a file, a list of items or a DataFrame,
+  runs that copy when asked and says whether it gave the same items,
   and offers the ways to use it: in code, as a .zip for a colleague, in a
   small window, as a command, or as a web page. The folder and the .zip open
   in the Composer again, with the steps they use.

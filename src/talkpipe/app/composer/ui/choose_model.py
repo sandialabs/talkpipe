@@ -29,7 +29,7 @@ class ChooseModel(QDialog):
         self.setWindowTitle("Which language model?")
         about = QLabel(
             f"<b>{html.escape(step)}</b> asks a language model. Choose the one to "
-            "use: the text the step reads is sent to it, one row after another."
+            "use: the text the step reads is sent to it, one item after another."
         )
         about.setWordWrap(True)
         self.models = QListWidget()

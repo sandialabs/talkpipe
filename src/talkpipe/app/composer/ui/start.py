@@ -90,7 +90,7 @@ class StartPage(QFrame):
 
         self.about = QLabel(
             "<b>1. Build it here.</b> Add steps one at a time and look at your own "
-            "rows before and after each.<br><br>"
+            "items before and after each.<br><br>"
             "<b>2. Keep the steps that work.</b> A few steps become one step with a "
             "name. It is a small Python file, so you, a colleague or an AI "
             "assistant can put it to work in the next analysis.<br><br>"
@@ -177,7 +177,12 @@ class OpenTable(QDialog):
         layout.addWidget(self.ask)
         layout.addWidget(self.lines, 2)
         layout.addWidget(self.units)
-        layout.addWidget(QLabel("<b>It will be read like this:</b>"))
+        layout.addWidget(
+            QLabel(
+                "<b>It will be read like this:</b> each row becomes an item, and each "
+                "column a field."
+            )
+        )
         layout.addWidget(self.table, 3)
         layout.addWidget(self.said)
         layout.addWidget(self.buttons)

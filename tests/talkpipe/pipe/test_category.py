@@ -90,9 +90,9 @@ def test_a_category_of_a_plugins_own_is_kept_and_a_misspelling_named(caplog):
 
 def test_the_catalog_reports_it():
     found = catalog.signature_of("keepWhere")
-    assert (found.category, found.title) == ("rows", "Keep rows where…")
+    assert (found.category, found.title) == ("items", "Keep items where…")
     assert "filter" in found.words
-    assert found.to_dict()["category"] == "rows"
+    assert found.to_dict()["category"] == "items"
     assert catalog.category_of("classify").name == "model"
     with pytest.raises(KeyError):
         catalog.category_of("noSuchStep")

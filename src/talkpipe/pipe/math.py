@@ -91,7 +91,7 @@ def _make_comparison_segment(
     """Factory: create a registered comparison segment with given op and docstring."""
 
     @registry.register_segment(name=name)
-    @declare_category("rows", title=title, words=words)
+    @declare_category("items", title=title, words=words)
     class ComparisonSegment(AbstractComparisonFilter):
         __doc__ = docstring
 

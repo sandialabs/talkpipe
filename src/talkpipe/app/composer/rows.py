@@ -65,8 +65,8 @@ class StepRows:
 
 
 def how_many(count: int) -> str:
-    """ "1 row", "1,204 rows" """
-    return f"{count:,} row{'' if count == 1 else 's'}"
+    """ "1 item", "1,204 items" """
+    return f"{count:,} item{'' if count == 1 else 's'}"
 
 
 def numbers_as_text(rows: Sequence[Row]) -> list[str]:
