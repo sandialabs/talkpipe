@@ -71,7 +71,7 @@ def strong(window, table):
     """A filter and an average on the table, run once."""
     window.composer.import_script(
         f'INPUT FROM readTable[path="{table}", header_row=3] '
-        '| keepWhere[column="y", compare=">", value=900] '
+        '| keepWhere[field="y", compare=">", value=900] '
         '| summarizeBy[by="heat", value="y", stats="count,mean"]',
         True,
     )
@@ -127,7 +127,7 @@ def test_a_run_leaves_the_rows_at_every_step(strong):
     pane.show_view("After")
     assert [r["y"] for r in pane.after.table.rows] == [1105, 998]
     # the form offers the columns there are
-    menu = strong.inspector.lists_of_columns["column"]
+    menu = strong.inspector.lists_of_columns["field"]
     menu.aboutToShow.emit()
     assert [(a.text(), a.isChecked()) for a in menu.actions()] == [
         ("heat", False),
@@ -182,7 +182,7 @@ def test_starting_again_from_kept_rows_gives_the_same_each_time(window, table):
 def test_a_step_that_stops_is_selected_and_says_why(window, table):
     window.composer.import_script(
         f'INPUT FROM readTable[path="{table}", header_row=3] '
-        '| keepWhere[column="Y", compare=">", value=900] | print',
+        '| keepWhere[field="Y", compare=">", value=900] | print',
         True,
     )
     window.run()
@@ -202,7 +202,7 @@ def test_numbers_as_text_are_noticed_and_read(window, tmp_path):
     pane = window.workbench.pane
     assert "numbers written as text" in pane.note.text()
     pane.fix.click()
-    assert by_name(window, "asNumbers").params == {"columns": "y"}
+    assert by_name(window, "asNumbers").params == {"fields": "y"}
     window.run()
     ran(window)
     assert [r["y"] for r in rows_at(window, "asNumbers")] == [9, 10]
@@ -429,7 +429,7 @@ def test_a_step_is_replaced_by_one_that_does_the_same_kind_of_thing(strong):
     menu = strong.workbench.menu_for(keep_step.id)
     assert "Replace with" in [a.text() for a in menu.actions()]
     strong.workbench.replace_step(keep_step.id, "sortBy")
-    assert by_name(strong, "sortBy").params == {"column": "y"}  # what both have
+    assert by_name(strong, "sortBy").params == {"field": "y"}  # what both have
 
 
 # -- taking it away ----------------------------------------------------------------
@@ -521,7 +521,7 @@ def test_a_script_is_found_in_what_an_assistant_says():
 def test_a_request_has_what_an_assistant_needs(window):
     text = request_text("Convert ksi to MPa", ["y"], [])
     assert '@register_segment("convert_ksi_to_mpa")' in text
-    assert "these columns: y" in text
+    assert "these fields: y" in text
     assert "Three of them" not in text
     assert '"y": 1' in request_text("x", ["y"], [{"y": 1}])
     window.picker.search.setText("zzzz")
@@ -655,7 +655,7 @@ def test_an_emptied_value_is_named(window, tmp_path):
     path.write_text("y\n1\nslipped\n3\n")
     window.composer.import_script(
         f'INPUT FROM readTable[path="{path}"] '
-        '| asNumbers[columns="y", otherwise="blank"]',
+        '| asNumbers[fields="y", otherwise="blank"]',
         True,
     )
     window.run()

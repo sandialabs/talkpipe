@@ -138,10 +138,11 @@ def source_first(params: Iterable[Param]) -> list[Param]:
     return ordered
 
 
-def _names_columns(param: Param) -> bool:
-    """The parameter says which column, or which part of an item, to read."""
+def _names_fields(param: Param) -> bool:
+    """The parameter says which field, or fields, of an item to read."""
     return param.name in ("field", "field_list") or (
-        param.name != "set_as" and param.description.startswith("The column")
+        param.name != "set_as"
+        and param.description.startswith(("The field", "The column"))
     )
 
 
@@ -493,8 +494,8 @@ class Inspector(QWidget):
             menu = field.add_list("Choose from what it can be")
             for choice in param.choices:
                 menu.addAction(choice, partial(self.set_value, param.name, choice))
-        elif _names_columns(param) and self.node is not None:
-            menu = field.add_list("Choose a column")
+        elif _names_fields(param) and self.node is not None:
+            menu = field.add_list("Choose a field")
             menu.aboutToShow.connect(lambda p=param, m=menu: self._fill_columns(p, m))
             self.lists_of_columns[param.name] = menu
         if param.configured_by in ROLES and not _is_long(param):
@@ -511,7 +512,7 @@ class Inspector(QWidget):
         name, node = param.name, self.node
         columns = self.columns_of(node.id) if node is not None else []
         if not columns:
-            menu.addAction("Run the steps before it once to see the columns")
+            menu.addAction("Run the steps before it once to see the fields")
             menu.actions()[0].setEnabled(False)
             return
         chosen = [c.strip() for c in str(self._value(name) or "").split(",")]

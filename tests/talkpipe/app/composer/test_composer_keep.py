@@ -20,7 +20,7 @@ from talkpipe.app.composer.keep import (
 from talkpipe.app.composer.script import workflow_script
 
 SCRIPT = """INPUT FROM readTable[path="t.csv"]
-| keepWhere[column="y", compare=">", value=1000]
+| keepWhere[field="y", compare=">", value=1000]
 | summarizeBy[by="heat", value="y", stats="count,mean"]
 | print"""
 ROWS = [{"heat": "A", "y": 872}, {"heat": "B", "y": 1105}, {"heat": "B", "y": 1001}]
@@ -78,7 +78,7 @@ def test_the_file_is_the_drawing(line):
     assert (limit.name, limit.param, limit.value) == ("limit", "value", 1000)
     drawn = steps_to_keep(step.workflow, step.workflow.nodes)
     assert workflow_script(step.workflow).text.replace("\n", " ") == (
-        '| keepWhere[column="y", compare=">", value=1000] '
+        '| keepWhere[field="y", compare=">", value=1000] '
         '| summarizeBy[by="heat", value="y", stats="count,mean"]'
     )
     assert write_step("strong", step.about, drawn, step.settings, ROWS[:1]) == text
@@ -127,7 +127,7 @@ def test_what_cannot_be_drawn_says_why(line, old, new, why):
 
 def test_a_kept_step_inside_another_is_imported_from_its_file(line, loaded, tmp_path):
     loaded(kept(line), "strong")
-    workflow = workflow_from_script('| strong[limit=990] | sortBy[column="mean"]')
+    workflow = workflow_from_script('| strong[limit=990] | sortBy[field="mean"]')
     text = write_step("ranked", "", steps_to_keep(workflow, workflow.nodes))
     assert "import strong" in text
     assert "keepWhere" not in text

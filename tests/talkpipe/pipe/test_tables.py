@@ -154,11 +154,11 @@ def test_excel_without_openpyxl_says_what_to_do(tmp_path, monkeypatch):
 
 
 def kept(rows, **how):
-    return [r["y"] for r in keepWhere(column="y", **how)(rows)]
+    return [r["y"] for r in keepWhere(field="y", **how)(rows)]
 
 
 def test_numbers_are_compared_as_numbers_even_when_the_value_is_typed(tensile):
-    keep = keepWhere(column="Yield MPa", compare=">", value="1000")
+    keep = keepWhere(field="Yield MPa", compare=">", value="1000")
     assert [r["Specimen"] for r in keep(rows_of(tensile))] == ["T3"]
 
 
@@ -199,12 +199,12 @@ def test_dates_written_year_first_compare_as_dates():
 
 def test_blanks_left_out_of_a_comparison_are_counted(caplog):
     assert kept([{"y": None}, {"y": 2}], compare=">", value=1) == [2]
-    assert "1 row with no 'y' left out" in caplog.text
+    assert "1 item with no 'y' left out" in caplog.text
 
 
 def test_a_column_that_is_not_there_names_the_ones_that_are():
-    with pytest.raises(ValueError, match=r"no column 'z'.*columns are: y"):
-        list(keepWhere(column="z", value=1)([{"y": 1}]))
+    with pytest.raises(ValueError, match=r"no field 'z'.*fields are: y"):
+        list(keepWhere(field="z", value=1)([{"y": 1}]))
 
 
 def test_what_cannot_be_compared_is_refused():
@@ -220,19 +220,19 @@ def test_what_cannot_be_compared_is_refused():
 def test_as_numbers_stops_at_what_is_not_one_or_leaves_it_empty(caplog):
     rows = [{"y": "872"}, {"y": ""}, {"y": "n/a"}]
     with pytest.raises(ValueError, match="'n/a', which is not a number"):
-        list(asNumbers(columns="y")([dict(r) for r in rows]))
-    out = list(asNumbers(columns="y", otherwise="blank")(rows))
+        list(asNumbers(fields="y")([dict(r) for r in rows]))
+    out = list(asNumbers(fields="y", otherwise="blank")(rows))
     assert [r["y"] for r in out] == [872, None, None]
     assert "'y': 1 not a number and left empty: 'n/a'" in caplog.text
 
 
 def test_sorting_puts_blanks_last_either_way():
     rows = [{"y": v} for v in (2, None, 10, 1)]
-    assert [r["y"] for r in sortBy(column="y")(rows)] == [1, 2, 10, None]
-    down = sortBy(column="y", descending=True)(rows)
+    assert [r["y"] for r in sortBy(field="y")(rows)] == [1, 2, 10, None]
+    down = sortBy(field="y", descending=True)(rows)
     assert [r["y"] for r in down] == [10, 2, 1, None]
     with pytest.raises(ValueError, match="not a number"):
-        list(sortBy(column="y")([{"y": 1}, {"y": "x"}]))
+        list(sortBy(field="y")([{"y": 1}, {"y": "x"}]))
 
 
 def test_an_average_leaves_blanks_out_and_says_how_many(tensile):
@@ -325,15 +325,15 @@ def test_as_rows_takes_a_file_rows_or_a_dataframe(tensile):
 def test_in_chatterlang(tensile):
     script = (
         f'INPUT FROM readTable[path="{tensile}", header_row=5] '
-        '| keepWhere[column="Yield MPa", compare=">=", value=998] '
-        '| sortBy[column="Yield MPa"]'
+        '| keepWhere[field="Yield MPa", compare=">=", value=998] '
+        '| sortBy[field="Yield MPa"]'
     )
     assert [r["Specimen"] for r in compile(script)()] == ["T5", "T3"]
 
 
 def above(data, limit: float = 1000, header_row: int = 1):
     """Rows above a limit."""
-    yield from keepWhere(column="Yield MPa", compare=">", value=limit)(
+    yield from keepWhere(field="Yield MPa", compare=">", value=limit)(
         as_rows(data, header_row)
     )
 
@@ -350,7 +350,7 @@ def test_a_function_of_a_table_as_a_command(tensile, tmp_path, monkeypatch, caps
     with pytest.raises(SystemExit) as stopped:
         rows_command(above)
     assert stopped.value.code == 1
-    assert "Stopped: There is no column 'Yield MPa'" in capsys.readouterr().err
+    assert "Stopped: There is no field 'Yield MPa'" in capsys.readouterr().err
 
 
 def test_a_result_that_is_no_row_is_one_column():
@@ -362,11 +362,11 @@ def test_a_result_that_is_no_row_is_one_column():
 def test_a_number_with_a_comma_is_never_emptied():
     rows = [{"y": "1,012"}]
     with pytest.raises(ValueError, match="Set comma to thousands"):
-        list(asNumbers(columns="y", otherwise="blank")(rows))
-    assert list(asNumbers(columns="y", comma="thousands")([{"y": "1,012"}])) == [
+        list(asNumbers(fields="y", otherwise="blank")(rows))
+    assert list(asNumbers(fields="y", comma="thousands")([{"y": "1,012"}])) == [
         {"y": 1012}
     ]
-    assert list(asNumbers(columns="y", comma="decimal")([{"y": "1,012"}])) == [
+    assert list(asNumbers(fields="y", comma="decimal")([{"y": "1,012"}])) == [
         {"y": 1.012}
     ]
 

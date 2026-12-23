@@ -1,13 +1,14 @@
-"""Steps for tables: rows with named columns, read from a file or made by a pipeline.
+"""Steps for items with named fields, such as the rows of a table.
 
-A row is a dictionary (``{"heat": "A", "yield": 872}``). ``readTable`` makes
-rows of a CSV, TSV, JSON or Excel file, with numbers as numbers and an empty
-cell as ``None``; the segments here keep, sort, summarize and compare them.
+``readTable`` emits each row of a CSV, TSV, JSON or Excel file as an item, a
+dictionary (``{"heat": "A", "yield": 872}``) whose fields are the columns, with
+numbers as numbers and an empty cell as ``None``. The segments here keep, sort,
+summarize and compare items, wherever those come from.
 
 They share one rule: **a result that looks right is right.** Where a number
 is compared or calculated with, text stops the run with a message naming the
-column and the value, a column that is not there stops it with the ones that
-are, and an empty cell is left out and counted, never taken for zero.
+field and the value, a field that is not there stops it with the ones that
+are, and an empty value is left out and counted, never taken for zero.
 Turning text into numbers is a step of its own, ``asNumbers``.
 
 ``as_rows`` lets a function made of these steps take a file, a list of rows or
@@ -110,25 +111,26 @@ def _without_comma(value: Any, comma: str) -> Any:
     return value
 
 
-def cell(row: Any, column: str) -> Any:
-    """The value of ``column`` in a row. Raises ``ValueError``, naming the
-    columns there are, when it has none called that."""
-    if isinstance(row, Mapping) and column in row:  # a name may hold a dot
-        return row[column]
-    value = extract_property(row, column, default=_MISSING)
+def cell(item: Any, field: str) -> Any:
+    """The value of ``field`` in an item. Raises ``ValueError``, naming the
+    fields there are, when it has none called that."""
+    if isinstance(item, Mapping) and field in item:  # a name may hold a dot
+        return item[field]
+    value = extract_property(item, field, default=_MISSING)
     if value is _MISSING:
-        names = columns_of(row)
-        there = f" The columns are: {', '.join(names)}." if names else ""
+        names = columns_of(item)
+        there = f" The fields are: {', '.join(names)}." if names else ""
         if names and any(n.startswith("column ") for n in names):
             there += (
                 " If those are not the column names, header_row says on which line "
                 "of the file they are."
             )
-        raise ValueError(f"There is no column '{column}'.{there}")
+        raise ValueError(f"There is no field '{field}'.{there}")
     return value
 
 
 def columns_of(row: Any) -> list[str]:
+    """The names of an item's fields; none for a plain value."""
     if isinstance(row, Mapping):
         return [str(name) for name in row]
     fields = getattr(type(row), "model_fields", None)
@@ -137,20 +139,20 @@ def columns_of(row: Any) -> list[str]:
     return []
 
 
-def _not_a_number(column: str, value: Any, doing: str) -> ValueError:
-    step = f'a "Read as numbers" step (asNumbers) with columns="{column}"'
+def _not_a_number(field: str, value: Any, doing: str) -> ValueError:
+    step = f'a "Read as numbers" step (asNumbers) with fields="{field}"'
     if has_comma(value):
         return ValueError(
-            f"'{column}' holds text: {value!r}. Put {step} before this one, and "
+            f"'{field}' holds text: {value!r}. Put {step} before this one, and "
             "set its comma to thousands or decimal."
         )
     if to_number(value) is not None:
         return ValueError(
-            f"'{column}' holds text, not numbers: {value!r} would be {doing} as "
+            f"'{field}' holds text, not numbers: {value!r} would be {doing} as "
             f"text, where '872' comes after '1000'. Put {step} before this one."
         )
     return ValueError(
-        f"'{column}' has a value that is not a number: {value!r}, which cannot "
+        f"'{field}' has a value that is not a number: {value!r}, which cannot "
         f"be {doing}. If it is a unit on a line under the column names, set skip "
         "to 1 where the table is opened. To leave such values out, put "
         f'{step} and otherwise="blank" before this one.'
@@ -364,7 +366,7 @@ def readTable(
         int, "How many lines under the column names to leave out, such as units"
     ] = 0,
 ) -> Iterator[dict[str, Any]]:
-    """Read a table from a file, one row at a time, each a dictionary by column name.
+    """Read a table from a file, one item for each row, its fields the columns.
 
     A column that holds only numbers is read as numbers, and an empty cell is
     ``None``. A column with even one entry that is not a number (a unit, a
@@ -381,7 +383,7 @@ def readTable(
     yield from read_table(path, header_row, sheet, skip)
 
 
-# -- keeping and changing rows ---------------------------------------------------
+# -- keeping and changing items --------------------------------------------------
 
 Comparison = Literal[
     "is",
@@ -405,12 +407,12 @@ _ORDER: dict[str, Callable[[Any, Any], bool]] = {
 _COMPARISONS = tuple(Comparison.__args__)  # type: ignore[attr-defined]  # a Literal
 
 
-def _column_io(p: Params) -> IO:
-    return IO((need(p, "column"),), INPUT)
+def _field_io(p: Params) -> IO:
+    return IO((need(p, "field"),), INPUT)
 
 
-def _columns_io(p: Params) -> IO:
-    return IO(need_each(p, "columns"), INPUT)
+def _fields_io(p: Params) -> IO:
+    return IO(need_each(p, "fields"), INPUT)
 
 
 def _alike(one: Any, other: Any) -> bool:
@@ -424,28 +426,28 @@ def _alike(one: Any, other: Any) -> bool:
 
 
 @register_segment("keepWhere")
-@declare_io(_column_io)
+@declare_io(_field_io)
 @segment()
 def keepWhere(
-    rows: Iterable[Any],
-    column: Annotated[str, "The column to look at"],
+    items: Iterable[Any],
+    field: Annotated[str, "The field to look at"],
     compare: Annotated[Comparison, "How to compare it with the value"] = "is",
     value: Annotated[
         str | int | float | None, "What to compare with; not used by is blank"
     ] = None,
 ) -> Iterator[Any]:
-    """Keep the rows whose column compares as asked, and drop the others.
+    """Keep the items whose field compares as asked, and drop the others.
 
     ``compare`` is one of ``is``, ``is not``, ``>``, ``>=``, ``<``, ``<=``,
     ``contains``, ``does not contain``, ``is blank`` and ``is not blank``.
-    Text is compared whatever its case. A row with an empty cell is never more
+    Text is compared whatever its case. An item with an empty value is never more
     or less than anything, so ``>`` and its kin leave it out; how many is
     logged.
 
-    Raises ``ValueError`` when the column is not there, and when text would be
+    Raises ``ValueError`` when the field is not there, and when text would be
     ordered against a number: ``"872" > "1000"`` is true of text.
 
-    Example: ``| keepWhere[column="Yield MPa", compare=">", value=1000]``
+    Example: ``| keepWhere[field="Yield MPa", compare=">", value=1000]``
     """
     how = _SAME_AS.get(compare, compare)
     if how not in _COMPARISONS:
@@ -453,23 +455,23 @@ def keepWhere(
             f"compare is {compare!r}. It can be one of: {', '.join(_COMPARISONS)}."
         )
     if value is None and "blank" not in how:
-        raise ValueError(f"keepWhere '{how}' needs a value to compare {column!r} with.")
+        raise ValueError(f"keepWhere '{how}' needs a value to compare {field!r} with.")
     number = to_number(value)
     # text is ordered as text, which is right for dates written year first
     limit: Any = value if number is None else number
     blanks = 0
-    for row in rows:
-        found = cell(row, column)
+    for item in items:
+        found = cell(item, field)
         blank = is_blank(found)
         if how in _ORDER:
             if blank:
                 blanks += 1
                 continue
             if is_number(limit) and not is_number(found):
-                raise _not_a_number(column, found, "compared")
+                raise _not_a_number(field, found, "compared")
             if is_number(found) and not is_number(limit):
                 raise ValueError(
-                    f"'{column}' holds numbers and the value to compare with is "
+                    f"'{field}' holds numbers and the value to compare with is "
                     f"the text {value!r}."
                 )
             keep = _ORDER[how](found, limit)
@@ -481,24 +483,24 @@ def keepWhere(
         else:
             keep = (not blank and _alike(found, value)) == (how == "is")
         if keep:
-            yield row
+            yield item
     if blanks:
         logger.warning(
-            f"keepWhere: {blanks} row{'s' if blanks > 1 else ''} with no "
-            f"'{column}' left out"
+            f"keepWhere: {blanks} item{'s' if blanks > 1 else ''} with no "
+            f"'{field}' left out"
         )
 
 
 @register_segment("asNumbers")
-@declare_io(_columns_io)
+@declare_io(_fields_io)
 @segment()
 def asNumbers(
-    rows: Iterable[Any],
-    columns: Annotated[str, "The columns to read as numbers, separated by commas"],
+    items: Iterable[Any],
+    fields: Annotated[str, "The fields to read as numbers, separated by commas"],
     otherwise: Annotated[
         Literal["stop", "blank"],
         "What to do with an entry that is not a number: stop the run, or leave "
-        "the cell empty",
+        "the field empty",
     ] = "stop",
     comma: Annotated[
         Literal["ask", "thousands", "decimal"],
@@ -506,24 +508,24 @@ def asNumbers(
         "1.012; with ask such an entry stops the run",
     ] = "ask",
 ) -> Iterator[Any]:
-    """Read text as numbers in the columns named, and pass every row on.
+    """Read text as numbers in the fields named, and pass every item on.
 
     An entry that is not a number stops the run and is named, unless
-    ``otherwise`` is ``blank``: the cell is then emptied, and which were is
-    logged. Empty cells stay empty. A number with a comma always stops the run
+    ``otherwise`` is ``blank``: the field is then emptied, and which were is
+    logged. Empty fields stay empty. A number with a comma always stops the run
     until ``comma`` says what it means, since it is a number.
 
-    Example: ``| asNumbers[columns="Yield MPa,Elongation"]``
+    Example: ``| asNumbers[fields="Yield MPa,Elongation"]``
     """
     if otherwise not in ("stop", "blank"):
         raise ValueError(f"otherwise is {otherwise!r}. It can be stop or blank.")
     if comma not in ("ask", "thousands", "decimal"):
         raise ValueError(f"comma is {comma!r}. It can be ask, thousands or decimal.")
-    names = _names(columns)
+    names = _names(fields)
     emptied: dict[str, list[str]] = {}
-    for row in rows:
+    for item in items:
         for name in names:
-            found = cell(row, name)
+            found = cell(item, name)
             text = _without_comma(found, comma)
             number = None if is_blank(found) else to_number(text)
             if number is None and not is_blank(found):
@@ -536,14 +538,14 @@ def asNumbers(
                 if otherwise == "stop":
                     raise ValueError(
                         f"'{name}' has {found!r}, which is not a number. Set "
-                        "otherwise to blank to leave such cells empty."
+                        "otherwise to blank to leave such fields empty."
                     )
                 emptied.setdefault(name, []).append(str(found))
-            if isinstance(row, dict):
-                row[name] = number
+            if isinstance(item, dict):
+                item[name] = number
             else:
-                setattr(row, name, number)
-        yield row
+                setattr(item, name, number)
+        yield item
     for name, entries in emptied.items():
         some = ", ".join(repr(e[:40]) for e in dict.fromkeys(entries[:5]))
         more = " and more" if len(entries) > 5 else ""
@@ -553,33 +555,33 @@ def asNumbers(
 
 
 @register_segment("sortBy")
-@declare_io(_column_io)
+@declare_io(_field_io)
 @segment()
 def sortBy(
-    rows: Iterable[Any],
-    column: Annotated[str, "The column to sort by"],
+    items: Iterable[Any],
+    field: Annotated[str, "The field to sort by"],
     descending: Annotated[bool, "The largest first"] = False,
 ) -> Iterator[Any]:
-    """Sort the rows by a column, once all of them have arrived.
+    """Sort the items by a field, once all of them have arrived.
 
-    Rows with an empty cell come last, either way. Raises ``ValueError`` when
-    the column holds both numbers and text.
+    Items with an empty value come last, either way. Raises ``ValueError`` when
+    the field holds both numbers and text.
     """
     full: list[tuple[Any, Any]] = []
     empty = []
-    for row in rows:
-        found = cell(row, column)
+    for item in items:
+        found = cell(item, field)
         if is_blank(found):
-            empty.append(row)
+            empty.append(item)
         else:
-            full.append((found, row))
+            full.append((found, item))
     numbers = sum(is_number(found) for found, _ in full)
     if 0 < numbers < len(full):
         raise _not_a_number(
-            column, next(f for f, _ in full if not is_number(f)), "sorted"
+            field, next(f for f, _ in full if not is_number(f)), "sorted"
         )
     full.sort(key=lambda pair: pair[0], reverse=descending)
-    yield from (row for _, row in full)
+    yield from (item for _, item in full)
     yield from empty
 
 
@@ -616,22 +618,24 @@ _ROW = as_type(dict[str, Any])
 @declare_io(_summary_io)
 @segment()
 def summarizeBy(
-    rows: Iterable[Any],
+    items: Iterable[Any],
     by: Annotated[
-        str, "The column to group by, or several separated by commas; empty: all rows"
+        str, "The field to group by, or several separated by commas; empty: all items"
     ] = "",
-    value: Annotated[str, "The column of numbers to summarize; empty: count rows"] = "",
+    value: Annotated[
+        str, "The field with the numbers to summarize; empty: count items"
+    ] = "",
     stats: Annotated[
         str,
         "What to work out, separated by commas: count, sum, mean, median, min, "
         "max, sd (sample), p95 (nearest rank)",
     ] = "count,mean,min,max",
 ) -> Iterator[dict[str, Any]]:
-    """Count, average and the like, one row for each group.
+    """Count, average and the like, one item for each group.
 
-    ``count`` is how many numbers went into the result. An empty cell is left
+    ``count`` is how many numbers went into the result. An empty value is left
     out, never taken for zero, and ``blanks`` says how many were. Groups come
-    in the order they were first seen; without ``by`` there is one, of all rows.
+    in the order they were first seen; without ``by`` there is one, of all items.
 
     Raises ``ValueError`` when ``value`` holds text.
 
@@ -646,10 +650,10 @@ def summarizeBy(
         )
     numbers: dict[tuple[Any, ...], list[Any]] = {}
     blanks: Counter[tuple[Any, ...]] = Counter()
-    for row in rows:
-        key = tuple(cell(row, name) for name in groups)
+    for item in items:
+        key = tuple(cell(item, name) for name in groups)
         kept = numbers.setdefault(key, [])
-        found = cell(row, value) if value else 1
+        found = cell(item, value) if value else 1
         if is_blank(found):
             blanks[key] += 1
         elif is_number(found):
@@ -680,28 +684,28 @@ def answers_agree(one: Any, other: Any) -> bool:
 @declare_io(lambda p: IO((*need_each(p, "answer"), *need_each(p, "given")), _ROW))
 @segment()
 def compareAnswers(
-    rows: Iterable[Any],
-    answer: Annotated[str, "The column with the right answer"],
-    given: Annotated[str, "The column to check, or several separated by commas"],
+    items: Iterable[Any],
+    answer: Annotated[str, "The field with the right answer"],
+    given: Annotated[str, "The field to check, or several separated by commas"],
 ) -> Iterator[dict[str, Any]]:
-    """How many answers are right, one row for each column checked.
+    """How many answers are right, one item for each field checked.
 
-    The last row is what always giving the most common answer would get: a
-    result to beat before believing any other. Rows without a right answer are
-    left out; a row with nothing given counts as wrong.
+    The last item is what always giving the most common answer would get: a
+    result to beat before believing any other. Items without a right answer are
+    left out; one with nothing given counts as wrong.
 
     Example: ``| compareAnswers[answer="label", given="by_model,by_rule"]``
     """
     names = _names(given)
     right: Counter[str] = Counter()
     truths: Counter[str] = Counter()
-    for row in rows:
-        truth = cell(row, answer)
+    for item in items:
+        truth = cell(item, answer)
         if is_blank(truth):
             continue
         truths[" ".join(str(truth).split())] += 1
         for name in names:
-            right[name] += answers_agree(cell(row, name), truth)
+            right[name] += answers_agree(cell(item, name), truth)
     total = truths.total()
     if not total:
         return

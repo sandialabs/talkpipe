@@ -10,7 +10,7 @@ is opened::
     def strong_specimens(items, limit: Annotated[float, "…"] = 1000):
         \"\"\"Specimens above the limit, averaged by heat treatment.\"\"\"
         steps = (
-            keepWhere(column="Yield MPa", compare=">", value=limit)
+            keepWhere(field="Yield MPa", compare=">", value=limit)
             | summarizeBy(by="Heat treatment", value="Yield MPa")
         )
         yield from steps(items)

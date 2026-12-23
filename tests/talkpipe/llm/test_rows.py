@@ -46,7 +46,7 @@ def test_a_label_is_one_of_those_given_or_none(scripted, caplog):
     rows = [{"text": t, "answer": "secret"} for t in ("a", "b", "c")]
     out = list(Classify(field="text", labels="billing, bug", **MODEL)(rows))
     assert [r["label"] for r in out] == ["bug", None, "billing"]
-    assert "1 rows got none of the labels" in caplog.text
+    assert "1 items got none of the labels" in caplog.text
     # only the column named is sent, and nothing is remembered between rows
     assert scripted.asked == ["a", "b", "c"]
     assert scripted.made["multi_turn"] is False
@@ -71,7 +71,7 @@ def test_one_label_is_not_a_choice():
 
 
 def test_a_missing_column_stops_the_run(scripted):
-    with pytest.raises(ValueError, match="no column 'body'"):
+    with pytest.raises(ValueError, match="no field 'body'"):
         list(Classify(field="body", labels="a,b", **MODEL)([{"t": "x"}]))
 
 

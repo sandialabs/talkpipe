@@ -840,8 +840,8 @@ class Workbench:
         for near in (after, following):
             there = workflow.nodes.get(near or "")
             if there is not None and there.name == "asNumbers":
-                named = f"{there.params.get('columns', '')},{column}".strip(",")
-                there.params["columns"] = named
+                named = f"{there.params.get('fields', '')},{column}".strip(",")
+                there.params["fields"] = named
                 window._shown_node = None
                 window._on_workflow_changed()
                 window.scene.select(there.id)
@@ -849,7 +849,7 @@ class Workbench:
         added = window.scene.add_component(
             "segment", "asNumbers", after=after, before=None if after else node.id
         )
-        added.params["columns"] = column
+        added.params["fields"] = column
         window._shown_node = None
         window._on_workflow_changed()
         window._say("Added a step that reads it as numbers. Press ▶ Run.")
@@ -1442,7 +1442,7 @@ def request_text(wanted: str, columns: list[str], rows: list[dict[str, Any]]) ->
         "@segment()",
         f"def {name}(",
         "    items: Iterable[Any],",
-        '    column: Annotated[str, "What this setting means"] = "",',
+        '    field: Annotated[str, "What this setting means"] = "",',
         ") -> Iterator[Any]:",
         '    """One sentence saying what it does."""',
         "    for item in items:",
@@ -1450,21 +1450,21 @@ def request_text(wanted: str, columns: list[str], rows: list[dict[str, Any]]) ->
         "",
         "Rules:",
         (
-            "- Each item is a row: a dict from column name to value. An empty cell is "
-            "None. Do not change the row you are given; yield a new dict."
+            "- Each item is a dict from field name to value. An empty value is "
+            "None. Do not change the item you are given; yield a new dict."
         ),
         (
             "- Everything that could differ next time is a parameter with a type, a "
-            "default and a description. No file names or column names in the code."
+            "default and a description. No file names or field names in the code."
         ),
         (
-            "- If a column is missing or holds the wrong kind of value, raise "
-            "ValueError saying which column and which value. Do not skip rows silently."
+            "- If a field is missing or holds the wrong kind of value, raise "
+            "ValueError saying which field and which value. Do not skip items silently."
         ),
         "- One step does one thing. If it needs two, write two segments.",
     ]
     if columns:
-        said += ["", f"The rows have these columns: {', '.join(columns)}"]
+        said += ["", f"The items have these fields: {', '.join(columns)}"]
     if numbers := numbers_as_text(rows):
         said.append(f"Numbers written as text: {', '.join(numbers)}")
     if rows:

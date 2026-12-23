@@ -35,7 +35,7 @@ This page is the reference. The reasons behind the design are in
    the first line are found by one of them, so the next file may have a line
    more above them.
 2. **Add steps.** The component list is grouped by purpose and searched in
-   everyday words. *▾* beside a parameter offers the columns there are.
+   everyday words. *▾* beside a parameter offers the fields there are.
 3. **Run and look.** The **Rows** tab shows the selected step's rows *Before*
    and *After*. Rows from before a change are marked as such. *Run from This
    Step* (F8) reuses the rows before it, and *Try 20 Rows* takes the same
@@ -55,7 +55,7 @@ This page is the reference. The reasons behind the design are in
 
 A step no component covers can be written with an AI assistant: *Ask an AI
 assistant for it…*, shown under the search box when nothing is found, copies a
-request with the columns there are, the steps that exist and the form an
+request with the fields there are, the steps that exist and the form an
 answer must have. **Paste Script** takes the script out of an assistant's
 answer, with or without the talk around it.
 
@@ -80,7 +80,7 @@ def strong_specimens(
 ) -> Iterator[dict[str, Any]]:
     """Mean yield of the strong specimens, by heat treatment."""
     steps = (
-        keepWhere(column="Yield MPa", compare=">", value=limit)
+        keepWhere(field="Yield MPa", compare=">", value=limit)
         | summarizeBy(by="Heat treatment", value="Yield MPa")
     )
     yield from steps(items)

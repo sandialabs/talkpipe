@@ -78,11 +78,11 @@ from talkpipe import register_segment, segment
 @segment()
 def {name}(
     items: Iterable[Any],
-    column: Annotated[str, "The column to work on"] = "",
+    field: Annotated[str, "The field to work on"] = "",
 ) -> Iterator[Any]:
     """{about}."""
     for item in items:
-        # item is a row: a dict from column name to value
+        # item is a dict from field name to value
         yield item
 '''
 

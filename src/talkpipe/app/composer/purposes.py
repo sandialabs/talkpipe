@@ -141,10 +141,10 @@ def title_of(name: str, kind: str = "segment") -> str:
 
 #: What a card says about its settings, where that reads better than a list.
 _SAID = {
-    "keepWhere": "{column} {compare} {value}",
+    "keepWhere": "{field} {compare} {value}",
     "summarizeBy": "{value} by {by}",
-    "sortBy": "by {column}",
-    "asNumbers": "{columns}",
+    "sortBy": "by {field}",
+    "asNumbers": "{fields}",
     "classify": "{field}: {labels}",
     "findInText": "{find}",
     "compareAnswers": "{given} against {answer}",

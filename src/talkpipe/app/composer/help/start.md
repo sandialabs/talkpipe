@@ -26,5 +26,5 @@ a language model.
 - New to TalkPipe itself: [TalkPipe in brief](topic:talkpipe) and
   [Items and fields](topic:data).
 - No step does what you want: *Ask an AI assistant for it…* under the
-  search box copies a request with your column names in it.
+  search box copies a request with your field names in it.
 - Steps that ask a language model: [Models and settings](topic:models).

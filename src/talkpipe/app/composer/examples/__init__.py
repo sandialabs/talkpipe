@@ -27,7 +27,7 @@ EXAMPLES = (
         "A test machine's CSV, with its own lines above the table and a specimen "
         "that was never measured. No language model.",
         """INPUT FROM readTable[path="{file}", header_row=5]
-| keepWhere[column="Elongation %", compare=">=", value=8]
+| keepWhere[field="Elongation %", compare=">=", value=8]
 | summarizeBy[by="Heat treatment", value="Yield MPa"]""",
         "tensile.csv",
     ),

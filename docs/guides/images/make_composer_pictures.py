@@ -74,7 +74,7 @@ def main() -> None:
     keep = composer.add_step(
         "keepWhere",
         after=table,
-        params={"column": "Yield MPa", "compare": ">", "value": 850},
+        params={"field": "Yield MPa", "compare": ">", "value": 850},
     )
     composer.add_step(
         "summarizeBy",

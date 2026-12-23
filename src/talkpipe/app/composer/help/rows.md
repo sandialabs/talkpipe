@@ -1,7 +1,8 @@
 # Rows and checking
 
 Each run keeps the rows at every step. Click a step and look at **Rows**
-under the canvas.
+under the canvas. A row is an *item* and a column is a *field* in the
+steps' settings and messages.
 
 - **Before** is what the step was given, **After** what it passed on. The
   card shows how many rows left it.
@@ -35,5 +36,5 @@ to fit those rows. Hold some back for a last check.
 ## What stops a run
 
 *Open a table*, *Keep rows where…* and *Average by group* stop rather than
-guess: a column that is not there, a word among numbers. Empty cells are left
+guess: a field that is not there, a word among numbers. Empty cells are left
 out and counted in a column of their own, `blanks`.

@@ -1,4 +1,4 @@
-"""Language-model steps for rows and documents, where each answer can be checked.
+"""Language-model steps for items and documents, where each answer can be checked.
 
 ``classify`` gives one of the labels it is allowed, or none. ``findInText``
 answers with the sentence it relied on and says what is not in the text.
@@ -39,15 +39,15 @@ _FIGURE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 @register_segment("classify")
 @declare_check(check_prompt_model, depends_on=("model", "source"))
 class Classify(LLMPrompt):
-    """Have a language model put each row under one of the labels you give.
+    """Have a language model put each item under one of the labels you give.
 
     The answer is always one of ``labels``, spelled as you spelled it, or
-    ``None`` when the model says none of them applies. Each row is read on its
-    own: the model does not remember the rows before it, so their order does not
-    matter. Only ``field`` is sent to the model, so a column that holds the right
-    answer stays out of it unless you name that column.
+    ``None`` when the model says none of them applies. Each item is read on its
+    own: the model does not remember the ones before it, so their order does not
+    matter. Only ``field`` is sent to the model, so a field that holds the right
+    answer stays out of it unless you name that field.
 
-    Check the result against rows whose answer you know (``compareAnswers``)
+    Check the result against items whose answer you know (``compareAnswers``)
     before relying on it.
 
     Example: ``| classify[field="text", labels="billing,bug,access"]``
@@ -55,9 +55,9 @@ class Classify(LLMPrompt):
 
     def __init__(
         self,
-        field: Annotated[str, "The column to read"],
+        field: Annotated[str, "The field to read"],
         labels: Annotated[str, "The labels allowed, separated by commas"],
-        set_as: Annotated[str, "The column to put the label in"] = "label",
+        set_as: Annotated[str, "The field to put the label in"] = "label",
         instructions: Annotated[
             str, "What the labels mean, and anything else the model should know"
         ] = "",
@@ -109,7 +109,7 @@ class Classify(LLMPrompt):
             text = cell(item, str(self.field))
             if str(self.set_as) in columns_of(item):
                 raise ValueError(
-                    f"There is already a column '{self.set_as}', which the answers "
+                    f"There is already a field '{self.set_as}', which the answers "
                     "would replace. Set set_as to another name."
                 )
             label = None
@@ -119,7 +119,7 @@ class Classify(LLMPrompt):
             assign_property(item, str(self.set_as), label)
             yield item
         if unlabelled:
-            logger.warning(f"classify: {unlabelled} rows got none of the labels")
+            logger.warning(f"classify: {unlabelled} items got none of the labels")
 
 
 class _Found(BaseModel):
@@ -150,7 +150,7 @@ def doubts(answer: str, sentence: str, text: str) -> str:
 class FindInText(LLMPrompt):
     """Have a language model find facts in each document, and say where it found them.
 
-    Each document gives one row: its ``source`` when it has one; for each thing
+    Each document gives one item: its ``source`` when it has one; for each thing
     asked for, the answer and, beside it, the sentence of the text it relies on;
     and ``check``, which says what does not hold up: a number that is nowhere in
     the text, or a sentence that is not. Something the text does not say is
@@ -165,7 +165,7 @@ class FindInText(LLMPrompt):
     def __init__(
         self,
         find: Annotated[str, "What to find, separated by commas"],
-        field: Annotated[str, "The part that holds the text"] = "content",
+        field: Annotated[str, "The field that holds the text"] = "content",
         instructions: Annotated[str, "Anything else the model should know"] = "",
         model: Annotated[
             str | None, "The name of the model", ConfiguredBy(TALKPIPE_MODEL_NAME)
