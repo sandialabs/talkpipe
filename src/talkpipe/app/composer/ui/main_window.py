@@ -706,6 +706,7 @@ class MainWindow(QMainWindow):
             ("A Table (CSV or Excel)…", "table"),
             ("A Folder of Papers or Reports…", "folder"),
             ("Text…", "text"),
+            ("Lines Typed While It Runs", "prompt"),
             ("Something Sent to Me…", "file"),
         ):
             self.data_menu.addAction(

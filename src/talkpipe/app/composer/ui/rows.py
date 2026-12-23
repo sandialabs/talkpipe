@@ -1,5 +1,4 @@
-"""The rows at the selected step: before it, after it, and checked against
-the answers already known."""
+"""The rows at the selected step: before it and after it."""
 
 from __future__ import annotations
 
@@ -18,7 +17,6 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QHBoxLayout,
@@ -33,14 +31,10 @@ from PySide6.QtWidgets import (
 
 from talkpipe.app.composer.rows import (
     Row,
-    Score,
     StepRows,
     emptied,
     how_many,
-    likely_answers,
     numbers_as_text,
-    rivals,
-    score,
     some_not_numbers,
 )
 from talkpipe.app.composer.ui import theme
@@ -53,7 +47,6 @@ NOT_RUN = (
 _Index = QModelIndex | QPersistentModelIndex
 _NOTHING = QModelIndex()
 _BLANK = QColor("#fff4d6")
-_WRONG = QColor("#fdecec")
 
 
 class _Table(QAbstractTableModel):
@@ -64,32 +57,26 @@ class _Table(QAbstractTableModel):
         super().__init__()
         self.rows: Sequence[Row] = ()
         self.columns: list[str] = []
-        #: Which of the rows is shown where; and the cells to mark as wrong.
-        self.at: Sequence[int] = ()
-        self.wrong: tuple[str, frozenset[int]] = ("", frozenset())
         self.new: frozenset[str] = frozenset()
 
     def show(
         self,
         rows: Sequence[Row],
         new: Iterable[str] = (),
-        at: Sequence[int] | None = None,
-        wrong: tuple[str, frozenset[int]] = ("", frozenset()),
     ) -> None:
         self.beginResetModel()
         self.rows, self.columns = rows, result_columns(rows)
-        self.at = range(len(rows)) if at is None else at
-        self.new, self.wrong = frozenset(new), wrong
+        self.new = frozenset(new)
         self.endResetModel()
 
     def rowCount(self, parent: _Index = _NOTHING) -> int:
-        return 0 if parent.isValid() else len(self.at)
+        return 0 if parent.isValid() else len(self.rows)
 
     def columnCount(self, parent: _Index = _NOTHING) -> int:
         return 0 if parent.isValid() else len(self.columns)
 
     def value(self, index: _Index) -> Any:
-        return self.rows[self.at[index.row()]].get(self.columns[index.column()])
+        return self.rows[index.row()].get(self.columns[index.column()])
 
     def data(self, index: _Index, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         value = self.value(index)
@@ -102,9 +89,6 @@ class _Table(QAbstractTableModel):
         if role == Qt.ItemDataRole.TextAlignmentRole and not isinstance(value, str):
             return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         if role == Qt.ItemDataRole.BackgroundRole:
-            column, rows = self.wrong
-            if self.columns[index.column()] == column and self.at[index.row()] in rows:
-                return _WRONG
             return _BLANK if value is None else None
         if role == Qt.ItemDataRole.ToolTipRole:
             if value is None:
@@ -124,7 +108,7 @@ class _Table(QAbstractTableModel):
     ) -> Any:
         if orientation == Qt.Orientation.Vertical:
             if role == Qt.ItemDataRole.DisplayRole:
-                return self.at[section] + 1
+                return section + 1
             return None
         name = self.columns[section]
         if role == Qt.ItemDataRole.DisplayRole:
@@ -154,7 +138,7 @@ class RowsTable(QTableView):
         name = self.table.columns[index.column()]
         dialog = QDialog(self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.setWindowTitle(f"{name}, item {self.table.at[index.row()] + 1}")
+        dialog.setWindowTitle(f"{name}, item {index.row() + 1}")
         value = self.table.value(index)
         text = QPlainTextEdit("" if value is None else str(value))
         text.setReadOnly(True)
@@ -167,151 +151,8 @@ class RowsTable(QTableView):
         dialog.open()
 
 
-class CheckView(QWidget):
-    """How many answers are right, and which are not."""
-
-    #: The column with the right answers was chosen ("" for none).
-    answer_chosen = Signal(str)
-    #: The column to compare with them was chosen.
-    given_chosen = Signal(str)
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.answer = QComboBox()
-        self.given = QComboBox()
-        for box in (self.answer, self.given):
-            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-            box.setMinimumContentsLength(12)
-        self.answer.activated.connect(self._chosen)
-        self.given.activated.connect(self._given_chosen)
-        self.result = QLabel()
-        self.result.setObjectName("title")
-        self.about = QLabel()
-        self.about.setWordWrap(True)
-        self.table = RowsTable()
-        choose = QHBoxLayout()
-        choose.addWidget(QLabel("The right answer is in"))
-        choose.addWidget(self.answer)
-        choose.addWidget(QLabel("and the answer to check is in"))
-        choose.addWidget(self.given)
-        choose.addStretch(1)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(choose)
-        layout.addWidget(self.result)
-        layout.addWidget(self.about)
-        layout.addWidget(self.table, 1)
-        self._rows: Sequence[Row] = ()
-        self.score: Score | None = None
-        #: Scores of the earlier runs of this session, the latest last.
-        self.earlier: list[tuple[str, Score]] = []
-        #: The column compared the last time at this step; "" for none yet.
-        self.wanted = ""
-        #: A model ran without the known answers being kept from it.
-        self.unguarded = False
-        #: That could not be made certain in the last run.
-        self.unfollowed = False
-
-    def show_rows(self, rows: Sequence[Row], answer: str, new: Sequence[str]) -> None:
-        """Offer the rows' columns: ``new`` are the ones the step made, which
-        is where an answer to check is most likely to be."""
-        names = [n for n in result_columns(rows) if n != answer]
-        self.answer.clear()
-        self.answer.addItem("choose a field…", "")
-        for name in likely_answers(rows):
-            if name not in new:
-                self.answer.addItem(name, name)
-        if answer and self.answer.findData(answer) < 0:
-            self.answer.addItem(answer, answer)
-        self.answer.setCurrentIndex(max(self.answer.findData(answer), 0))
-        self.given.clear()
-        self.given.addItem("choose a field…", "")
-        for name in names:
-            self.given.addItem(name, name)
-        made = next((n for n in new if n in names), "")
-        wanted = self.wanted if self.wanted in names else made
-        self.given.setCurrentIndex(max(self.given.findData(wanted), 0))
-        self._rows = rows
-        self._show()
-
-    def _chosen(self, _index: int) -> None:
-        self.answer_chosen.emit(self.answer.currentData() or "")
-
-    def _given_chosen(self, _index: int) -> None:
-        self._show()
-        self.given_chosen.emit(self.given.currentData() or "")
-
-    def _show(self) -> None:
-        answer = self.answer.currentData() or ""
-        given = self.given.currentData() or ""
-        self.given.setEnabled(bool(answer))
-        self.score = score(self._rows, answer, given) if answer and given else None
-        self.table.setVisible(self.score is not None)
-        if self.score is None:
-            self.result.setText("")
-            self.about.setText(
-                "Do some of your items already have the right answer? Choose that "
-                "field to see how many this step gets right. Label twenty or "
-                "thirty by hand if you have none: a result nobody has checked "
-                "only looks right."
-                if not answer
-                else f"'{answer}' is empty in every item."
-                if given
-                else "Now choose the field with the answers to compare."
-            )
-            return
-        found = self.score
-        self.result.setText(f"{found.text}.  {found.guess_text}")
-        said = []
-        if self.unguarded:
-            said.append(
-                f"It was not checked whether a model was shown '{answer}': a step "
-                "before it may do more than work on the items, so it was not tried "
-                "out first."
-                if self.unfollowed
-                else "Run again: only then is it certain that no model was shown "
-                f"'{answer}'."
-            )
-        if found.of < found.rows:
-            said.append(
-                f"{how_many(found.rows - found.of)} without a known answer left out."
-            )
-        if found.right <= found.guessing:
-            said.append("This is no better than always giving the same answer.")
-        if found.of < 30:
-            said.append("With this few items, one or two either way is chance.")
-        others = rivals(self._rows, answer, given)[:3]
-        said += [
-            f"On the same items, '{other.column}': {other.text}." for other in others
-        ]
-        if self.earlier:
-            told = []
-            for label, s in self.earlier[-4:]:
-                changed = found.against(s)
-                told.append(
-                    f"{label}, '{s.column}': {s.text}"
-                    + (f" ({changed})" if changed else "")
-                )
-            said.append("Earlier: " + "; ".join(told) + ".")
-        said.append(
-            f"The {how_many(len(found.wrong))} it got wrong:"
-            if found.wrong
-            else "Every one is right. Check that the answer could not reach it."
-        )
-        self.about.setText(" ".join(said))
-        first = [n for n in (answer, given) if n]
-        self.table.show_rows(
-            [
-                {**{n: row.get(n) for n in first}, **row} if at in found.wrong else row
-                for at, row in enumerate(self._rows)
-            ],
-            at=found.wrong,
-            wrong=(given, frozenset(found.wrong)),
-        )
-
-
 class RowsPane(QWidget):
-    """Before, After and Check for the selected step."""
+    """Before and After for the selected step."""
 
     #: Numbers written as text were asked to be read as numbers: the column.
     numbers_wanted = Signal(str)
@@ -332,7 +173,6 @@ class RowsPane(QWidget):
         for name, tip in (
             ("Before", "The items this step was given"),
             ("After", "The items this step passed on"),
-            ("Check", "Compare its answers with ones you know are right"),
         ):
             button = QPushButton(name)
             button.setCheckable(True)
@@ -362,12 +202,11 @@ class RowsPane(QWidget):
         noted.addWidget(self.fix)
         self.before = RowsTable()
         self.after = RowsTable()
-        self.check = CheckView()
         self.empty = QLabel(NOT_RUN)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty.setWordWrap(True)
         self.pages = QStackedWidget()
-        for page in (self.empty, self.before, self.after, self.check):
+        for page in (self.empty, self.before, self.after):
             self.pages.addWidget(page)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
@@ -395,14 +234,12 @@ class RowsPane(QWidget):
         title: str,
         came_in: StepRows | None,
         came_out: StepRows | None,
-        answer: str = "",
         can_restart: str = "",
         sample: str = "",
     ) -> None:
-        """Show a step's rows. ``answer`` is the column with the right
-        answers, ``can_restart`` why a run cannot start here, ``sample`` what
-        to say when the run was of some of the rows only."""
-        self._given = (title, came_in, came_out, answer, can_restart, sample)
+        """Show a step's rows. ``can_restart`` is why a run cannot start
+        here, ``sample`` what to say when the run was of some of the rows only."""
+        self._given = (title, came_in, came_out, can_restart, sample)
         self._show(*self._given)
 
     def _show(
@@ -410,7 +247,6 @@ class RowsPane(QWidget):
         title: str,
         came_in: StepRows | None,
         came_out: StepRows | None,
-        answer: str,
         can_restart: str,
         sample: str,
     ) -> None:
@@ -443,10 +279,6 @@ class RowsPane(QWidget):
         new = [n for n in now if old is not None and n not in old]
         if came_out is not None and came_out.failed:
             self._warn(f"This step stopped: {came_out.failed}", bad=True)
-        if self.view == "Check" and came_out is not None and not came_out.failed:
-            self.check.show_rows(came_out.rows, answer, new)
-            self.pages.setCurrentWidget(self.check)
-            return
         shown = came_in if self.view == "Before" else came_out
         if shown is None or not shown.count:
             why = "The first step has nothing before it."

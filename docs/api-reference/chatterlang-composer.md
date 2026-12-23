@@ -27,9 +27,9 @@ This page is the reference. The reasons behind the design are in
 
 1. **Open data.** *Open data* on the toolbar, or a button on the empty
    canvas, takes a table (CSV, TSV, JSON, JSON lines, and Excel when
-   `openpyxl` is installed), a folder of documents, text you paste, a step
-   someone sent, a script, or an example. A table is shown first as it was
-   read: the row that holds the column names (lines above it are common in
+   `openpyxl` is installed), a folder of documents, text you paste, lines
+   you type while it runs (the `prompt` source), a step someone sent, a
+   script, or an example. A table is shown first as it was read: the row that holds the column names (lines above it are common in
    files from instruments), a line of units under them, which can be left out,
    which columns are numbers, which have empty cells. Each row becomes an
    item, and each column a field. Names that are not on
@@ -41,14 +41,10 @@ This page is the reference. The reasons behind the design are in
    and *After*. Items from before a change are marked as such. *Run from This
    Step* (F8) reuses the items before it, and *Try 20 Items* takes the same
    random twenty each time. A run that would mislead does not start: a
-   required setting is missing, a filter compares text with a number, a model
-   would be shown the field with the right answer.
-4. **Check a model.** *Check* compares a field of answers with one that is
-   known to be right, says how many are right and how many the most common
-   answer alone would get, how other fields with answers do on the same
-   items, and lists the wrong items. Counts of earlier runs stay, with the
-   field and what changed since. Steps of your own are looked into as well,
-   so a model inside one is not shown the answer either.
+   required setting is missing, or a filter compares text with a number.
+4. **Measure a model.** When a field holds answers known to be right, the step
+   *Compare with known answers* (`compareAnswers`) after the model's counts how
+   many agree, and how many the most common answer alone would get.
 5. **Keep steps.** *Keep as a Step…* (Ctrl+K) makes one step of several. See
    [Steps of your own](#steps-of-your-own).
 6. **Use it.** *Use It…* (Ctrl+E) takes the analytic out of the composer. See
@@ -94,8 +90,7 @@ ordinary registered segment, the same file serves the composer, a script
 (`--load-module`), another Python program (`import`) and an assistant that
 looks for components with `talkpipe.catalog`.
 
-*Checked* results are kept in the file too, with the data, the model and the
-date, and stop applying when the steps are changed. Saving a changed step
+Saving a changed step
 names the analyses open here that use it, and offers a new name instead, so
 an older analysis can stay as it was. *Replace with* on a card's menu lists
 steps that take and give the same kind of item; settings of the same name are

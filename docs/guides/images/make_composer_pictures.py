@@ -110,12 +110,11 @@ def main() -> None:
 
     if args.model:
         bench.open_example(len(examples.EXAMPLES) - 1)
-        node = window.workflow.chains()[0][-1]
+        node, compared = window.workflow.chains()[0][1:]
         composer.set_params(node.id, {"model": args.model, "source": args.source})
         run()
-        window.scene.select(node.id)
-        bench.pane.show_view("Check")
-        picture(window, "composer-6-check.png")
+        window.scene.select(compared.id)
+        picture(window, "composer-6-compare.png")
     window.close()
 
 

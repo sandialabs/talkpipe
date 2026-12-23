@@ -9,7 +9,6 @@ then ``)`` on a line of its own.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -157,39 +156,6 @@ _ORDERED = frozenset(["gt", "gte", "lt", "lte"])
 #: Sources that end, so a sample can be taken from the whole of what they emit.
 _ENDS = frozenset(
     ["readTable", "readDocuments", "readcsv", "readtsv", "readjsonl", "echo", "range"]
-)
-#: Steps left out when the way of an answer is followed: they only show or
-#: save what passes.
-_BESIDE = frozenset(
-    [
-        "print",
-        "diagPrint",
-        "showTable",
-        "showImage",
-        "showGauge",
-        "showProgress",
-        "progressTicks",
-        "log",
-        "writeCsv",
-        "writeString",
-        "writePickle",
-        "saveAs",
-        "sleep",
-    ]
-)
-
-#: Steps that only work on the items they are given (or read a file), so that
-#: running them once more changes nothing. The way of an answer is followed
-#: through these alone: any other step might save, send or delete.
-_HARMLESS = frozenset(
-    [
-        *["keepWhere", "sortBy", "asNumbers", "summarizeBy", "firstN", "everyN"],
-        *["isTrue", "isFalse", "isIn", "isNotIn", "eq", "neq", "gt", "gte", "lt"],
-        *["lte", "toDict", "fillNull", "set", "setAs", "copy", "deepCopy", "cast"],
-        *["concat", "formatItem", "fillTemplate", "regexReplace", "htmlToText"],
-        *["splitText", "stripBase64", "longestStr", "slice", "scale", "flatten"],
-        *["extractProperty", "lambda", "lambdaFilter", "readFile"],
-    ]
 )
 
 
@@ -387,41 +353,6 @@ def script_from(workflow: Workflow, node_id: str) -> Script:
         f'INPUT FROM composerKept[step="{workflow.feeder_of(node_id)}"] | ',
     )
     return writer.done()
-
-
-def probe_script(
-    workflow: Workflow, model_step: str, answer: str, own: Collection[str] = ()
-) -> str:
-    """A script that raises ``watch.AnswerReachesModel`` when the text that
-    ``model_step`` sends its model holds the value of the column ``answer``.
-
-    It follows a few rows through the steps before the model with a mark in
-    place of the answer. Empty when the rows do not come from a file that can
-    be read twice, another path than a straight line leads there, or a step on
-    the way may do more than work on its items: ``own`` are the names that
-    module files define, whose code is not known.
-    """
-    run, head = _run_to(workflow, model_step, include=False)
-    steps = [entry for entry in run if isinstance(entry, Node)]
-    if head.name not in _ENDS or len(steps) != len(run) or not steps:
-        return ""
-    if any(n.kind in ("fork", "variable") for n in steps):
-        return ""
-    way = [n for n in steps[1:] if n.name not in _BESIDE]
-    if any(n.name not in _HARMLESS for n in way) or any(n.name in own for n in steps):
-        return ""
-    node = workflow.nodes[model_step]
-    parts = [
-        node_text(head),
-        "composerSample[n=5, anywhere=False]",
-        f"composerMark[column={format_value(answer)}]",
-        *(node_text(n) for n in way),
-    ]
-    given = {"step": node.name, "column": answer}
-    if node.params.get("field"):
-        given["field"] = node.params["field"]
-    told = ", ".join(f"{k}={format_value(v)}" for k, v in given.items())
-    return "INPUT FROM " + " | ".join([*parts, f"composerRefuse[{told}]"])
 
 
 def script_up_to(workflow: Workflow, node_id: str) -> str:

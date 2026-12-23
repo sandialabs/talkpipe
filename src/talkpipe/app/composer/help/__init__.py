@@ -12,7 +12,7 @@ from importlib.resources import files
 TOPICS: tuple[tuple[str, str, str], ...] = (
     ("The composer", "start", "Start here"),
     ("The composer", "window", "The window"),
-    ("The composer", "rows", "Items and checking"),
+    ("The composer", "rows", "Items at every step"),
     ("The composer", "steps", "Steps of your own"),
     ("The composer", "using", "Taking it with you"),
     ("The composer", "building", "Building a workflow"),

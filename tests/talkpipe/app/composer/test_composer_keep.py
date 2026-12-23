@@ -7,8 +7,6 @@ from talkpipe.app.composer import components
 from talkpipe.app.composer.importer import workflow_from_script
 from talkpipe.app.composer.keep import (
     CannotKeep,
-    Checked,
-    fingerprint,
     python_name,
     read_step,
     settings_offered,
@@ -82,22 +80,6 @@ def test_the_file_is_the_drawing(line):
         '| summarizeBy[by="heat", value="y", stats="count,mean"]'
     )
     assert write_step("strong", step.about, drawn, step.settings, ROWS[:1]) == text
-
-
-def test_a_check_is_of_one_version_of_the_step(line):
-    checked = Checked(29, 40, 10, "tickets.csv", "2026-12-22", "llama3.2")
-    text = kept(line, checked=checked)
-    step = read_step(text)
-    assert not step.changed
-    assert step.checked.text == (
-        "29 of 40 right on tickets.csv (plain guessing 10), llama3.2, 2026-12-22"
-    )
-    assert read_step(text.replace("= 1000", "= 900")).changed
-    assert read_step(text.replace('compare=">"', 'compare=">="')).changed
-    # what it does is the same: its documentation and layout do not count
-    same = text.replace("Strong ones, by heat.", "Other words.").replace("\n\n\n", "\n")
-    assert not read_step(same).changed
-    assert fingerprint(same) == fingerprint(text)
 
 
 def test_a_step_changed_in_code_still_works_and_says_it_has_no_drawing(line, loaded):

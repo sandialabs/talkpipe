@@ -3,8 +3,8 @@
 ## Unreleased
 
 - **The Composer is organised around your data.** The empty canvas asks what
-  you have: a table, documents, text, a script, a step someone sent, or an
-  example with its data. A table is shown as it was read, with its header
+  you have: a table, documents, text, lines typed while it runs, a script, a
+  step someone sent, or an example with its data. A table is shown as it was read, with its header
   row, number columns and empty cells, before it becomes a step. Steps are
   listed by what they are for and searched in everyday words, and forms offer
   the fields there are.
@@ -15,15 +15,12 @@
   steps by it. Every built-in declares one. A plugin that also runs on older
   releases sets the `__category__` attribute instead.
 - **Nothing runs in the Composer until you ask.** Opening data adds the step
-  that reads it, *Use It…* writes the copy and leaves *Try the copy* to you,
-  and the check that no model is shown the known answers goes only through
-  steps that cannot change anything outside the workflow.
+  that reads it, and *Use It…* writes the copy and leaves *Try the copy* to you.
 - **The Composer shows the items at every step.** After a run, *Items* shows
   what the selected step was given and what it passed on, each card says how
   many items left it, and items from before a change are marked. A run can
   start from the selected step with the items already there (F8), or use
-  twenty items picked at random. *Check* compares a field of answers with
-  known ones, beside what always giving the most common answer would score.
+  twenty items picked at random.
 - **Steps that work can be kept as one step.** *Keep as a Step…* writes them
   as a Python file with typed settings, a docstring and example items, listed
   under *My steps* from then on. It opens on a canvas again, and works in
@@ -48,7 +45,8 @@
   reads a folder of documents.
 - **New steps for model answers**: `classify` puts each item under one of your
   labels, `findInText` finds facts with the sentence each came from and flags
-  numbers that are not in the text, and `compareAnswers` counts how many
+  numbers that are not in the text (`set_as` keeps the document with them,
+  `multi_emit` gives each finding as an item of its own), and `compareAnswers` counts how many
   answers match known ones.
 - **`LanceDBDocumentStore.update_document` no longer loses the document.**
   Called without a vector, it deleted the row before reading the old vector

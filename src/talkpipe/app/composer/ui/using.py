@@ -356,7 +356,6 @@ class UseDialog(QDialog):
             self.about.text(),
             line,
             chosen,
-            bench.checked_now(line),
             str(line[0].params.get("path", "")),
             list(
                 dict.fromkeys(

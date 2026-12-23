@@ -13,8 +13,6 @@ class Example:
     #: The workflow, with ``{file}`` where its data is.
     script: str
     file: str
-    #: The column with the right answers, if the file has them.
-    answer: str = ""
 
     def text(self) -> str:
         path = str(files(__name__) / self.file).replace('"', '""')
@@ -33,11 +31,11 @@ EXAMPLES = (
     ),
     Example(
         "Sort support tickets, and check how well",
-        "Forty short messages, each with the right answer beside it, so you can "
-        "see how many a language model gets right.",
+        "Forty short messages that a person has already sorted. A language model "
+        "sorts them too, and the last step counts how often the two agree.",
         """INPUT FROM readTable[path="{file}"]
-| classify[field="message", labels="billing,bug,access,other", set_as="by_model"]""",
+| classify[field="message", labels="billing,bug,access,other", set_as="by_model"]
+| compareAnswers[answer="team", given="by_model"]""",
         "tickets.csv",
-        "team",
     ),
 )

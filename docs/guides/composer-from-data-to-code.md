@@ -11,7 +11,7 @@ chatterlang_composer
 
 ## 1. Open your data
 
-![The empty canvas asks "What do you have?" and offers a table, documents, text to paste, something someone sent, and two examples.](images/composer-1-start.png)
+![The empty canvas asks "What do you have?" and offers a table, documents, text to paste, lines typed while it runs, something someone sent, and two examples.](images/composer-1-start.png)
 
 The canvas asks what you have. A table is shown the way it was read, before
 anything is done to it; no step runs until you press **Run**. This one has four lines from the machine above the
@@ -87,15 +87,16 @@ takes what someone types.
 
 ## When a step asks a language model
 
-The second example sorts support messages into groups and has the right answer
-beside each. **Check** counts:
+The second example has a model sort support messages into groups that a person
+has already sorted. Its last step, **Compare with known answers**, counts how
+often the two agree:
 
-![The Check view: "29 of 40 right. Always answering 'bug' would get 12.", and the items it got wrong.](images/composer-6-check.png)
+![Three cards: Open a table, Sort into my groups, Compare with known answers, and the result: how many of 40 are right, and how many always giving the most common answer would get.](images/composer-6-compare.png)
 
 Without known answers a model's results look equally good whether they are
-right or not, so label a few dozen items by hand first. The model never sees
-that field: a run that would show it stops. Change the
-instructions, run again, and compare.
+right or not, so label a few dozen items by hand first, and let the model's
+step read only the text. Change the instructions, run again, and compare. It
+is a step like any other, so it also works in a script or in a program.
 
 ## Next
 

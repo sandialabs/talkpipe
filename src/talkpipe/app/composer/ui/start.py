@@ -44,7 +44,8 @@ from talkpipe.pipe.tables import (
 
 
 class StartPage(QFrame):
-    #: What was chosen: "table", "folder", "text", "file" or "blank".
+    #: What was chosen: "table", "folder", "text", "prompt", "file" or
+    #: "blank".
     chosen = Signal(str)
     example_chosen = Signal(int)
 
@@ -61,6 +62,7 @@ class StartPage(QFrame):
             ("table", "A table  (CSV or Excel)"),
             ("folder", "A folder of papers or reports"),
             ("text", "Text to paste"),
+            ("prompt", "Questions or text I type while it runs"),
             ("file", "A step or analysis someone sent me"),
         ):
             button = QPushButton(text)

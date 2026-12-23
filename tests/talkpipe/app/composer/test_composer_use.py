@@ -9,7 +9,7 @@ import pytest
 
 from talkpipe.app.composer import components, use
 from talkpipe.app.composer.importer import workflow_from_script
-from talkpipe.app.composer.keep import Checked, write_step
+from talkpipe.app.composer.keep import write_step
 
 FILE = "heat,y\nA,872\nB,1105\nB,\nB,998\n"
 
@@ -79,12 +79,10 @@ def test_the_function_works_on_a_file_rows_or_a_command(table, tmp_path):
 
 
 def test_the_folder_has_a_page_and_something_to_double_click(table, tmp_path):
-    checked = Checked(29, 40, 10, "t.csv", "2026-12-22")
-    made = analysis(mean_of(table), checked=checked, about="Mean yield.")
+    made = analysis(mean_of(table), about="Mean yield.")
     use.write_folder(made, tmp_path / "out", "1.5")
     page = (tmp_path / "out" / "READ ME.txt").read_text()
     assert "2. Keep items where… (field y, compare >, value 900)" in page
-    assert "29 of 40 right" in page
     assert str(tmp_path) not in page
     names = {p.name for p in (tmp_path / "out").iterdir()}
     assert {"Strong mean.bat", "Strong mean.command", "Strong mean.sh"} <= names

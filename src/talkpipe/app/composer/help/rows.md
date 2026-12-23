@@ -1,4 +1,4 @@
-# Items and checking
+# Items at every step
 
 Each run keeps the items at every step. Click a step and look at **Items**
 under the canvas. From a table, each row becomes an item and each column a
@@ -15,23 +15,15 @@ field; from a folder, each document is an item.
 
 ## Is a model right?
 
-A model gives an answer for every item, right or wrong. If some items have an
-answer you already know:
+A model gives an answer for every item, right or wrong. To see how good the
+answers are, write the right one for a few dozen items yourself, in a field
+of their own. After the model's step add **Compare with known answers**
+(`compareAnswers`): `answer` is your field, `given` the model's.
 
-1. Open **Check** and choose the field with the right answer, and the one
-   to check.
-2. Read the result: *29 of 40 right. Always answering 'bug' would get 12.*
-   The second number is what guessing earns. Items with no known answer are
-   not counted, and it says how many. Other fields that answer the same
-   question are counted on the same items.
-3. The items it got wrong are listed underneath. Change the instructions, run
-   again, and the earlier counts stay for comparison.
-
-The composer stops a run that would show a model the field with the right
-answer.
-
-Instructions improved again and again on the same items come to fit those
-items. Hold some back for a last check.
+It counts how many agree, and how many you would get by always giving the
+most common answer. The second is what guessing earns. The example *Sort
+support tickets* ends with this step. Make sure the model's step reads only
+the text, not the field with your answers.
 
 ## What stops a run
 

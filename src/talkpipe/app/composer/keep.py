@@ -23,13 +23,12 @@ in a workflow; the composer then shows its code instead of a drawing.
 from __future__ import annotations
 
 import ast
-import hashlib
 import json
 import keyword
 import re
 import tokenize
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from importlib import import_module
 from io import StringIO
 from pathlib import Path
@@ -65,35 +64,12 @@ class Setting:
 
 
 @dataclass
-class Checked:
-    """How many answers were right when the step was last checked, and what
-    exactly was checked."""
-
-    right: int
-    of: int
-    guessing: int
-    data: str
-    date: str
-    model: str = ""
-    fingerprint: str = ""
-
-    @property
-    def text(self) -> str:
-        said = f"{self.right} of {self.of} right on {self.data} (plain guessing "
-        said += f"{self.guessing})"
-        return f"{said}{', ' + self.model if self.model else ''}, {self.date}"
-
-
-@dataclass
 class KeptStep:
     name: str
     about: str = ""
     workflow: Workflow = field(default_factory=Workflow)
     settings: list[Setting] = field(default_factory=list)
     examples: list[dict[str, Any]] = field(default_factory=list)
-    checked: Checked | None = None
-    #: The code has changed since ``checked``.
-    changed: bool = False
     #: The type of what it passes on, as its annotation says.
     gives: str = "Any"
     #: Why the file can no longer be drawn; empty when it can.
@@ -145,7 +121,6 @@ def write_step(
     line: Sequence[Node],
     settings: Sequence[Setting] = (),
     examples: Sequence[dict[str, Any]] = (),
-    checked: Checked | None = None,
     gives: str = "Any",
     into: str = "",
 ) -> str:
@@ -201,16 +176,11 @@ def write_step(
     for file in imports.files:
         if name in (file.stem, *(f.stem for f in files_beside(file))):
             raise CannotKeep(f"{title_of(file.stem)} uses {title_of(name)} itself.")
-    folder = imports.files[0].parent if imports.files else None
     if into:
         text = _merged(into, text)
     elif examples:
         rows = ",\n    ".join(literal(row) for row in examples)
         text += f"\n\n#: Items to try it on.\nEXAMPLES = [\n    {rows},\n]\n"
-    if checked is not None:
-        # one done before the last change keeps the mark of what was checked
-        mark = checked.fingerprint or fingerprint(text, folder)
-        text = _with_checked(text, replace(checked, fingerprint=mark))
     return text
 
 
@@ -228,23 +198,6 @@ def one_each(settings: Sequence[Setting]) -> list[Setting]:
         if setting.about and not first.about:
             found[setting.name] = setting
     return list(found.values())
-
-
-def _with_checked(text: str, checked: Checked) -> str:
-    rows = ",\n    ".join(
-        f"{literal(k)}: {literal(v)}" for k, v in vars(checked).items()
-    )
-    said = f"CHECKED = {{\n    {rows},\n}}\n"
-    for statement in ast.parse(text).body:
-        if isinstance(statement, ast.Assign) and ast.unparse(statement.targets[0]) == (
-            "CHECKED"
-        ):
-            return _spliced(text, [(statement.lineno, statement.end_lineno, said)])
-    return (
-        text + "\n\n#: How it did when it was last checked. The fingerprint is of the\n"
-        "#: function above and the steps it uses: when they differ, it has not been\n"
-        f"#: checked since.\n{said}"
-    )
 
 
 def _spliced(text: str, changes: Sequence[tuple[int, int | None, str]]) -> str:
@@ -347,24 +300,6 @@ def _imported(tree: ast.Module) -> list[tuple[str, str, str]]:
         if isinstance(statement, ast.ImportFrom)
         for alias in statement.names
     ]
-
-
-def fingerprint(text: str, folder: Path | None = None) -> str:
-    """What identifies the function a step's file defines: its steps, settings
-    and their defaults, whatever its layout and documentation; and the steps
-    of the user's own in ``folder`` that it uses."""
-    tree = ast.parse(text)
-    function = _function(tree)
-    if function is None:
-        return ""
-    if ast.get_docstring(function) is not None:
-        function.body = function.body[1:]
-    whole = ast.dump(function)
-    for module in sorted({m for m, _, _ in _imported(tree)}) if folder else ():
-        file = folder / f"{module}.py" if folder else Path()
-        if module and file.is_file():
-            whole += file.read_text(encoding="utf-8")
-    return hashlib.sha256(whole.encode()).hexdigest()[:12]
 
 
 def _function(tree: ast.Module) -> ast.FunctionDef | None:
@@ -494,13 +429,6 @@ def read_step(text: str, folder: Path | None = None) -> KeptStep:
                 continue
             if named == "EXAMPLES" and isinstance(value, list):
                 step.examples = value
-            elif named == "CHECKED" and isinstance(value, dict):
-                try:
-                    step.checked = Checked(**value)
-                except TypeError:
-                    continue
-    if step.checked is not None:
-        step.changed = step.checked.fingerprint != fingerprint(text, folder)
     try:
         _draw(function, tree, step)
     except (_NotDrawn, ImportError) as e:

@@ -88,6 +88,13 @@ def test_an_empty_canvas_asks_what_there_is(window):
     assert not cover.isVisibleTo(window.view)
 
 
+def test_a_workflow_can_start_from_what_is_typed(window):
+    window.view.cover.buttons["prompt"].click()
+    assert window.script.text.strip() == "INPUT FROM prompt"
+    assert not window.runner.is_running()
+    assert window.has_prompt()
+
+
 def test_nothing_runs_until_run_is_pressed(window, table, tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(window.runner, "run", lambda *a, **k: started.append(a))
@@ -241,48 +248,6 @@ def test_a_few_rows_are_the_same_few_each_time(window, tmp_path):
     assert picked[0] == picked[1]
     assert len(picked[0]) == 20
     assert picked[0][-1] > 20  # not just the first ones
-
-
-def test_a_model_is_never_told_the_right_answer(window, tmp_path):
-    path = tmp_path / "a.csv"
-    path.write_text("text,label\nx,good\ny,bad\n")
-    window.composer.import_script(
-        f'INPUT FROM readTable[path="{path}"] '
-        '| fillTemplate[template="{text} is {label}", set_as="asked"] '
-        '| llmPrompt[model="Dr. Eliza", source="eliza", field="asked", set_as="said"]',
-        True,
-    )
-    window.workbench.choose_answer("label")
-    window.run()
-    ran(window)
-    assert "label" in window.output.toPlainText()
-    assert "llmPrompt" not in window.workbench.bench().rows
-    by_name(window, "fillTemplate").params["template"] = "{text}?"
-    window.refresh()
-    window.run()
-    ran(window)
-    assert len(rows_at(window, "llmPrompt")) == 2
-
-
-def test_the_answers_are_counted_and_the_last_count_is_kept(window, tmp_path):
-    path = tmp_path / "a.csv"
-    path.write_text("text,label\nx,1\ny,1\nz,2\n")
-    window.composer.import_script(
-        f'INPUT FROM readTable[path="{path}"] | lambda[expression="1", set_as="mine"]',
-        True,
-    )
-    window.workbench.choose_answer("label")
-    window.scene.select(by_name(window, "lambda").id)
-    window.run()
-    ran(window)
-    window.workbench.pane.show_view("Check")
-    window.workbench.show_rows()
-    check = window.workbench.pane.check
-    assert "2 of 3 right" in check.result.text()
-    assert "no better than always giving the same answer" in check.about.text()
-    window.run()
-    ran(window)
-    assert "run 1, 'mine': 2 of 3 right" in check.about.text()
 
 
 def test_what_is_not_ready_is_not_run(window, table):
@@ -569,54 +534,13 @@ def test_every_example_opens_and_has_its_file(window, index):
     window.workbench.open_example(index)
     head = window.workflow.chains()[0][0]
     assert OpenTable(head.params["path"]).problem == ""
-    answer = EXAMPLES[index].answer
-    assert window.workflow.settings.get("answer", "") == answer
     assert not window.problems.count()
 
 
 # -- what three people ran into ----------------------------------------------------
 
 
-@pytest.fixture
-def labelled(window, tmp_path):
-    """Known answers, and a rule that tries to give them."""
-    path = tmp_path / "l.csv"
-    path.write_text("text,label\nab,A\nba,B\nac,B\nbc,\nad,A\n")
-    window.composer.import_script(
-        f'INPUT FROM readTable[path="{path}"] '
-        '| lambda[expression="item[\'text\'][0].upper()", set_as="by_rule"]'
-        '| lambda[expression="\'B\'", set_as="always"]',
-        True,
-    )
-    window.run()
-    ran(window)
-    return window
-
-
-def test_the_score_shown_is_the_score_kept(labelled):
-    window, bench = labelled, labelled.workbench
-    last = list(window.workflow.nodes)[-1]
-    window.scene.select(last)
-    bench.pane.show_view("Check")
-    check = bench.pane.check
-    check.answer.setCurrentIndex(check.answer.findData("label"))
-    check.answer.activated.emit(0)
-    assert check.given.currentData() == "always"  # the column this step added
-    assert "2 of 4" in check.result.text()
-    assert "1 item without a known answer left out" in check.about.text()
-    assert "by_rule" in check.about.text()  # the other way, on the same items
-    line = list(window.workflow.nodes.values())
-    assert bench.checked_now(line).right == 2
-
-    check.given.setCurrentIndex(check.given.findData("by_rule"))
-    check.given.activated.emit(0)
-    assert bench.checked_now(line).right == 3
-    window.run()
-    ran(window)
-    assert [s.column for _, s in bench.bench().scores] == ["by_rule"]
-
-
-def test_a_model_inside_a_kept_step_is_guarded_too(window, tmp_path):
+def test_a_model_inside_a_kept_step_is_known(window, tmp_path):
     path = tmp_path / "l.csv"
     path.write_text("text,label\na,A\nb,B\n")
     window.composer.import_script(
@@ -625,35 +549,11 @@ def test_a_model_inside_a_kept_step_is_guarded_too(window, tmp_path):
         'source="ollama"]',
         True,
     )
-    window.workbench.choose_answer("label")
-    guarded = window.workbench._probe(window.workflow)
-    assert guarded
     window.workbench.keep()
     window.workbench.dialog.name.setText("sorted_out")
     window.workbench.dialog.accept()
     node = by_name(window, "sorted_out")
     assert [n.name for n in window.workbench.model_steps_in(node)] == ["classify"]
-    assert window.workbench._probe(window.workflow)
-
-
-@pytest.mark.parametrize(
-    ("before", "followed"),
-    [
-        ('keepWhere[field="text", compare="is not blank"]', True),
-        ('writeCsv[filename="o.csv"]', True),  # left out of it
-        ("deleteFile", False),
-        ('mongoInsert[connection_string="x", db_name="d", collection_name="c"]', False),
-        ("lines_of_mine", False),  # nothing is known of it
-    ],
-)
-def test_steps_that_may_change_something_are_not_run_twice(window, before, followed):
-    window.composer.import_script(
-        f'INPUT FROM readTable[path="l.csv"] | {before} '
-        '| classify[field="text", labels="A,B", model="m", source="ollama"]',
-        True,
-    )
-    window.workbench.choose_answer("label")
-    assert bool(window.workbench._probe(window.workflow)) is followed
 
 
 def test_a_classified_column_never_replaces_the_answers(window, tmp_path):

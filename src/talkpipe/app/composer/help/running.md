@@ -3,7 +3,7 @@
 ## Run (F5)
 
 Run executes the whole workflow in a separate process and keeps the
-rows at every step ([Rows and checking](topic:rows)). What it prints is under
+items at every step ([Items at every step](topic:rows)). What it prints is under
 **Output**.
 
 - Several pipelines run one after another, top of the canvas first. The

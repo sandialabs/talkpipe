@@ -102,7 +102,6 @@ class KeepDialog(QDialog):
         write: Writer,
         taken: Collection[str],
         examples: Sequence[dict[str, Any]] = (),
-        checked: str = "",
         folder: str = "",
         parent: QWidget | None = None,
     ) -> None:
@@ -140,8 +139,6 @@ class KeepDialog(QDialog):
             "Put the one step in place of these on the canvas"
         )
         self.replace_them.setChecked(True)
-        checked_line = QLabel(f"Its last check goes with it: {checked}")
-        checked_line.setVisible(bool(checked))
         self.code = QPlainTextEdit()
         self.code.setReadOnly(True)
         self.code.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
@@ -176,7 +173,6 @@ class KeepDialog(QDialog):
         for widget in (
             self.examples,
             self.shown,
-            checked_line,
             self.replace_them,
             where,
             self.problem,

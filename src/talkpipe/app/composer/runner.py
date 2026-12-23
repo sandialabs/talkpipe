@@ -28,7 +28,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signa
 from PySide6.QtNetwork import QHostAddress, QTcpServer, QTcpSocket
 
 from talkpipe.app.composer import watch
-from talkpipe.app.composer.child import PROBE_VARIABLE, RESULT_MARK
+from talkpipe.app.composer.child import RESULT_MARK
 from talkpipe.pipe.interact import BUILTIN_ASKS, BUILTIN_SHOWS, CHANNEL_VARIABLE
 
 _RUN = "from talkpipe.app.composer.child import run; run()"
@@ -194,11 +194,8 @@ class Runner(QObject):
         stdin_text: str | None = None,
         modules: Sequence[str] = (),
         environment: Mapping[str, str] | None = None,
-        probe: str = "",
     ) -> None:
         """Run ``script`` to completion.
-
-        ``probe`` is a script to try first: see ``composer.script``.
 
         ``stdin_text`` feeds a workflow that starts with a segment, one input
         item per line. ``environment`` is added to the process's own. What
@@ -212,8 +209,6 @@ class Runner(QObject):
             **(environment or {}),
             watch.FOLDER_VARIABLE: str(self.folder),
         }
-        if probe:
-            environment[PROBE_VARIABLE] = self._write_temp(probe, ".script")
         self._start(
             "run", run_command(path, stdin_text is not None, modules), environment
         )

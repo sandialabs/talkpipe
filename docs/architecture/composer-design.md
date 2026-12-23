@@ -81,9 +81,9 @@ Run, that may save, send or delete something. Then two questions decide what is 
 |---|---|---|
 | What to call it | data scientist: a kept step is a *piece*; the others: a *step* like any other | *step*, under *My steps* |
 | Show the script and the code? | engineer and data scientist: it is why they trust the canvas; scientist: never make it my question | a tab beside the items |
-| What a kept step is | engineer: one Python file; data scientist: a folder with the drawing, examples and scores | one Python file, with example items and the last check in it |
-| Is checking answers part of this? | engineer: a second product; data scientist: belongs in front | a third view of the items, no more |
-| How to state a score | data scientist: against a baseline; scientist: lost at that word | "29 of 40 right. Always answering 'bug' would get 12." |
+| What a kept step is | engineer: one Python file; data scientist: a folder with the drawing, examples and scores | one Python file, with example items in it |
+| Is checking answers part of this? | engineer: a second product; data scientist: belongs in front | a step, `compareAnswers`, and nothing in the window: it was a view beside the items first, which stood there for workflows with nothing to check, and stayed behind on export |
+| How to state a score | data scientist: against a baseline; scientist: lost at that word | both counts: 29 of 40 right, 12 for always answering 'bug' |
 | Correct a kept step for everyone? | engineer: yes, and say so; the others: not my old results without asking | ask, naming the analyses open here that use it |
 | Which way out comes first | program, other files or a colleague, one each | all shown, under two questions: part of something, or the whole job |
 
@@ -99,14 +99,13 @@ mislead. All are closed, and there is a test for each:
   one more line at the top did not work with the export; a step that failed to
   load stood in the way of its own correction.
 - **Data scientist**: the score saved with a step could be that of another
-  field; the guard against showing a model the answers did not look inside
-  kept steps.
+  field. Scores are no longer saved with steps.
 
 ## Left for later
 
-Comparing methods side by side and scores for each label, plots, joining two
+Scores for each label, plots, joining two
 tables, forks and loops inside a kept step, dropping one
-card on another to swap it, and turning a check's score into a test.
+card on another to swap it.
 
 ## Where things are
 

@@ -8,18 +8,12 @@ What a run asks or shows reaches the composer's window through
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
 #: What starts a line of ``check``'s output that carries a result, to tell
 #: it from anything a module or a provider's library prints.
 RESULT_MARK = "talkpipe-check:"
-
-
-#: The environment variable naming a script to try before the run: it stops
-#: the run if a right answer reaches a model.
-PROBE_VARIABLE = "TALKPIPE_COMPOSER_PROBE"
 
 
 def run() -> None:
@@ -29,33 +23,7 @@ def run() -> None:
     from talkpipe.app.composer import watch
 
     watch.register()
-    probe = os.environ.get(PROBE_VARIABLE)
-    if probe:
-        _try_probe(Path(probe).read_text(encoding="utf-8"))
     chatterlang_script.main()
-
-
-def _try_probe(script: str) -> None:
-    from talkpipe.app.composer.watch import AnswerReachesModel
-    from talkpipe.chatterlang import compiler
-    from talkpipe.util.config import load_module_files_or_exit
-
-    paths = [
-        value
-        for flag, value in zip(sys.argv, sys.argv[1:], strict=False)
-        if flag == "--load-module"
-    ]
-    load_module_files_or_exit(paths)
-    try:
-        for _ in compiler.compile(script)():
-            pass
-    except Exception as e:  # any other failure is the run's own to report
-        error: BaseException | None = e
-        while error is not None and not isinstance(error, AnswerReachesModel):
-            error = error.__cause__ or error.__context__
-        if error is not None:
-            print(f"Error: {error}", file=sys.stderr)
-            sys.exit(1)
 
 
 def check() -> None:

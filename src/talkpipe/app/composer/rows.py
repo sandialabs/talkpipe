@@ -1,5 +1,4 @@
-"""The rows a run left at a step, as the window reads them, and how many of
-the answers in them are right. No Qt.
+"""The rows a run left at a step, as the window reads them. No Qt.
 
 ``talkpipe.app.composer.watch`` wrote them, in the run's process.
 """
@@ -7,15 +6,12 @@ the answers in them are right. No Qt.
 from __future__ import annotations
 
 import json
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from talkpipe.pipe.tables import (
-    answers_agree,
-    compareAnswers,
     is_blank,
     is_number,
     result_columns,
@@ -90,89 +86,6 @@ def some_not_numbers(rows: Sequence[Row], column: str) -> list[str]:
     return odd if texts and len(odd) * 2 < len(full) else []
 
 
-@dataclass(frozen=True)
-class Score:
-    """How many of the answers in a column are right."""
-
-    column: str
-    answer: str
-    right: int
-    of: int
-    #: The most common right answer, and what always giving it would get.
-    common: str
-    guessing: int
-    #: Where in the rows the wrong ones are.
-    wrong: tuple[int, ...] = ()
-    #: How many rows there were, those without a known answer included.
-    rows: int = 0
-
-    @property
-    def text(self) -> str:
-        return f"{self.right} of {self.of} right"
-
-    @property
-    def guess_text(self) -> str:
-        return f"Always answering '{self.common}' would get {self.guessing}."
-
-    def against(self, earlier: Score) -> str:
-        """Which rows changed since a score of the same rows; empty when it
-        was of others."""
-        if (self.rows, self.answer, self.of) != (
-            earlier.rows,
-            earlier.answer,
-            earlier.of,
-        ):
-            return ""
-        now, then = set(self.wrong), set(earlier.wrong)
-        if now == then:
-            return ""
-        return f"{len(then - now)} now right, {len(now - then)} now wrong"
-
-
-def score(rows: Sequence[Row], answer: str, given: str) -> Score | None:
-    """Compare a column with the right answers; None when there are none."""
-    names = result_columns(rows)
-    if answer not in names or given not in names:
-        return None
-    full = [{answer: None, given: None, **row} for row in rows]
-    found = list(compareAnswers(answer=answer, given=given)(full))
-    if not found:
-        return None
-    mine, guess = found
-    wrong = tuple(
-        at
-        for at, row in enumerate(full)
-        if not is_blank(row[answer]) and not answers_agree(row[given], row[answer])
-    )
-    common = str(guess["checked"]).removeprefix("always '").removesuffix("'")
-    return Score(
-        given,
-        answer,
-        mine["right"],
-        mine["of"],
-        common,
-        guess["right"],
-        wrong,
-        len(full),
-    )
-
-
-def rivals(rows: Sequence[Row], answer: str, given: str) -> list[Score]:
-    """Other columns that answer the same question, and how they do: another
-    model's, or those of a rule."""
-    known = {str(r.get(answer)).strip().casefold() for r in rows}
-    found = []
-    for name in result_columns(rows):
-        said = {
-            str(r[name]).strip().casefold() for r in rows if not is_blank(r.get(name))
-        }
-        if name not in (answer, given) and said and len(said & known) * 2 > len(said):
-            made = score(rows, answer, name)
-            if made is not None:
-                found.append(made)
-    return found
-
-
 def emptied(before: Sequence[Row], after: Sequence[Row]) -> tuple[str, list[str]]:
     """The first column in which a step left cells empty that were not, and
     what was in them."""
@@ -187,18 +100,3 @@ def emptied(before: Sequence[Row], after: Sequence[Row]) -> tuple[str, list[str]
         if gone:
             return name, gone
     return "", []
-
-
-def likely_answers(rows: Sequence[Row]) -> list[str]:
-    """Columns that could hold the right answer: few different short values,
-    or a name that says so. The likeliest first."""
-    said = ("label", "answer", "truth", "actual", "category", "class", "correct")
-    ranked = []
-    for name in result_columns(rows):
-        values = [str(r.get(name)) for r in rows if not is_blank(r.get(name))]
-        if not values or max(map(len, values)) > 60:
-            continue
-        different = len(Counter(values))
-        named = any(word in name.lower() for word in said)
-        ranked.append((not named, different, name))
-    return [name for *_, name in sorted(ranked)]

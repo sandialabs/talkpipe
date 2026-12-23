@@ -32,7 +32,7 @@ from typing import IO, Annotated, Any
 from talkpipe.pipe import core
 from talkpipe.pipe.interact import Show, SocketHost, get_host
 from talkpipe.pipe.signature import declare_io, same
-from talkpipe.pipe.tables import cell, is_blank, is_number, to_number
+from talkpipe.pipe.tables import is_blank, is_number, to_number
 from talkpipe.util.data_manipulation import extract_property
 
 #: The widget its reports are sent as.
@@ -292,63 +292,6 @@ def numbers_only(
         yield item
 
 
-# -- does the answer reach the model? ------------------------------------------
-
-#: No letters, so that writing it large or small does not hide it.
-_MARK = "\u2063⁂8317⁂\u2063"
-
-
-class AnswerReachesModel(ValueError):
-    """The text a model would read holds the answer it is checked against."""
-
-
-@declare_io(same())
-@core.segment()
-def mark_answer(
-    items: Iterable[Any], column: Annotated[str, "The field with the right answer"]
-) -> Iterator[Any]:
-    """Puts a mark in place of the answer, in its column and in the text
-    ``readcsv`` and its kin make of the whole row."""
-    for item in items:
-        try:
-            answer = cell(item, column)
-        except ValueError:
-            continue
-        glued = extract_property(item, "content")
-        if isinstance(glued, str) and column != "content":
-            marked = glued.replace(f"{column}: {answer}", f"{column}: {_MARK}")
-            _put(item, "content", marked)
-        _put(item, column, _MARK)
-        yield item
-
-
-def _put(item: Any, name: str, value: Any) -> None:
-    if isinstance(item, dict):
-        item[name] = value
-    else:
-        setattr(item, name, value)
-
-
-@declare_io(same())
-@core.segment()
-def refuse_answer(
-    items: Iterable[Any],
-    step: Annotated[str, "The model step's name, as the user sees it"],
-    column: Annotated[str, "The field with the right answer"],
-    field: Annotated[str | None, "What the model reads"] = None,
-) -> Iterator[Any]:
-    """Stops when the mark is in what the model would be sent."""
-    for item in items:
-        if _MARK in str(extract_property(item, field) if field else item):
-            what = f"'{field}'" if field else "the whole item"
-            raise AnswerReachesModel(
-                f"{step} reads {what}, which has the right answer ('{column}') "
-                "in it, so it could copy the answer instead of working it out. "
-                "Choose the field with only the text."
-            )
-        yield item
-
-
 def register() -> None:
     """Make these known to this process's ChatterLang."""
     from talkpipe.chatterlang import registry
@@ -358,7 +301,5 @@ def register() -> None:
         ("composerWatch", Watch),
         ("composerSample", sample),
         ("composerNumbers", numbers_only),
-        ("composerMark", mark_answer),
-        ("composerRefuse", refuse_answer),
     ):
         registry.segment_registry.register(made, name)

@@ -22,7 +22,6 @@ from typing import Any, Literal
 
 from talkpipe.app.composer.keep import (
     CannotKeep,
-    Checked,
     Setting,
     one_each,
     settings_offered,
@@ -122,7 +121,6 @@ class Analysis:
     about: str
     line: list[Node]
     settings: list[Setting] = field(default_factory=list)
-    checked: Checked | None = None
     #: The file it was built on.
     data: str = ""
     #: The language models that steps of the user's own ask, inside them.
@@ -264,8 +262,7 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
         ending = f"    for item in {name}({lines}):\n        print(item)\n"
     text = (
         f'"""{title_of(name).capitalize()}.\n\n{how}'
-        + (f"\nChecked: {analysis.checked.text}.\n" if analysis.checked else "")
-        + '"""\n\n'
+        '"""\n\n'
         + ("import sys\n" if start == "items" else "")
         + "\n".join(imports.lines())
         + f"\n\n\ndef {name}({', '.join(parameters)}) -> list[Any]:\n"
@@ -292,17 +289,7 @@ def page_text(analysis: Analysis, version: str) -> str:
             f"{number}. {title_of(node.name, node.kind)}"
             + (f" ({given})" if given else "")
         )
-    said += ["", "Has it been checked?", "--------------------"]
-    if analysis.checked:
-        said.append(
-            f"{analysis.checked.text}. On other data it may do better or worse: "
-            "check a few answers by hand."
-        )
-    else:
-        said.append(
-            "Nobody has compared its results with known answers. Check a few by "
-            "hand before relying on them."
-        )
+    said += ["", "Look at a few of its results by hand before relying on them."]
     if analysis.models:
         said += [
             "",

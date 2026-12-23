@@ -5,8 +5,9 @@ the steps that answer it. When they work, you take them with you: into your
 own code, to a colleague, or as they are.
 
 1. **Open your data.** *Open data* (top left) takes a table (CSV, TSV,
-   JSON lines, Excel), a folder of documents or text you paste. You see it
-   as it was read. No step runs until you press Run.
+   JSON lines, Excel), a folder of documents, text you paste, or lines you
+   type while it runs. You see a table as it was read. No step runs until
+   you press Run.
 2. **Add a step.** Choose what to do from **Components** and double-click
    it: *Keep items where…*, *Average by group*, *Sort into my groups*. Fill in
    the form on the right; it offers your own fields.
@@ -22,7 +23,7 @@ a language model.
 
 ## What to read next
 
-- [The window](topic:window) and [Items and checking](topic:rows).
+- [The window](topic:window) and [Items at every step](topic:rows).
 - New to TalkPipe itself: [TalkPipe in brief](topic:talkpipe) and
   [Items and fields](topic:data).
 - No step does what you want: *Ask an AI assistant for it…* under the
