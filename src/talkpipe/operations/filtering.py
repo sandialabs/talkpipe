@@ -75,7 +75,7 @@ class BloomFilter:
 
 
 @registry.register_segment("distinctBloomFilter")
-@declare_category("items", title="Drop repeats", words="duplicates unique distinct")
+@declare_category("items", title="Drop repeats, nearly exactly", words="stream endless")
 @declare_io(also_reads(same(), "field_list", lenient=True))
 @core.segment()
 def distinctBloomFilter(
@@ -114,6 +114,7 @@ def distinctBloomFilter(
         f"Creating a Bloom Filter with capacity={capacity} and error_rate={error_rate}."
     )
     bf = BloomFilter(capacity=capacity, error_rate=error_rate)
+    added = 0
     for item in items:
         extracted = extract_property(item, field_list)
         if extracted not in bf:
@@ -121,6 +122,13 @@ def distinctBloomFilter(
                 f"Adding {item!s} ({extracted!s}) to the Bloom Filter and yielding it."
             )
             bf.add(extracted)
+            added += 1
+            if added == capacity + 1:
+                logger.warning(
+                    f"distinctBloomFilter: more than capacity={capacity} different "
+                    "items, so from here on it drops more and more that are no "
+                    "repeats. Set a larger capacity, or use dropRepeats."
+                )
             yield item
         else:
             logger.debug(

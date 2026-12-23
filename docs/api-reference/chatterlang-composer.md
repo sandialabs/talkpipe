@@ -51,10 +51,11 @@ This page is the reference. The reasons behind the design are in
    application. See
    [Taking it with you](#taking-it-with-you).
 
-A step no component covers can be written with an AI assistant: *Ask an AI
-assistant for it…*, shown under the search box when nothing is found, copies a
+A step no component covers can be written with an AI assistant: *Copy a
+request for your AI assistant…*, shown when a search finds nothing, copies a
 request with the fields there are, the steps that exist and the form an
-answer must have. **Paste Script** takes the script out of an assistant's
+answer must have. The answer is pasted into the same window, and the step
+joins *My steps*. **Paste Script** takes the script out of an assistant's
 answer, with or without the talk around it.
 
 ### Steps of your own
@@ -145,7 +146,7 @@ strong_mean.py data.csv` for a scheduler, `python
 strong_mean.py --window` for a small window (choose a file, Run, save the table), or
 `chatterlang_serve` for a web page, when the workflow takes what someone types.
 
-*Open data ▸ A step someone sent me* takes the folder's `.py` or the `.zip`
+*Open data ▸ Something Sent to Me…* takes the folder's `.py` or the `.zip`
 back, drawing and steps. The `.zip` has neither your data nor the example
 items kept in your steps. Saving into the folder again asks first when a file
 in it was edited.

@@ -34,7 +34,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any
 
-from talkpipe.app.composer.components import modules
+from talkpipe.app.composer.components import Param, load_components, modules
 from talkpipe.app.composer.model import Node, Workflow
 from talkpipe.app.composer.pipe_form import (
     Imports,
@@ -105,6 +105,12 @@ def steps_to_keep(workflow: Workflow, chosen: Iterable[str]) -> list[Node]:
     nodes = [n for n in nodes if n.kind != "source"]
     if not nodes:
         raise CannotKeep("Choose at least one step that works on items.")
+    for node in nodes:
+        if missing := [name for name in _required(node) if name not in node.params]:
+            raise CannotKeep(
+                f"{title_of(node.name)} needs {' and '.join(missing)} first. Click the "
+                "step and fill it in on the right."
+            )
     ids = {n.id for n in nodes}
     first = [n for n in nodes if not ids & set(workflow.inputs_of(n.id))]
     line = [n for n in workflow.chain_from(first[0].id) if n.id in ids]
@@ -166,7 +172,9 @@ def write_step(
         f'"""A talkpipe step: {title_of(name)}.\n\n'
         f"In Python:       from {name} import {name}\n"
         f"                 result = list({name}()(items))\n"
-        f"In ChatterLang:  | {name}\n"
+        f"In ChatterLang:  | {name}\n\n"
+        "What it leaves out or cannot read it reports with Python's logging: call\n"
+        "logging.basicConfig() in your program to see that.\n"
         '"""\n\n'
         + "\n".join(imports.lines())
         + f'\n\n\n@register_segment("{name}")\n@segment()\n'
@@ -451,6 +459,24 @@ def uses_of(name: str, files: Iterable[str | Path]) -> list[Path]:
     return found
 
 
+def _params(node: Node) -> dict[str, Param]:
+    """The parameters the step's component takes."""
+    for component in load_components():
+        if (component.kind, component.name) == (node.kind, node.name):
+            return {p.name: p for p in component.params}
+    return {}
+
+
+def _required(node: Node) -> list[str]:
+    return [name for name, p in _params(node).items() if p.required]
+
+
+def _about(node: Node, param: str) -> str:
+    """What the step itself says of a parameter."""
+    known = _params(node).get(param)
+    return known.description if known is not None else ""
+
+
 def settings_offered(line: Sequence[Node]) -> list[Setting]:
     """Every value set on the steps, as a setting the kept step could have."""
     found: list[Setting] = []
@@ -466,7 +492,7 @@ def settings_offered(line: Sequence[Node]) -> list[Setting]:
             while name in taken:
                 name, again = f"{base}_{again}", again + 1
             taken.add(name)
-            found.append(Setting(name, node.id, param, value))
+            found.append(Setting(name, node.id, param, value, _about(node, param)))
     return found
 
 

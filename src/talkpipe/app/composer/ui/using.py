@@ -370,7 +370,7 @@ class UseDialog(QDialog):
             f"from {name} import {name}\n\n"
             f"items = {name}({passed})\n"
             f"# {also}.\n"
-            "# pandas.DataFrame(items) makes a table of the result."
+            "# pandas.DataFrame(map(dict, items)) makes a table of the result."
         )
         path = (self.folder or self._folder()) / f"{name}.py"
         given = f" your_{what} -o result.csv" if self.analysis.start == "file" else ""

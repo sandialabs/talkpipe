@@ -146,9 +146,9 @@ QFrame#banner { background: #dcfce7; border-bottom: 1px solid #86d9a5; }
 QFrame#start { background: #f5f6f8; }
 QLabel#question { font-size: 22px; font-weight: 600; }
 QPushButton#choice, QPushButton#example { background: #ffffff; text-align: left;
-    border: 1px solid #c3c8d1; border-radius: 6px; padding: 10px 16px; }
-QPushButton#choice { font-size: 15px; min-width: 300px; }
-QPushButton#example { color: #1a73e8; padding: 7px 16px; }
+    border: 1px solid #c3c8d1; border-radius: 6px; padding: 6px 14px; }
+QPushButton#choice { font-size: 14px; min-width: 270px; }
+QPushButton#example { color: #1a73e8; padding: 4px 14px; }
 QPushButton#choice:hover, QPushButton#example:hover { border-color: #1a73e8;
     background: #eef4fe; }
 QPushButton#link { color: #1a73e8; border: none; background: transparent;

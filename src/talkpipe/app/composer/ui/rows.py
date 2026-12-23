@@ -184,10 +184,13 @@ class RowsPane(QWidget):
     run_from_here = Signal()
     #: The line under the column names was said to be units: leave it out.
     units_found = Signal()
+    #: Mend what the step stopped at or warned about: how, and the field.
+    repair_wanted = Signal(str, str)
 
     def __init__(self) -> None:
         super().__init__()
         self._column = ""
+        self._repair: tuple[str, str] | None = None
         self.step = QLabel()
         self.step.setTextFormat(Qt.TextFormat.RichText)
         self.buttons: dict[str, QPushButton] = {}
@@ -249,8 +252,13 @@ class RowsPane(QWidget):
         self.reads_table = False
         #: What an empty value means after the step shown, if it says something.
         self.blank_means = ""
+        #: The field the step shown reads, if it names one.
+        self.reads = ""
         self._on_show: StepRows | None = None
         self._given: tuple[Any, ...] = ()
+        #: The step on show is one the user kept.
+        self.own_step = False
+        self._earlier: list[str] = []
         self.show_step("", None, None)
 
     def show_view(self, name: str) -> None:
@@ -258,7 +266,9 @@ class RowsPane(QWidget):
         self._show(*self._given)
 
     def _mend(self) -> None:
-        if self._column:
+        if self._repair is not None:
+            self.repair_wanted.emit(*self._repair)
+        elif self._column:
             self.numbers_wanted.emit(self._column)
         else:
             self.units_found.emit()
@@ -295,10 +305,13 @@ class RowsPane(QWidget):
         came_out: StepRows | None,
         can_restart: str = "",
         sample: str = "",
+        earlier: Sequence[str] = (),
     ) -> None:
         """Show a step's rows. ``can_restart`` is why a run cannot start
-        here, ``sample`` what to say when the run was of some of the rows only."""
+        here, ``sample`` what to say when the run was of some of the rows only,
+        ``earlier`` what the steps before the last one left out."""
         self._given = (title, came_in, came_out, can_restart, sample)
+        self._earlier = list(earlier)
         self._show(*self._given)
 
     def _show(
@@ -315,6 +328,7 @@ class RowsPane(QWidget):
             button.setChecked(name == self.view)
         self.again.setVisible(ran and not can_restart)
         self._on_show = None
+        self._repair = None
         self.save.setVisible(False)
         self.note.setVisible(False)
         self.fix.setVisible(False)
@@ -339,7 +353,14 @@ class RowsPane(QWidget):
         now = came_out.columns if came_out is not None else []
         new = [n for n in now if old is not None and n not in old]
         if came_out is not None and came_out.failed:
-            self._warn(f"This step stopped: {came_out.failed}", bad=True)
+            why = f"This step stopped: {came_out.failed}"
+            if self.own_step and "There is no field" in came_out.failed:
+                why += (
+                    " This is a step of your own: if the field is not one of its "
+                    "settings, double-click its card to change it there."
+                )
+            self._warn(why, bad=True)
+            self._offer_repair(came_out.failed)
         shown = came_in if self.view == "Before" else came_out
         if shown is None or not shown.count:
             why = "The first step has nothing before it."
@@ -354,12 +375,33 @@ class RowsPane(QWidget):
         # a step that makes new rows (a summary) has only new columns
         marks = new if shown is came_out and set(now) & set(old or ()) else []
         table.show_rows(shown.rows, new=marks)
+        if marks:  # what the step added, else out of sight on the right
+            first = table.table.index(0, shown.columns.index(marks[0]))
+            table.scrollTo(first)
         self.pages.setCurrentWidget(table)
         self._on_show = shown
         self.save.setVisible(True)
         if came_out is None or not came_out.failed:
             self._look_for_trouble(shown, came_in)
             self._add_to_note(shown, came_in)
+
+    def _offer_repair(self, said: str) -> None:
+        """A button for what a step stopped at or warned about, when there is
+        one thing to do about it."""
+        found = re.match(r"'([^']+)' ", said)
+        if found is None:
+            return
+        name = found.group(1)
+        if 'Set "otherwise" to "blank"' in said:
+            self._repair, text = ("blank", name), "Leave such entries empty"
+        elif '"Read as numbers" step' in said:
+            self._repair, text = ("numbers", name), f"Read '{name}' as numbers first"
+        elif "differ only in capitals or spaces" in said:
+            self._repair, text = ("spelling", name), "Make them the same"
+        else:
+            return
+        self.fix.setText(text)
+        self.fix.setVisible(True)
 
     def _warn(self, text: str, bad: bool = False) -> None:
         self.note.setObjectName("issue" if bad else "warning")
@@ -370,6 +412,7 @@ class RowsPane(QWidget):
     def _add_to_note(self, shown: StepRows, came_in: StepRows | None) -> None:
         """What must not be missed whatever else there is to say."""
         said = []
+        now = shown.columns
         made = shown is not came_in
         old = came_in.columns if came_in is not None else shown.columns
         nothing = [
@@ -379,11 +422,26 @@ class RowsPane(QWidget):
             and name not in old
             and all(is_blank(r.get(name)) for r in shown.rows)
         ]
+        unread = 0
+        if made and came_in is not None and self.blank_means and self.reads in old:
+            unread = sum(is_blank(r.get(self.reads)) for r in came_in.rows)
+        if unread:
+            said.append(f"'{self.reads}' was empty in {how_many(unread)} it read.")
         if nothing and nothing != ["check"]:
             names = ", ".join(f"'{n}'" for n in nothing if n != "check")
             said.append(f"{names} is empty in every item. {self.blank_means}".strip())
         doubts = sum(bool(r.get("check")) for r in shown.rows)
-        if made and doubts and "sentence" in " ".join(shown.columns):
+        facts = made and "check" in shown.columns and "sentence" in " ".join(now)
+        for name in now if facts else ():
+            none = sum(is_blank(r.get(name)) for r in shown.rows)
+            if f"{name}: sentence" in now and 0 < none < len(shown.rows):
+                said.append(f"No '{name}' was found in {how_many(none)}.")
+        if facts:
+            said.append(
+                "'check' only looks whether the words are in the text, not whether "
+                "the answer is the right one: read the sentences."
+            )
+        if facts and doubts:
             said.append(
                 f"{how_many(doubts)} of {len(shown.rows)} "
                 f"{'has' if doubts == 1 else 'have'} something to look at: see 'check'."
@@ -394,11 +452,17 @@ class RowsPane(QWidget):
                 f"{how_many(left_out)} had no known answer and "
                 f"{'was' if left_out == 1 else 'were'} left out of the count."
             )
-        if made and not self.note.isVisibleTo(self):
+        alike = [w for w in shown.warned if "differ only in capitals" in w]
+        if made and alike:
+            said[:0] = [f"{w.rstrip('.')}." for w in alike]
+            self.fix.setVisible(False)
+            self._offer_repair(alike[0])
+        elif made and not self.note.isVisibleTo(self):
             said += [f"{w.rstrip('.')}." for w in shown.warned]
-        if said:
-            first = [self.note.text()] if self.note.isVisibleTo(self) else []
-            self._warn(" ".join([*first, *said]))
+        earlier = ["Before this:", *self._earlier] if made and self._earlier else []
+        if said or earlier:
+            other = [self.note.text()] if self.note.isVisibleTo(self) else []
+            self._warn(" ".join([*said, *other, *earlier]))
 
     def _look_for_trouble(self, shown: StepRows, came_in: StepRows | None) -> None:
         self._column = ""

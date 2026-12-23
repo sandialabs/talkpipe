@@ -454,7 +454,8 @@ def test_the_compose_service_runs_or_serves_the_script():
     assert service["command"] == [
         "chatterlang_script",
         "--script",
-        ex.workflow_script(workflow_from_script(LINEAR)).text,
+        # nobody sees what a container works out unless it is printed
+        ex.workflow_script(workflow_from_script(LINEAR)).text + "\n| print",
     ]
     assert "ports" not in service
 

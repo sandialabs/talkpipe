@@ -150,6 +150,14 @@ def _several(param: Param) -> bool:
     return param.name == "field_list" or "separated by commas" in param.description
 
 
+def _choices_of_several(param: Param) -> list[str]:
+    """What a parameter that takes several of a few words can be, when its
+    description lists them: "..., separated by commas: count, sum, sd (sample)"."""
+    _, found, listed = param.description.partition("separated by commas: ")
+    names = [name.split(" (")[0].strip() for name in listed.split(",")]
+    return names if found and all(n.isidentifier() for n in names) else []
+
+
 def _is_long(param: Param) -> bool:
     return any(word in param.name.lower() for word in _LONG_NAMES)
 
@@ -436,8 +444,9 @@ class Inspector(QWidget):
         )
         if component is None:
             self.summary.setText(
-                "This component is not registered with the installed talkpipe. "
-                "The workflow will not run until it is installed or removed."
+                "There is no step of this name here, so the workflow will not run. If "
+                "it was one of My steps and you deleted it, put its file back from the "
+                "trash; if a plugin has it, install that. Or remove this card."
             )
             self.params_title.setVisible(False)
             return
@@ -511,7 +520,13 @@ class Inspector(QWidget):
         field.changed.connect(lambda p=param, f=field: self._typed(p, f))
         field.finished.connect(self.editing_finished)
         field.grow.connect(lambda text, p=param: self._grow(p, text))
-        if param.choices:
+        if several := _choices_of_several(param):
+            menu = field.add_list("Choose from what it can be")
+            menu.aboutToShow.connect(
+                lambda p=param, m=menu, c=several: self._fill_several(p, m, c)
+            )
+            self.lists_of_columns[param.name] = menu
+        elif param.choices:
             menu = field.add_list("Choose from what it can be")
             for choice in param.choices:
                 menu.addAction(choice, partial(self.set_value, param.name, choice))
@@ -530,13 +545,21 @@ class Inspector(QWidget):
         """The columns there are, a tick on the ones chosen; where a step
         takes several, choosing one adds it to or takes it out of the list."""
         menu.clear()
-        name, node = param.name, self.node
+        node = self.node
         columns = self.columns_of(node.id) if node is not None else []
         if not columns:
             menu.addAction("Run the steps before it once to see the fields")
             menu.actions()[0].setEnabled(False)
             return
-        chosen = [c.strip() for c in str(self._value(name) or "").split(",")]
+        self._fill_several(param, menu, columns)
+
+    def _fill_several(self, param: Param, menu: QMenu, columns: list[str]) -> None:
+        menu.clear()
+        name = param.name
+        now = self._value(name)
+        if now is None and not _names_fields(param):
+            now = param.default.strip("'\"")
+        chosen = [c.strip() for c in str(now or "").split(",")]
         for column in columns:
             action = menu.addAction(column)
             action.setCheckable(True)

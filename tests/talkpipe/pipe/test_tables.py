@@ -13,11 +13,13 @@ from talkpipe.pipe.tables import (
     as_rows,
     asNumbers,
     compareAnswers,
+    dropRepeats,
     guess_header_row,
     header_name,
     keepWhere,
     read_table,
     readTable,
+    sameSpelling,
     sortBy,
     summarizeBy,
     to_number,
@@ -394,3 +396,27 @@ def test_the_usual_names_of_a_statistic_are_known():
     rows = [{"y": 1}, {"y": 3}]
     (found,) = summarizeBy(value="y", stats="average,std")(rows)
     assert found == {"mean": 2, "sd": pytest.approx(2**0.5), "blanks": 0}
+
+
+def test_repeats_are_dropped_exactly_however_many_there_are():
+    rows = [{"id": n, "x": n % 2} for n in range(5000)]
+    assert len(list(dropRepeats()([*rows, *rows]))) == 5000
+    assert list(dropRepeats(fields="x")(rows)) == rows[:2]
+    assert list(dropRepeats()(["a", "b", "a"])) == ["a", "b"]
+    # the order of the fields is no difference, the type of a value is
+    assert len(list(dropRepeats()([{"a": 1, "b": 2}, {"b": 2, "a": 1}]))) == 1
+    assert len(list(dropRepeats()([{"a": 1}, {"a": "1"}]))) == 2
+    with pytest.raises(ValueError, match="There is no field 'z'"):
+        list(dropRepeats(fields="z")(rows))
+
+
+def test_spellings_become_the_first_one_seen():
+    rows = [{"h": h} for h in ("T6", "T6 ", "t6", "As  cast", "as cast", None, 6)]
+    found = [r["h"] for r in sameSpelling(fields="h")(rows)]
+    assert found == ["T6", "T6", "T6", "As cast", "As cast", None, 6]
+
+
+def test_groups_that_differ_only_in_case_or_spaces_are_warned_of(caplog):
+    rows = [{"h": "T6", "y": 1}, {"h": "t6 ", "y": 2}]
+    assert len(list(summarizeBy(by="h", value="y")(rows))) == 2
+    assert "'T6' and 't6 '" in caplog.text

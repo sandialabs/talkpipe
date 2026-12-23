@@ -12,6 +12,7 @@ which gives it both.
 import argparse
 import csv
 import inspect
+import logging
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
@@ -95,6 +96,8 @@ def rows_command(function: RowsFunction, folder: bool = False) -> None:
         sys.exit(open_window(function, files, folder))
     if not files:
         parser.error(f"name the {what} to work on, or use --window to choose it")
+    # what a step leaves out or cannot read is said here too
+    logging.basicConfig(format="Note: %(message)s", level=logging.WARNING)
     try:
         result = rows_of_files(function, files, options)
     except (ValueError, OSError, ImportError) as e:

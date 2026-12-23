@@ -1071,6 +1071,8 @@ class CanvasView(QGraphicsView):
     """Scrollable, zoomable view of the canvas."""
 
     MIN_ZOOM = 0.3
+    #: Below this the text on a card is hard to read.
+    READABLE = 0.7
     MAX_ZOOM = 2.5
     ZOOM_STEP = 1.25
     TOOLS_MARGIN = 10
@@ -1105,6 +1107,15 @@ class CanvasView(QGraphicsView):
         self.cover = cover
         cover.setParent(self)
         self._place_cover()
+
+    def show_cover(self, on: bool) -> None:
+        if self.cover is not None:
+            self.cover.setVisible(on)
+        # the canvas's own scroll bars would lie over the page
+        bars = Qt.ScrollBarPolicy
+        policy = bars.ScrollBarAlwaysOff if on else bars.ScrollBarAsNeeded
+        self.setHorizontalScrollBarPolicy(policy)
+        self.setVerticalScrollBarPolicy(policy)
 
     def _place_cover(self) -> None:
         if self.cover is not None:
@@ -1200,17 +1211,32 @@ class CanvasView(QGraphicsView):
 
     def reveal(self, item: QGraphicsItem) -> None:
         """Bring a new step into view without losing the rest: scroll when
-        everything fits at this zoom, otherwise zoom out to fit."""
+        everything fits at this zoom, otherwise zoom out to fit, as long as
+        the cards can be read, and scroll to the new one after that."""
         bounds = self.scene().itemsBoundingRect().adjusted(-30, -30, 30, 30)
         shown = self.mapToScene(self.viewport().rect()).boundingRect()
         if bounds.width() <= shown.width() and bounds.height() <= shown.height():
             if not shown.contains(bounds):
                 self.centerOn(bounds.center())
         elif not shown.contains(item.sceneBoundingRect()) or not shown.contains(bounds):
-            self.zoom_to_fit()
+            self.zoom_to_fit(self.READABLE)
+            self.ensureVisible(item.sceneBoundingRect(), 30, 30)
 
-    def zoom_to_fit(self) -> None:
-        """Show every step, shrinking the view if needed (never enlarging)."""
+    def zoom_to_read(self) -> None:
+        """Show every step if they can be read then, else from the first on."""
+        self.zoom_to_fit(self.READABLE)
+        items = self.scene().items() if self.scene() is not None else []
+        shown = self.mapToScene(self.viewport().rect()).boundingRect()
+        bounds = self.scene().itemsBoundingRect() if items else shown
+        if bounds.width() > shown.width():
+            bar = self.horizontalScrollBar()
+            bar.setValue(
+                bar.value() + round(self.zoom() * (bounds.left() - 30 - shown.left()))
+            )
+
+    def zoom_to_fit(self, least: float = 0.0) -> None:
+        """Show every step, shrinking the view if needed (never enlarging),
+        and not below ``least``."""
         scene = self.scene()
         if scene is None or not scene.items():
             return
@@ -1220,6 +1246,6 @@ class CanvasView(QGraphicsView):
         factor = min(
             visible.width() / bounds.width(), visible.height() / bounds.height(), 1.0
         )
-        factor = max(factor, self.MIN_ZOOM)
+        factor = max(factor, self.MIN_ZOOM, least)
         self.scale(factor, factor)
         self.centerOn(bounds.center())

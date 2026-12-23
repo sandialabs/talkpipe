@@ -429,6 +429,24 @@ def _alike(one: Any, other: Any) -> bool:
     )
 
 
+def _warn_of_lookalikes(names: Sequence[str], keys: Iterable[tuple[Any, ...]]) -> None:
+    """Log the groups that differ only in case or spacing: they are most
+    likely one group, and its numbers are then split without a word."""
+    for at, name in enumerate(names):
+        spelled: dict[str, dict[str, None]] = {}
+        for key in keys:
+            if isinstance(key[at], str):
+                plain = " ".join(key[at].split()).casefold()
+                spelled.setdefault(plain, {})[key[at]] = None
+        same = [list(ways) for ways in spelled.values() if len(ways) > 1]
+        if same:
+            pairs = "; ".join(" and ".join(map(repr, ways)) for ways in same[:3])
+            logger.warning(
+                f"{name!r} has groups that differ only in capitals or spaces, and "
+                f"are counted apart: {pairs}"
+            )
+
+
 @register_segment("keepWhere")
 @declare_category(
     "items",
@@ -550,7 +568,7 @@ def asNumbers(
                 if otherwise == "stop":
                     raise ValueError(
                         f"'{name}' has {found!r}, which is not a number. Set "
-                        "otherwise to blank to leave such fields empty."
+                        '"otherwise" to "blank" to leave such fields empty.'
                     )
                 emptied.setdefault(name, []).append(str(found))
             if isinstance(item, dict):
@@ -564,6 +582,81 @@ def asNumbers(
         logger.warning(
             f"'{name}': {len(entries)} not a number and left empty: {some}{more}"
         )
+
+
+@register_segment("sameSpelling")
+@declare_category(
+    "text",
+    title="Make spellings the same",
+    words="tidy clean trim strip spaces blanks capital lowercase uppercase case "
+    "normalize names groups typos",
+)
+@declare_io(_fields_io)
+@segment()
+def sameSpelling(
+    items: Iterable[Any],
+    fields: Annotated[str, "The fields to tidy, separated by commas"],
+) -> Iterator[Any]:
+    """Give texts that differ only in capitals or spaces the spelling seen first.
+
+    ``T6``, ``T6`` with a space after it and ``t6`` all become ``T6``, so that they are one
+    group. Spaces around a text go and several become one; nothing else changes.
+
+    Example: ``| sameSpelling[fields="Heat treatment"]``
+    """
+    names = _names(fields)
+    first: dict[tuple[str, str], str] = {}
+    for item in items:
+        for name in names:
+            found = cell(item, name)
+            if not isinstance(found, str):
+                continue
+            plain = " ".join(found.split())
+            same = first.setdefault((name, plain.casefold()), plain)
+            if isinstance(item, dict):
+                item[name] = same
+            else:
+                setattr(item, name, same)
+        yield item
+
+
+@register_segment("dropRepeats")
+@declare_category(
+    "items",
+    title="Drop repeats",
+    words="duplicates duplicate unique distinct dedup repeated twice",
+)
+@declare_io(_fields_io)
+@segment()
+def dropRepeats(
+    items: Iterable[Any],
+    fields: Annotated[
+        str,
+        "The fields that make two items the same, separated by commas; empty: all "
+        "of them",
+    ] = "",
+) -> Iterator[Any]:
+    """Pass each item on the first time only.
+
+    Two items are the same when every field is, or every field named. What was
+    seen is remembered exactly; for a stream without an end,
+    ``distinctBloomFilter`` needs less memory and now and then drops an item
+    that is no repeat.
+
+    Example: ``| dropRepeats[fields="Specimen"]``
+    """
+    names = _names(fields)
+    seen: set[str] = set()
+    for item in items:
+        if names:
+            key = repr([cell(item, name) for name in names])
+        elif isinstance(item, Mapping):
+            key = repr(sorted(item.items(), key=lambda pair: str(pair[0])))
+        else:
+            key = repr(item)
+        if key not in seen:
+            seen.add(key)
+            yield item
 
 
 @register_segment("sortBy")
@@ -680,6 +773,7 @@ def summarizeBy(
             kept.append(found)
         else:
             raise _not_a_number(value, found, "calculated with")
+    _warn_of_lookalikes(groups, numbers)
     for key, kept in numbers.items():
         summary: Row = dict(zip(groups, key, strict=True))
         if not value:

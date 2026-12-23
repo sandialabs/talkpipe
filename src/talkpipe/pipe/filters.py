@@ -224,7 +224,8 @@ def isFalse(
 @declare_category(
     "calculate",
     title="Work out a value",
-    words="calculate compute formula expression multiply divide add convert",
+    words="calculate compute formula expression multiply divide add convert "
+    "trim lowercase uppercase",
 )
 class EvalExpression(AbstractFieldSegment[Any, Any]):
     """Evaluate a Python expression on each item in the input stream.
@@ -269,6 +270,10 @@ class EvalExpression(AbstractFieldSegment[Any, Any]):
             logger.error(
                 f"Error evaluating expression '{self.expression}' on value '{value}': {e}"
             )
+            if value is None and self.field not in (None, "_"):
+                e.args = (
+                    f"{e}. The item has no field '{self.field}', or it is empty.",
+                )
             raise
 
 

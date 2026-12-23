@@ -10,6 +10,13 @@
   when the input ends, instead of after every line; steps that take one item at
   a time, such as `llmPrompt`, still answer each line. After an error the
   prompt still carries on, and the steps start again with the next line.
+- **New `dropRepeats` and `sameSpelling`.** `dropRepeats` passes each item on
+  once, comparing all fields or the ones named, and forgets nothing.
+  `distinctBloomFilter` stays as it was for endless streams, and now warns when
+  more different items arrive than its `capacity`, where it starts to drop
+  items that are no repeats. `sameSpelling` makes texts that differ only in
+  capitals or spaces one spelling, and `summarizeBy` warns when groups differ
+  only in that.
 - **The Composer is organised around your data.** The empty canvas asks what
   you have: a table, documents, text, lines typed while it runs, a script, a
   step someone sent, or an example with its data. A table is shown as it was read, with its header

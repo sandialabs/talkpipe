@@ -175,8 +175,8 @@ class FindInText(LLMPrompt):
     Each document gives one item: its ``source`` when it has one; for each thing
     asked for, the answer and, beside it, the sentence of the text it relies on;
     and ``check``, which says what does not hold up: a number that is nowhere in
-    the text, an answer with no word of it, or a sentence that is not there. Something the text does not say is
-    ``None``. An empty ``check`` means the words are there, not that the model
+    the text, an answer with no word of it, or a sentence that is not there.
+    Something the text does not say is ``None``. An empty ``check`` means the words are there, not that the model
     understood them.
 
     With ``set_as`` the document itself is passed on, with all that as a field
@@ -265,7 +265,8 @@ class FindInText(LLMPrompt):
         for key, name in self.keys.items():
             answer, sentence = _said(getattr(reply, key, None))
             row[name] = answer or None
-            row[f"{name}: sentence"] = sentence or None
+            # a sentence without an answer would look like one that supports it
+            row[f"{name}: sentence"] = (sentence or None) if answer else None
             if answer and (doubt := doubts(answer, sentence, text)):
                 check.append(f"{name}: {doubt}")
         row["check"] = "; ".join(check)

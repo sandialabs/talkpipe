@@ -77,3 +77,11 @@ def test_bloomfilter_segment():
         {"x": "durian"},
         {"x": "elderberry", "y": "apple"},
     ]
+
+
+def test_a_bloom_filter_over_its_capacity_says_so(caplog):
+    step = filtering.distinctBloomFilter(capacity=10, error_rate=0.01)
+    list(step(range(10)))
+    assert "more than capacity" not in caplog.text
+    list(step(range(1000)))
+    assert "more than capacity=10 different items" in caplog.text

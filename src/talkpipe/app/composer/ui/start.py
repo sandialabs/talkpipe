@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -55,7 +56,7 @@ class StartPage(QFrame):
         question = QLabel("What do you have?")
         question.setObjectName("question")
         column = QVBoxLayout()
-        column.setSpacing(8)
+        column.setSpacing(5)
         column.addWidget(question)
         self.buttons: dict[str, QPushButton] = {}
         for name, text in (
@@ -72,7 +73,7 @@ class StartPage(QFrame):
             self.buttons[name] = button
         nothing = QLabel("Nothing yet, show me one:")
         nothing.setObjectName("muted")
-        column.addSpacing(8)
+        column.addSpacing(3)
         column.addWidget(nothing)
         self.examples = []
         for index, example in enumerate(EXAMPLES):
@@ -103,20 +104,30 @@ class StartPage(QFrame):
             "<li>a <b>Python function</b> for your program or Jupyter notebook</li>"
             "<li>a <b>command</b>, a container, or a small window for the next "
             "file</li></ul>"
+            "Only the result? <b>Save as CSV…</b> above the items is for Excel."
         )
         self.about.setWordWrap(True)
+        self.about.setMinimumWidth(200)
         self.about.setMaximumWidth(360)
         self.about.setTextFormat(Qt.TextFormat.RichText)
         inner = QHBoxLayout()
-        inner.setSpacing(48)
+        inner.setSpacing(24)
         inner.addStretch(1)
         inner.addLayout(column)
         inner.addWidget(self.about, 0, Qt.AlignmentFlag.AlignVCenter)
         inner.addStretch(1)
-        layout = QVBoxLayout(self)
+        page, scroll, whole = QWidget(), QScrollArea(), QVBoxLayout(self)
+        page.setObjectName("start")
+        layout = QVBoxLayout(page)
         layout.addStretch(1)
         layout.addLayout(inner)
         layout.addStretch(2)
+        # a low window scrolls: squeezed, the buttons would cut their text
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(page)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.addWidget(scroll)
 
 
 class TextToPaste(QDialog):

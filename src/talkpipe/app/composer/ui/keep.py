@@ -104,10 +104,11 @@ class KeepDialog(QDialog):
         examples: Sequence[dict[str, Any]] = (),
         folder: str = "",
         parent: QWidget | None = None,
+        mine: Collection[str] = (),
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Keep as a step")
-        self._write, self._taken = write, taken
+        self._write, self._taken, self._mine = write, taken, mine
         #: The file as it would be written; empty when it cannot be.
         self.text = ""
         about = QLabel(
@@ -167,7 +168,10 @@ class KeepDialog(QDialog):
         for widget in head:
             layout.addWidget(widget)
         layout.addWidget(
-            QLabel("<b>What may be different the next time?</b> Tick those.")
+            QLabel(
+                "<b>What may be different the next time?</b> Tick those. A field, if "
+                "the next file may call it something else."
+            )
         )
         layout.addWidget(scrolled(self.settings, 210))
         for widget in (
@@ -196,9 +200,12 @@ class KeepDialog(QDialog):
         names = [s.name for s in chosen]
         problem = ""
         if name in self._taken:
-            problem = f"talkpipe already has a step called {name}. Choose another name."
-        elif len(set(names)) < len(names):
-            problem = "Two of the settings have the same name."
+            problem = (
+                f"You have a step called {title_of(name)} already. Double-click its "
+                "card on the canvas to change it, or choose another name."
+                if name in self._mine
+                else f"talkpipe already has a step called {name}. Choose another name."
+            )
         elif "items" in names:
             problem = (
                 "A setting cannot be called items: that is what the step is given."

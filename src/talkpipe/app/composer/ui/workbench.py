@@ -20,7 +20,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QFile, QPoint, QUrl
+from PySide6.QtCore import QFile, QPoint, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -127,9 +127,14 @@ class Banner(QFrame):
         self.setObjectName("banner")
         self.text = QLabel()
         self.text.setWordWrap(True)
-        self._row = QHBoxLayout(self)
-        self._row.setContentsMargins(12, 6, 12, 6)
-        self._row.addWidget(self.text, 1)
+        # under the text: beside it they would leave it a narrow column
+        self._row = QHBoxLayout()
+        self._row.addStretch(1)
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(12, 5, 12, 5)
+        whole.setSpacing(4)
+        whole.addWidget(self.text)
+        whole.addLayout(self._row)
         self.buttons: list[QPushButton] = []
         #: Unticked, the bar does not come by itself any more.
         self.again = QCheckBox("Show this next time")
@@ -160,10 +165,10 @@ class Banner(QFrame):
             button.clicked.connect(partial(self._act, call))
             if not self.buttons and name.endswith("…"):
                 button.setObjectName("primary")
-            self._row.addWidget(button)
+            self._row.insertWidget(len(self.buttons), button)
             self.buttons.append(button)
         self._row.removeWidget(self.again)
-        self._row.addWidget(self.again)
+        self._row.insertWidget(len(self.buttons), self.again)
         self.again.setChecked(True)
         self.again.setVisible(stop is not None)
         self.setVisible(bool(text))
@@ -182,6 +187,7 @@ class Workbench:
         self.window = window
         self.pane = RowsPane()
         self.pane.numbers_wanted.connect(self.read_as_numbers)
+        self.pane.repair_wanted.connect(self.repair)
         self.pane.run_from_here.connect(self.run_from_selected)
         self.pane.units_found.connect(self.leave_out_units)
         self.banner = Banner()
@@ -301,7 +307,7 @@ class Workbench:
                 window.import_script(text)
             elif path.suffix == ".zip":
                 self._unpack(path)
-            elif path.suffix == ".py":
+            elif path.suffix in (".py", ".txt", ".md"):
                 drawing = path.with_suffix(".tpflow")
                 if drawing.is_file():  # an analysis taken out with Export…
                     self.open_analysis(drawing)
@@ -423,6 +429,8 @@ class Workbench:
             return
         window.inspector.commit()
         bench.told = ""
+        # a step put back in the steps folder, or changed there, counts now
+        window.reload_library(force=False)
         if not self._may_run() or self._needs_model(lambda: self.run(sample, start)):
             return
         answers = window.ask_each_run()
@@ -682,11 +690,9 @@ class Workbench:
                 rows is not None and rows.stale,
                 item.node.name in window.my_steps,
             )
-        cover = window.view.cover
-        if cover is not None:
-            cover.setVisible(
-                not (workflow.nodes or workflow.loops or bench.blank or window.path)
-            )
+        window.view.show_cover(
+            not (workflow.nodes or workflow.loops or bench.blank or window.path)
+        )
         window.run_from_action.setEnabled(
             (node := window.scene.selected_node()) is not None
             and not window.tab.mode
@@ -705,10 +711,13 @@ class Workbench:
 
     def show_rows(self) -> None:
         node, bench = self.window.scene.selected_node(), self.bench()
+        workflow = self.window.workflow
         if node is None or isinstance(node, Loop):
             self.pane.show_step("", None, None)
             return
         self.pane.reads_table = node.name == "readTable"
+        self.pane.own_step = node.name in self.window.my_steps
+        self.pane.reads = str(node.params.get("field") or "")
         self.pane.blank_means = {
             "classify": "There the model said that none of your labels fits. Say in "
             "'instructions' what each label means.",
@@ -721,7 +730,22 @@ class Workbench:
             bench.rows.get(node.id),
             self.cannot_start(node.id),
             f"tried on {A_FEW} items picked at random" if bench.sampled else "",
+            [] if workflow.outputs_of(node.id) else self._said_before(node),
         )
+
+    def _said_before(self, node: Node) -> list[str]:
+        """What the steps before the last one left out: it is missing in the
+        result, and was said at the step only."""
+        workflow, rows = self.window.workflow, self.bench().rows
+        said: list[str] = []
+        at = workflow.feeder_of(node.id)
+        while at:
+            seen, step = rows.get(at), workflow.nodes[at]
+            if seen is not None and not seen.stale and seen.warned:
+                named = title_of(step.name, step.kind)
+                said[:0] = [f"{named}: {w.rstrip('.')}." for w in seen.warned]
+            at = workflow.feeder_of(at)
+        return said
 
     def columns_before(self, node_id: str) -> list[str]:
         """The columns of the rows a step is given: the nearest rows seen
@@ -786,6 +810,29 @@ class Workbench:
         if not self.cannot_start(added.id):
             how = "Run from this step (F8) uses the items you already have."
         window._say(f"Added a step that reads it as numbers. {how}")
+
+    def repair(self, how: str, field: str) -> None:
+        """Mend what a step stopped at or warned about, where it happens."""
+        window = self.window
+        node = window.scene.selected_node()
+        if node is None:
+            return
+        if how == "blank":  # the entries that are no number
+            node.params["otherwise"] = "blank"
+            window._shown_node = None
+            window._on_workflow_changed()
+            self._show_banner()
+            window._say("Such entries are left empty now. Press ▶ Run.")
+            return
+        name = {"numbers": "asNumbers", "spelling": "sameSpelling"}[how]
+        added = window.scene.add_component("segment", name, before=node.id)
+        added.params["fields"] = field
+        window._shown_node = None
+        window._on_workflow_changed()
+        window.scene.select(added.id)
+        window._say(
+            f"Added {title_of(name)} before {title_of(node.name)}. Press ▶ Run."
+        )
 
     # -- steps of the user's own -------------------------------------------
 
@@ -853,6 +900,7 @@ class Workbench:
             samples,
             str(settings.my_steps_folder()),
             window,
+            window.my_steps,
         )
         dialog.accepted.connect(lambda: self._kept(dialog, line))
         self._open(dialog)
@@ -1029,7 +1077,7 @@ class Workbench:
             return
         gone = [own for own, at in window.my_steps.items() if at == file]
         what = " and ".join(title_of(own) for own in gone)
-        users = list(dict.fromkeys(u for own in gone for u in self.users_of(own)))
+        users = list(dict.fromkeys(u for own in gone for u in self.all_users_of(own)))
         known = (
             f"These use it and will stop working: {', '.join(users)}.\n\n"
             if users
@@ -1039,8 +1087,9 @@ class Workbench:
             f"Delete {what}",
             f"Delete {what} ({', '.join(gone)}) from My steps?\n\n{known}"
             "Any script, workflow or program that uses it stops working, also "
-            "ones the composer does not know of. Folders exported before have "
-            f"their own copy and go on working.\n\n{file.name} goes to the trash; "
+            "ones the composer does not know of: code exported before loads the step "
+            "from your steps folder. Only an exported folder has its own copy and "
+            f"goes on working.\n\n{file.name} goes to the trash; "
             "put it back in your steps folder to have the step again.",
             "Delete it",
             careful=True,
@@ -1075,6 +1124,14 @@ class Workbench:
         window.reload_library()
         self._show_banner()
         window._say(f"Deleted {what}. {where}")
+
+    def all_users_of(self, name: str) -> list[str]:
+        """:meth:`users_of`, and what uses the steps among those."""
+        found = self.users_of(name)
+        for own, file in self.window.my_steps.items():
+            if own != name and name in {f.stem for f in files_beside(file)}:
+                found += self.users_of(own)
+        return found
 
     def save_step(self) -> bool:
         """Save the kept step open in front, under its name or a new one."""
@@ -1205,6 +1262,11 @@ class Workbench:
             bench.declined = tuple(ids)
             self._show_banner()
 
+        def save_table() -> None:
+            window.scene.select(ids[-1])
+            self.pane.buttons["After"].click()
+            self.pane.save.click()
+
         def stop() -> None:
             settings.set_suggest_export(False)
             self._show_banner()
@@ -1234,6 +1296,7 @@ class Workbench:
                 else ""
             ),
             ("Export…", window.show_export),
+            *([("Save the table…", save_table)] if last is not None else []),
             *([("Keep as a step…", lambda: self.keep(mine))] if keep else []),
             ("Not now", decline),
             stop=stop,
@@ -1291,6 +1354,8 @@ class Workbench:
         if node.name in window.my_steps:
             menu.addAction("Look inside", partial(self.open_step, node_id))
         menu.addAction(window.run_from_action)
+        if node.kind == "segment" and window.scene.selected_ids() == [node_id]:
+            menu.addAction("Keep This Step…", partial(self.keep, [node_id]))
         menu.addAction(window.keep_action)
         others = self.alternatives(node)
         if others:
@@ -1354,10 +1419,7 @@ class Workbench:
         window = self.window
         dialog = QDialog(window)
         dialog.setWindowTitle("Ask your AI assistant for a step")
-        about = QLabel(
-            "Copy this into the assistant you use. Save the Python it gives back as "
-            "a file, and open it here with <b>Open data ▸ Something sent to me</b>."
-        )
+        about = QLabel("<b>1.</b> Copy this and paste it into the assistant you use.")
         about.setWordWrap(True)
         want = QLineEdit(wanted)
         want.setPlaceholderText("What should the step do?")
@@ -1377,7 +1439,7 @@ class Workbench:
         examples.toggled.connect(lambda _: fill())
         fill()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        copy = buttons.addButton("Copy", QDialogButtonBox.ButtonRole.ActionRole)
+        copy = QPushButton("Copy")
 
         def copied() -> None:
             QApplication.clipboard().setText(text.toPlainText())
@@ -1385,10 +1447,37 @@ class Workbench:
 
         copy.clicked.connect(copied)
         buttons.rejected.connect(dialog.reject)
+        then = QLabel(
+            "<b>2.</b> Paste its whole answer here. The step joins <b>My steps</b>."
+        )
+        answer = QPlainTextEdit()
+        answer.setPlaceholderText("The answer, with or without the talk around it")
+        take = QPushButton("Add the step")
+        take.setEnabled(False)
+        answer.textChanged.connect(
+            lambda: take.setEnabled(bool(answer.toPlainText().strip()))
+        )
+
+        def taken() -> None:
+            before = set(window.my_steps)
+            self.take_text(answer.toPlainText(), "The answer")
+            if set(window.my_steps) - before:
+                dialog.accept()
+
+        take.clicked.connect(taken)
+        asking = QHBoxLayout()
+        asking.addWidget(examples, 1)
+        asking.addWidget(copy)
         layout = QVBoxLayout(dialog)
-        for widget in (about, want, examples, text, buttons):
-            layout.addWidget(widget)
-        dialog.resize(680, 520)
+        layout.addWidget(about)
+        layout.addWidget(want)
+        layout.addWidget(text, 2)
+        layout.addLayout(asking)
+        layout.addWidget(then)
+        layout.addWidget(answer, 1)
+        layout.addWidget(take, 0, Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(buttons)
+        dialog.resize(680, 620)
         self._open(dialog)
 
     # -- what a new step reads ---------------------------------------------

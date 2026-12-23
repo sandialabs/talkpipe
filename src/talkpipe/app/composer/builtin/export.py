@@ -8,6 +8,7 @@ lines that use it. A folder with a small window is made in a dialog.
 
 from __future__ import annotations
 
+import html
 import json
 import keyword
 import re
@@ -37,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 import talkpipe
+from talkpipe import catalog
 from talkpipe.app.composer.api import Composer
 from talkpipe.app.composer.model import Loop, Run, Workflow, flatten
 from talkpipe.app.composer.pipe_form import (
@@ -46,6 +48,7 @@ from talkpipe.app.composer.pipe_form import (
     expression,
 )
 from talkpipe.app.composer.script import Reference, _writable, workflow_script
+from talkpipe.app.composer.use import FILE_SOURCES
 
 SCRIPT = "ChatterLang script"
 PYTHON = "Python (pipe API)"
@@ -66,9 +69,9 @@ ABOUT = {
     SHELL: "One command, for a terminal or a scheduler.",
     COMPOSE: "Runs in a container: as a web form when the workflow takes input, "
     "else once.",
-    FOLDER: "The workflow as a Python module, with a small window for running it "
-    "on other files and a page that explains it. For a colleague, or for using it "
-    "without writing code.",
+    FOLDER: "A Python module with a function that takes the next file, a list of "
+    "items or a pandas DataFrame. With it come your own steps, a command, a small "
+    "window for someone who writes no code, and a README.",
 }
 #: The file name each format is saved under by default.
 FILE_NAMES = {
@@ -140,18 +143,52 @@ def _pipe_form(workflow: Workflow, imports: Imports) -> str:
     return expression(pipelines[0], imports, "    ")
 
 
+def _file_read(workflow: Workflow) -> str:
+    """The file or folder the workflow starts with, if it names one."""
+    for node in workflow.nodes.values():
+        if node.name in FILE_SOURCES:
+            return html.escape(str(node.params.get("path") or ""))
+    return ""
+
+
+def shows_nothing(workflow: Workflow) -> bool:
+    """Whether the items reach the end without having been shown or saved: a
+    program that runs the workflow would work them out and say nothing."""
+    pipelines = [run for run in _pipelines(workflow) if run]
+    last = pipelines[-1][-1] if pipelines else None
+    if workflow.loops or isinstance(last, list) or last is None:
+        return False
+    if last.kind not in ("source", "segment"):
+        return False
+    try:
+        kind: catalog.Kind = "source" if last.kind == "source" else "segment"
+        return catalog.category_of(last.name, kind).name != "output"
+    except KeyError:
+        return True
+
+
+def _command_script(workflow: Workflow) -> str:
+    """The script for a program that has nothing else to show the items."""
+    script = workflow_script(workflow).text
+    return f"{script}\n| print" if shows_nothing(workflow) else script
+
+
 def _script_literal(script: str) -> str:
-    if "\\" in script or '"""' in script or script.endswith('"'):
+    if "\\" not in script and '"""' not in script and not script.endswith('"'):
+        return f'"""\\\n{script}\n"""'
+    lines = script.splitlines(keepends=True)
+    if len(lines) < 2:
         return repr(script)
-    return f'"""\\\n{script}\n"""'
+    # a string for each line: one line of code to a line of the script
+    return "(\n" + "".join(f"    {line!r}\n" for line in lines) + ")"
 
 
-def _loaders(workflow: Workflow, imports: Imports) -> list[str]:
+def _loaders(modules: list[str], imports: Imports) -> list[str]:
     """A line loading each of the workflow's extra modules."""
     return [
         f"{imports.name('talkpipe.util.config', 'load_module_file')}"
         f"({module!r}, fail_on_missing=True)"
-        for module in workflow.modules
+        for module in modules
     ]
 
 
@@ -159,19 +196,37 @@ def _compiling(workflow: Workflow) -> tuple[Imports, list[str], str]:
     """New imports, the lines loading the workflow's extra modules, and the
     statement that compiles ``SCRIPT`` into ``pipeline``."""
     imports = Imports()
-    once = _loaders(workflow, imports)
+    once = _loaders(workflow.modules, imports)
     compiler = imports.name("talkpipe.chatterlang", "compile")
     return imports, once, f"pipeline = {compiler}(SCRIPT)"
+
+
+def _own_steps(workflow: Workflow, imports: Imports) -> list[str]:
+    """The lines that let the file import the user's own steps by name."""
+    if not imports.files:
+        return []
+    names = " and ".join(f.name for f in imports.files)
+    folders = dict.fromkeys(str(f.parent) for f in imports.files)
+    return [
+        "import sys",
+        "",
+        f"# {names}: found there, or beside this file if you copy it",
+        *(f"sys.path.append({folder!r})" for folder in folders),
+        "",
+    ]
 
 
 def _building(workflow: Workflow) -> tuple[list[str], list[str]]:
     """The import lines, and the statements that set up what the file needs
     and leave the pipeline in ``pipeline``: with the pipe API where the
     workflow allows it, else by compiling its script."""
-    imports = Imports()
-    body = _loaders(workflow, imports)
+    imports = Imports(beside=True)
     try:
         expression = _pipe_form(workflow, imports)
+        # a step that is imported needs no loading
+        there = {str(f) for f in imports.files}
+        rest = [m for m in workflow.modules if str(Path(m).expanduser()) not in there]
+        body = _loaders(rest, imports)
     except NoPipeForm as reason:
         # start again so the classes the pipe form got as far as are not
         # left imported and unused
@@ -185,22 +240,24 @@ def _building(workflow: Workflow) -> tuple[list[str], list[str]]:
         if ("talkpipe.util.config", "get_config") in imports.names:
             body.append("config = get_config()")
         body.append(f"pipeline = (\n    {expression}\n)")
+        return [*_own_steps(workflow, imports), *imports.lines()], body
     return imports.lines(), body
 
 
 def python_module(workflow: Workflow, name: str = "workflow") -> str:
     """A Python file that builds the workflow's pipeline and runs it."""
     imports, body = _building(workflow)
+    each = "print(_item)" if shows_nothing(workflow) else "pass"
     if takes_input(workflow):
         imports.insert(0, "import sys\n")
         run = [
             "    # one item for each line of standard input",
             '    lines = (line.rstrip("\\n") for line in sys.stdin)',
             "    for _item in pipeline(lines):",
-            "        pass",
+            f"        {each}",
         ]
     else:
-        run = ["    for _item in pipeline():", "        pass"]
+        run = ["    for _item in pipeline():", f"        {each}"]
     return "\n".join(
         [
             f'"""{name}: a workflow exported from the ChatterLang Composer."""',
@@ -305,7 +362,7 @@ def shell_command(workflow: Workflow) -> str:
     if stdin:
         command.append("--stdin")
     command += [f"--load-module {shlex.quote(m)}" for m in workflow.modules]
-    command.append(f"--script {shlex.quote(workflow_script(workflow).text)}")
+    command.append(f"--script {shlex.quote(_command_script(workflow))}")
     return "\n".join(lines) + "\n" + " \\\n  ".join(command) + "\n"
 
 
@@ -332,9 +389,9 @@ def compose_service(workflow: Workflow, name: str = "workflow") -> str:
     """A compose file that runs the workflow in talkpipe's container image:
     served behind a web form when it takes input, run once when it does not.
     """
-    script = workflow_script(workflow).text
+    serve = takes_input(workflow)  # its form shows what comes out
+    script = workflow_script(workflow).text if serve else _command_script(workflow)
     service = identifier(name).replace("_", "-")
-    serve = takes_input(workflow)
     port = int(workflow.serve_settings.get("port") or SERVE_PORT)
     if serve:
         command = ["chatterlang_serve", "-o", "0.0.0.0", "-p", str(port)]  # nosec B104
@@ -349,6 +406,11 @@ def compose_service(workflow: Workflow, name: str = "workflow") -> str:
         host = module if local else f"./{module}"
         mounts.append(f"{host}:{inside}:ro")
         command += ["--load-module", inside]
+    for node in workflow.nodes.values():
+        # what the workflow reads on this computer, under the same name
+        data = str(node.params.get("path") or "")
+        if node.name in FILE_SOURCES and Path(data).is_absolute():
+            mounts.append(f"{data}:{data}:ro")
     lines = [
         "services:",
         f"  {service}:",
@@ -466,10 +528,6 @@ class ExportPane(QWidget):
             "Empty: the workflow's file name."
         )
         self.single_in = QCheckBox("Takes one item")
-        self.single_in.setToolTip(
-            "The function takes one item instead of a list of items "
-            "(as_function's single_in)"
-        )
         self.single_out = QCheckBox("Returns one item")
         self.single_out.setToolTip(
             "The function returns the one item the workflow emits instead of "
@@ -588,11 +646,17 @@ class ExportPane(QWidget):
         workflow = Workflow.from_dict(self.composer.workflow())
         # the module files Run and Serve load, or a workflow that runs in
         # the composer exports without them
-        modules = self.composer.modules()
+        modules = self.composer.window.workbench.modules_to_run()
         if modules:
             workflow.settings["modules"] = modules
         form = self.form()
-        self.what_for.setText(ABOUT[form])
+        about = ABOUT[form]
+        if form == FUNCTION and (reads := _file_read(workflow)):
+            about += (
+                f" It always reads {Path(reads).name}; for one that takes other files "
+                f"or a DataFrame, choose <b>{FOLDER}</b>."
+            )
+        self.what_for.setText(about)
         folder = form == FOLDER
         for part in (
             self.name_label,
@@ -609,6 +673,12 @@ class ExportPane(QWidget):
         self.single_out.setVisible(function)
         # a workflow that starts with a source is given nothing
         self.single_in.setEnabled(takes_input(workflow))
+        self.single_in.setToolTip(
+            "The function takes one item instead of a list of items "
+            "(as_function's single_in)"
+            if takes_input(workflow)
+            else "This workflow opens its own data, so the function is given nothing."
+        )
         there = bool(workflow.nodes or workflow.loops)
         self.copy_button.setEnabled(there)
         self.save_button.setEnabled(there)

@@ -10,7 +10,12 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QUrl
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import (
+    QApplication,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+)
 
 from talkpipe.app.composer import settings
 from talkpipe.app.composer.builtin import export
@@ -652,8 +657,9 @@ def test_a_warning_from_inside_a_kept_step_is_shown(window, table):
     ran(window)
     window.scene.select(by_name(window, "keepWhere").id)
     assert "with no 'y' left out" in window.workbench.pane.note.text()
+    # the last step says it again: the result lacks what was left out
     window.scene.select(by_name(window, "firstN").id)
-    assert not window.workbench.pane.note.isVisibleTo(window)
+    assert "Before this: Keep items where…" in window.workbench.pane.note.text()
     window.scene.clearSelection()
     window.workbench.keep()
     dialog = window.workbench.dialog
@@ -873,3 +879,121 @@ def test_a_canvas_drawn_anew_names_no_item_that_is_gone(strong, capsys):
     strong.scene.rebuild()
     QApplication.processEvents()
     assert "already deleted" not in capsys.readouterr().err
+
+
+def test_groups_that_look_alike_are_made_the_same(window, tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("heat,y\nT6,1\nT6 ,2\nt6,3\nO,4\n")
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{path}"] | summarizeBy[by="heat", value="y"]',
+        True,
+    )
+    window.run()
+    ran(window)
+    window.scene.select(by_name(window, "summarizeBy").id)
+    pane = window.workbench.pane
+    assert "differ only in capitals or spaces" in pane.note.text()
+    assert pane.fix.text() == "Make them the same"
+    pane.fix.click()
+    assert by_name(window, "sameSpelling").params == {"fields": "heat"}
+    window.run()
+    ran(window)
+    assert [r["heat"] for r in rows_at(window, "summarizeBy")] == ["T6", "O"]
+
+
+def test_what_stopped_a_step_is_mended_with_a_button(window, tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("heat,y\nA,1\nA,n/a\nB,3\n")
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{path}"] | summarizeBy[by="heat", value="y"]',
+        True,
+    )
+    pane = window.workbench.pane
+    for button in ("Read 'y' as numbers first", "Leave such entries empty"):
+        window.run()
+        ran(window)
+        assert pane.fix.text() == button
+        pane.fix.click()
+    assert by_name(window, "asNumbers").params == {"fields": "y", "otherwise": "blank"}
+    window.run()
+    ran(window)
+    assert [r["count"] for r in rows_at(window, "summarizeBy")] == [1, 1]
+    # what an earlier step left out is said at the result too
+    window.scene.select(by_name(window, "summarizeBy").id)
+    assert "Before this: Read as numbers: 'y'" in pane.note.text()
+
+
+def test_one_step_is_kept_alone_from_its_menu(strong):
+    node = by_name(strong, "summarizeBy")
+    strong.workbench.keep([node.id])
+    dialog = strong.workbench.dialog
+    dialog.name.setText("means")
+    dialog.accept()
+    text = strong.my_steps["means"].read_text()
+    assert "summarizeBy" in text
+    assert "keepWhere" not in text
+
+
+def test_a_step_that_needs_something_is_not_kept(window, table, monkeypatch):
+    window.composer.import_script(f'INPUT FROM readTable[path="{table}"]', True)
+    node = window.scene.add_component(
+        "segment", "sortBy", after=by_name(window, "readTable").id
+    )
+    said = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: said.append(a[-1]))
+    window.workbench.keep([node.id])
+    assert "Sort needs field first." in said[0]
+
+
+def test_an_answer_of_an_assistant_is_pasted_where_it_was_asked_for(window):
+    window.workbench.request_step("shout")
+    dialog = window.workbench.dialog
+    answer = next(
+        e
+        for e in dialog.findChildren(QPlainTextEdit)
+        if e.placeholderText().startswith("The answer")
+    )
+    add = next(
+        b for b in dialog.findChildren(QPushButton) if b.text() == "Add the step"
+    )
+    assert not add.isEnabled()
+    answer.setPlainText(
+        "Sure! Here it is:\n\n```python\nfrom talkpipe import register_segment, "
+        'segment\n\n@register_segment("shout_it")\n@segment()\ndef shout_it(items):\n'
+        '    """Shout."""\n    for item in items:\n        yield str(item).upper()\n'
+        "```\nHave fun!"
+    )
+    add.click()
+    assert "shout_it" in window.my_steps
+    assert not dialog.isVisible()
+
+
+def test_a_step_put_back_from_the_trash_counts_at_the_next_run(strong, trash):
+    keep(strong)
+    strong.workbench.delete_step("strong_ones")
+    assert "strong_ones" not in strong.my_steps
+    (trash / "strong_ones.py").rename(settings.my_steps_folder() / "strong_ones.py")
+    strong.run()
+    ran(strong)
+    assert "strong_ones" in strong.my_steps
+    assert rows_at(strong, "strong_ones")
+
+
+def test_a_form_that_is_not_filled_in_is_no_clash_of_types(window, table):
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{table}", header_row=3] '
+        '| regexReplace[pattern="a", replacement="b"]',
+        True,
+    )
+    node = by_name(window, "regexReplace")
+    assert window.issues_for(node.id) == [
+        "Choose the field it works on: set field, on the right."
+    ]
+
+
+def test_the_python_function_points_at_the_form_that_takes_a_file(strong):
+    pane = export.ExportPane(strong.composer)
+    pane.choose(export.FUNCTION)
+    assert "It always reads t.csv" in pane.what_for.text()
+    assert export.FOLDER in pane.what_for.text()
+    assert "opens its own data" in pane.single_in.toolTip()

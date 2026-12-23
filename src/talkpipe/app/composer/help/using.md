@@ -12,7 +12,7 @@ form, then **Copy** or **Save…**. *How to use it* shows the lines that run it.
 | Python (pipe API) | reading and changing it as Python |
 | Shell command | a terminal or a scheduler |
 | Compose service | a container |
-| Folder to hand on | a colleague, or other files without code |
+| Folder to hand on | your program with the next file or DataFrame, or a colleague without code |
 
 Only want the items of a run? **Save as CSV…** is above them, on the Items tab.
 

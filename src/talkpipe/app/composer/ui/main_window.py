@@ -505,7 +505,7 @@ class MainWindow(QMainWindow):
         if self.tab.fit_pending and self.isVisible():
             self.tab.fit_pending = False
             # once the tab has been laid out
-            QTimer.singleShot(0, self.view, self.view.zoom_to_fit)
+            QTimer.singleShot(0, self.view, self.view.zoom_to_read)
 
     def _dock(
         self, title: str, widget: QWidget, area: Qt.DockWidgetArea
@@ -1432,7 +1432,11 @@ class MainWindow(QMainWindow):
         for node_id, item in self.scene.items_by_id.items():
             node = item.node
             issues = by_node.get(node_id, [])
-            messages = [i.message for i in issues if i.severity != "possible"]
+            messages = [
+                self.said_plainly(i.message, node)
+                for i in issues
+                if i.severity != "possible"
+            ]
             severity: str | None = None
             component = self.component_for(node)
             if component is None:
@@ -1445,8 +1449,10 @@ class MainWindow(QMainWindow):
                         if close
                         else ""
                     )
-                    + " A component of your own comes from a module file: "
-                    "attach it in the Modules panel."
+                    + " A step of your own is a file in "
+                    f"{settings.my_steps_folder()}: if you deleted it, put it back "
+                    "there from the trash. One from another module file is attached "
+                    "in the Modules panel."
                 )
                 severity = "error"
             elif any(i.severity in ("mismatch", "error") for i in issues):
@@ -1615,11 +1621,25 @@ class MainWindow(QMainWindow):
 
     def issues_for(self, node_id: str) -> list[str]:
         line = self.script.line_of_node.get(node_id)
+        node = self.workflow.nodes.get(node_id)
         return [
-            i.message
+            self.said_plainly(i.message, node)
             for i in self.analysis.issues
             if i.line == line and i.severity != "possible"
         ]
+
+    def said_plainly(self, message: str, node: Node | None) -> str:
+        """A form not filled in yet is no clash of types."""
+        component = self.component_for(node) if node is not None else None
+        if (
+            node is not None
+            and component is not None
+            and component.param("field") is not None
+            and str(node.params.get("field") or "_") == "_"
+            and " in the incoming item, but receives dict" in message
+        ):
+            return "Choose the field it works on: set field, on the right."
+        return message
 
     def list_anchor(self) -> tuple[Node | None, bool, bool]:
         """The step the component list is about, whether the list is of what
@@ -2198,7 +2218,7 @@ class MainWindow(QMainWindow):
         self._update_title()
         if added:
             self.scene.select(added[0].id)
-        self.view.zoom_to_fit()
+        self.view.zoom_to_read()
         self._say(f"Added {len(added)} steps from the script")
 
     def paste_dialog(self, text: str | None = None) -> None:

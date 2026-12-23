@@ -682,14 +682,14 @@ def test_a_later_pipeline_without_a_source_is_listed(window):
     assert "receives nothing" in window.problems.item(0).text()
 
 
-def test_a_new_step_never_pushes_the_others_out_of_view(window, app):
+def test_a_new_step_is_in_view_and_the_cards_stay_readable(window, app):
     window.show()
     app.processEvents()
     nodes = chain(window, "echo", "firstN", "toList", "print", "print", "print")
     app.processEvents()
     shown = window.view.mapToScene(window.view.viewport().rect()).boundingRect()
-    for node in nodes:
-        assert shown.contains(window.scene.items_by_id[node.id].sceneBoundingRect())
+    assert shown.contains(window.scene.items_by_id[nodes[-1].id].sceneBoundingRect())
+    assert window.view.transform().m11() >= 0.69
 
 
 def test_typed_text_counts_without_leaving_the_field(window, tmp_path):
@@ -820,10 +820,17 @@ def test_opening_fits_the_view_and_new_resets_it(window, app, tmp_path):
     assert window.view.transform().m11() == 1.0
     window.load(tmp_path / "long.tpflow")
     app.processEvents()
-    assert window.view.transform().m11() < 1.0
-    shown = window.view.mapToScene(window.view.viewport().rect()).boundingRect()
-    for node in nodes:
-        assert shown.contains(window.scene.items_by_id[node.id].sceneBoundingRect())
+    assert 0.69 <= window.view.zoom() < 1.0  # small, but it can be read
+
+    def seen():
+        shown = window.view.mapToScene(window.view.viewport().rect()).boundingRect()
+        cards = window.scene.items_by_id
+        return [shown.contains(cards[n.id].sceneBoundingRect()) for n in nodes]
+
+    assert seen()[0]
+    assert not seen()[-1]
+    window.view.zoom_to_fit()
+    assert all(seen())
 
 
 def test_a_link_that_replaces_another_says_so(window):
@@ -1130,7 +1137,8 @@ def test_an_unknown_component_points_at_the_modules_panel(window):
     window.import_script("INPUT FROM zzOfMyOwn | print")
     (problem,) = window.composer.problems()
     assert "'zzOfMyOwn' is not a source the installed talkpipe knows." in problem
-    assert "attach it in the Modules panel" in problem
+    assert "attached in the Modules panel" in problem
+    assert "put it back there from the trash" in problem
 
 
 def test_serving_says_when_the_first_step_reads_the_whole_submission(window):
