@@ -64,13 +64,14 @@ print([c.name for c in found if c.name == "strong_specimens"])
 
 ## 4. Take it with you
 
-The drawing stays in the Composer. **Use It…** writes what leaves it: a folder
+The drawing stays in the Composer. **Export…** writes what leaves it: a folder
 with the analysis as a Python function. **Try the copy** runs it on its own,
 outside the Composer, and compares its items with the ones you saw.
 
-![The window "Use it": the copy gave the same items as here, followed by the ways to use it under two headings, "Use it in something else" and "It does the whole job".](images/composer-5-use.png)
+![The window "Export": the copy gave the same items as here, followed by the ways to use it under two headings, "Use it in something else" and "It does the whole job".](images/composer-5-use.png)
 
-**If it is part of something larger**, import it. It takes a file name, a list
+**If it is part of something larger**, copy the folder into your project, or beside
+your notebook, and import it. It takes a file name, a list
 of items or a pandas DataFrame:
 
 <!-- doc-example: skip -->

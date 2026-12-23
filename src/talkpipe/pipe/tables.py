@@ -706,27 +706,32 @@ def answers_agree(one: Any, other: Any) -> bool:
     title="Compare with known answers",
     words="accuracy check test evaluate correct score validate benchmark baseline",
 )
-@declare_io(lambda p: IO((*need_each(p, "answer"), *need_each(p, "given")), _ROW))
+@declare_io(lambda p: IO((*need_each(p, "known"), *need_each(p, "check")), _ROW))
 @segment()
 def compareAnswers(
     items: Iterable[Any],
-    answer: Annotated[str, "The field with the right answer"],
-    given: Annotated[str, "The field to check, or several separated by commas"],
+    known: Annotated[str, "The field with the answer known to be right"],
+    check: Annotated[
+        str, "The field to check, such as a model's; or several separated by commas"
+    ],
 ) -> Iterator[dict[str, Any]]:
     """How many answers are right, one item for each field checked.
 
     The last item is what always giving the most common answer would get: a
-    result to beat before believing any other. Items without a right answer are
-    left out; one with nothing given counts as wrong.
+    result to beat before believing any other. Items without a known answer are
+    left out, and ``left_out`` says how many; an empty field to check counts as
+    wrong.
 
-    Example: ``| compareAnswers[answer="label", given="by_model,by_rule"]``
+    Example: ``| compareAnswers[known="label", check="by_model,by_rule"]``
     """
-    names = _names(given)
+    names = _names(check)
+    left_out = 0
     right: Counter[str] = Counter()
     truths: Counter[str] = Counter()
     for item in items:
-        truth = cell(item, answer)
+        truth = cell(item, known)
         if is_blank(truth):
+            left_out += 1
             continue
         truths[" ".join(str(truth).split())] += 1
         for name in names:
@@ -744,6 +749,7 @@ def compareAnswers(
             "right": count,
             "of": total,
             "percent": round(100 * count / total, 1),
+            "left_out": left_out,
         }
 
 

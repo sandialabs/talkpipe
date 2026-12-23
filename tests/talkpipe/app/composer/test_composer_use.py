@@ -36,7 +36,7 @@ def mean_of(table):
 
 
 def test_what_only_shows_or_checks_is_left_out(table):
-    script = mean_of(table) + ' | compareAnswers[answer="a", given="b"]'
+    script = mean_of(table) + ' | compareAnswers[known="a", check="b"]'
     parts = use.parts_of(workflow_from_script(script))
     assert [p.taken for p in parts] == [True, True, True, False, False]
     assert "only shows" in parts[3].why
@@ -129,6 +129,37 @@ def test_a_step_of_your_own_goes_with_it(table, tmp_path):
         check=True,
     )
     assert told.stdout.split() == ["1"]
+
+
+def test_the_folder_can_be_copied_into_a_program(table, tmp_path):
+    made = analysis(mean_of(table))
+    use.write_folder(made, tmp_path / made.name, "1.5")
+    for where in (tmp_path, tmp_path / made.name):  # beside it, and inside it
+        told = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    f"from {made.name} import {made.name}\n"
+                    f"print(len({made.name}({str(table)!r})))"
+                ),
+            ],
+            cwd=where,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert int(told.stdout) > 0
+
+
+def test_an_analysis_of_a_folder_asks_for_one(tmp_path):
+    (tmp_path / "a.txt").write_text("one")
+    made = analysis(f'INPUT FROM readDocuments[path="{tmp_path}"]')
+    code = use.write_folder(made, tmp_path / "out", "1.5")
+    assert "folder=True" in code.read_text()
+    page = (tmp_path / "out" / "READ ME.txt").read_text()
+    assert "choose your folder" in page
+    assert "your_file" not in page
 
 
 def test_what_was_changed_in_the_folder_is_noticed(table, tmp_path):

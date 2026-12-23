@@ -291,14 +291,15 @@ def test_answers_are_compared_with_what_plain_guessing_gets():
         {"label": "billing", "model": "billing", "rule": "bug"},
         {"label": None, "model": "bug", "rule": "bug"},
     ]
-    out = list(compareAnswers(answer="label", given="model,rule")(rows))
+    out = list(compareAnswers(known="label", check="model,rule")(rows))
     assert [(r["checked"], r["right"], r["of"]) for r in out] == [
         ("model", 2, 3),
         ("rule", 2, 3),
         ("always 'bug'", 2, 3),
     ]
     assert out[0]["percent"] == 66.7
-    assert list(compareAnswers(answer="a", given="b")([{"a": None, "b": 1}])) == []
+    assert out[0]["left_out"] == sum(r["label"] in (None, "") for r in rows)
+    assert list(compareAnswers(known="a", check="b")([{"a": None, "b": 1}])) == []
 
 
 def test_answers_agree():

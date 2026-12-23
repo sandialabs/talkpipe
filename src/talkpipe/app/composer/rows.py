@@ -32,6 +32,8 @@ class StepRows:
     failed: str = ""
     #: Why a run cannot start from these rows; empty when it can.
     not_kept: str = ""
+    #: What the step warned about.
+    warned: list[str] = field(default_factory=list)
     #: The workflow has changed before this step since.
     stale: bool = False
     _read: tuple[int, list[Row]] = field(default=(-1, []), repr=False)
@@ -40,6 +42,7 @@ class StepRows:
         self.count = int(report.get("count", self.count))
         self.failed = str(report.get("failed", "")) or self.failed
         self.not_kept = str(report.get("not_kept", ""))
+        self.warned = [str(said) for said in report.get("warned", ())]
 
     @property
     def rows(self) -> list[Row]:

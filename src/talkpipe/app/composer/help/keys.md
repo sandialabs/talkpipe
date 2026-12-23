@@ -5,7 +5,7 @@ On a Mac, Ctrl is the Command key.
 ## Running
 
 - **F5** Run
-- **Ctrl+Shift+F5** Try 20 rows
+- **Ctrl+Shift+F5** Try 20 items
 - **F8** Run from the selected step
 - **Ctrl+F5** Run with Config (choose extra module files first)
 - **F6** Serve
@@ -18,6 +18,7 @@ On a Mac, Ctrl is the Command key.
 - **Ctrl+Z**, **Ctrl+Y** Undo, Redo
 - **Delete** Remove the selected step or link
 - **Ctrl+Shift+V** Paste Script
+- **Ctrl+C** Copy the chosen items, to paste into a spreadsheet
 - **Ctrl+L** Tidy the layout
 - **Arrow keys** on the canvas: Left and Right move the selection along a
   pipeline, Up and Down between pipelines
@@ -35,7 +36,7 @@ On a Mac, Ctrl is the Command key.
 
 ## Files and help
 
-- **Ctrl+E** Use it: take the analysis out of the composer
+- **Ctrl+E** Export: take the analysis out of the composer
 - **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** New (in a new tab),
   Open, Save, Save As
 - **Ctrl+W** Close the tab

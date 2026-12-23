@@ -18,7 +18,7 @@ field; from a folder, each document is an item.
 A model gives an answer for every item, right or wrong. To see how good the
 answers are, write the right one for a few dozen items yourself, in a field
 of their own. After the model's step add **Compare with known answers**
-(`compareAnswers`): `answer` is your field, `given` the model's.
+(`compareAnswers`): `known` is your field, `check` the model's.
 
 It counts how many agree, and how many you would get by always giving the
 most common answer. The second is what guessing earns. The example *Sort

@@ -1,7 +1,7 @@
 """Running a function of a table on files: from the command line, or in a
 small window for someone who has never typed a command.
 
-The composer's *Use it…* writes such a function to a file that ends with::
+The composer's *Export…* writes such a function to a file that ends with::
 
     if __name__ == "__main__":
         rows_command(heat_means)
@@ -31,10 +31,10 @@ def as_dict(row: Any) -> Row:
     return named or {"result": row}
 
 
-def write_rows(rows: Sequence[Any], file: Any) -> None:
+def write_rows(rows: Sequence[Any], file: Any, dialect: str = "excel") -> None:
     """Write rows as CSV to an open file."""
     shown = [as_dict(row) for row in rows]
-    writer = csv.DictWriter(file, result_columns(shown))
+    writer = csv.DictWriter(file, result_columns(shown), dialect=dialect)
     writer.writeheader()
     writer.writerows(shown)
 
@@ -57,22 +57,26 @@ def settings_of(function: RowsFunction) -> list[inspect.Parameter]:
     return list(inspect.signature(function).parameters.values())[1:]
 
 
-def rows_command(function: RowsFunction) -> None:
+def rows_command(function: RowsFunction, folder: bool = False) -> None:
     """Run a function of a table from the command line.
 
     ``python heat_means.py tensile.csv --limit 900 -o means.csv`` calls
     ``heat_means("tensile.csv", limit=900)``: the function's other parameters
     are options, with its own defaults. The result is written as CSV, to the
     screen without ``-o``. ``--window`` opens a small window instead.
+    ``folder`` says that what it works on is a folder of files.
     """
     about = (inspect.getdoc(function) or "").replace("%", "%%")
     parser = argparse.ArgumentParser(
         description=about, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("file", nargs="*", help="the file or files to work on")
+    what = "folder" if folder else "file"
+    parser.add_argument(
+        "file", nargs="*", metavar=what, help=f"the {what} or {what}s to work on"
+    )
     parser.add_argument("-o", "--output", help="write the result to this CSV file")
     parser.add_argument(
-        "--window", action="store_true", help="choose the files in a small window"
+        "--window", action="store_true", help=f"choose the {what} in a small window"
     )
     for setting in settings_of(function):
         parser.add_argument(
@@ -88,9 +92,9 @@ def rows_command(function: RowsFunction) -> None:
     if options.pop("window"):
         from talkpipe.app.rows_window import open_window
 
-        sys.exit(open_window(function, files))
+        sys.exit(open_window(function, files, folder))
     if not files:
-        parser.error("name the file to work on, or use --window to choose it")
+        parser.error(f"name the {what} to work on, or use --window to choose it")
     try:
         result = rows_of_files(function, files, options)
     except (ValueError, OSError, ImportError) as e:

@@ -47,7 +47,7 @@ This page is the reference. The reasons behind the design are in
    many agree, and how many the most common answer alone would get.
 5. **Keep steps.** *Keep as a Step…* (Ctrl+K) makes one step of several. See
    [Steps of your own](#steps-of-your-own).
-6. **Use it.** *Use It…* (Ctrl+E) takes the analytic out of the composer. See
+6. **Export it.** *Export…* (Ctrl+E) takes the analytic out of the composer. See
    [Taking it with you](#taking-it-with-you).
 
 A step no component covers can be written with an AI assistant: *Ask an AI
@@ -104,11 +104,12 @@ A step with a fork, a loop or a source inside it cannot be kept yet.
 
 ### Taking it with you
 
-*Use It…* writes a folder (under `~/my_analyses` unless you change it):
+*Export…* writes a folder (under `~/my_analyses` unless you change it):
 
 | File | What it is |
 |------|------------|
 | `strong_mean.py` | the analytic as a function; run as a program, it reads a file and writes a table |
+| `__init__.py` | makes the folder a package: copied into a project or beside a notebook, `from strong_mean import strong_mean` works |
 | `strong_mean_steps/` | the steps of your own that it uses, as they are now: two analyses in one program each keep their own version |
 | `strong_mean.tpflow` | the drawing, to open in the composer again |
 | `READ ME.txt`, launchers | how to run it, and files to double-click that open the small window |
@@ -117,6 +118,13 @@ A step with a fork, a loop or a source inside it cannot be kept yet.
 window says whether it gave the same items. It runs every step again, so it is
 not done unasked. The function takes a file
 name, a list of items, or a pandas DataFrame, and returns a list of items.
+
+The name, the steps left out and the settings chosen are saved with the
+drawing, so exporting again updates the same folder with the same function.
+After a run with changed steps, the bar above the canvas says that the export
+does not have them yet. To take the items themselves, use *Save as CSV…* above
+them, or copy them (Ctrl+C) into a spreadsheet; for the ChatterLang text there
+are *Copy* and *Save…* on the **Script** tab.
 
 When the analytic is the whole solution, talkpipe runs it: `python
 strong_mean.py data.csv` for a scheduler, `python
@@ -128,7 +136,7 @@ back, drawing and steps. The `.zip` has neither your data nor the example
 items kept in your steps. Saving into the folder again asks first when a file
 in it was edited.
 
-A workflow with a fork or a loop is written as a script only. The **Export**
+A workflow with a fork or a loop is written as a script only. The **Code**
 panel has the other forms.
 
 What makes it more than a diagram editor: talkpipe components declare what
@@ -278,7 +286,7 @@ be wrong, and undeclared components can do anything.
    A link joins the two, and the script at the bottom now reads
    `INPUT FROM echo[data="hello,world"]` and `| print`.
 4. Press **Run** (F5) to test it. The Output tab shows `hello` and `world`.
-5. Open the **Export** tab (beside Selected step) and choose the form your
+5. Open the **Code** tab (beside Selected step) and choose the form your
    application needs (the ChatterLang script, Python code, or a shell
    command that runs it with `chatterlang_script`), then **Copy** or
    **Save…** it.
@@ -791,7 +799,7 @@ says so. A plugin or an installed package can
 [add recipes of its own](#recipes-from-a-plugin-or-a-package); they follow
 the built-in ones.
 
-**Export** shows the workflow in a form to use elsewhere, kept current as
+**Code** shows the workflow in a form to use elsewhere, kept current as
 the workflow changes, with **Copy** and **Save…**:
 
 | Form | What you get |

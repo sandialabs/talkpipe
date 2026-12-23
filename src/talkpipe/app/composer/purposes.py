@@ -69,7 +69,7 @@ _SAID = {
     "asNumbers": "{fields}",
     "classify": "{field}: {labels}",
     "findInText": "{find}",
-    "compareAnswers": "{given} against {answer}",
+    "compareAnswers": "{check} against {known}",
 }
 
 

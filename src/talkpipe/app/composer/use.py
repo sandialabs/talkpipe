@@ -141,6 +141,16 @@ class Analysis:
         return list(dict.fromkeys([*found, *self.inner_models]))
 
 
+def mark_of(workflow: Workflow) -> str:
+    """What tells whether the steps have changed since they were taken out.
+    Another file to work on is no change."""
+    steps = [
+        (n.name, {k: str(v) for k, v in sorted(n.params.items()) if k != "path"})
+        for n in workflow.nodes.values()
+    ]
+    return hashlib.sha256(json.dumps(steps).encode()).hexdigest()[:16]
+
+
 def with_models(line: Iterable[Node], model_steps: Iterable[str]) -> list[Node]:
     """``line`` with the model and source that the settings of this computer
     give written on the steps that ask one: the settings stay behind."""
@@ -219,7 +229,7 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
     takes = {
         "file": "a file, a list of items or a pandas DataFrame"
         if first.name == "readTable"
-        else "a folder, or a file",
+        else "a folder or a file",
         "items": "one text, or a list of items",
         "own": "",
     }[start]
@@ -245,11 +255,13 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
     ending = ""
     if start == "file":
         imports.name("talkpipe.app.rows_app", "rows_command")
-        ending = f"    rows_command({name})\n"
+        folder = first.name != "readTable"
+        ending = f"    rows_command({name}{', folder=True' if folder else ''})\n"
+        given = "a_folder" if folder else "a_file"
         how = (
             f"In a program or notebook:  from {name} import {name}\n"
-            f'                           items = {name}("a file")\n'
-            f"On files, as a command:    python {name}.py a_file -o result.csv\n"
+            f'                           items = {name}("{given}")\n'
+            f"As a command:              python {name}.py {given} -o result.csv\n"
             f"In a small window:         python {name}.py --window\n"
         )
     else:
@@ -279,7 +291,9 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
 def page_text(analysis: Analysis, version: str) -> str:
     """The page that goes with the folder, for whoever opens it."""
     name, title = analysis.name, title_of(analysis.name).capitalize()
-    said = [title, "=" * len(title), "", analysis.about.strip() or f"{title}.", ""]
+    said = [title, "=" * len(title), ""]
+    if analysis.about.strip():
+        said += [analysis.about.strip(), ""]
     said += ["What it does, step by step", "--------------------------"]
     for number, node in enumerate(analysis.line, 1):
         given = ", ".join(
@@ -299,18 +313,27 @@ def page_text(analysis: Analysis, version: str) -> str:
                 "there, and it may not answer the same way twice."
             ),
         ]
+        if any("(ollama)" in model for model in analysis.models):
+            said += [
+                (
+                    "If Ollama is on another computer, set TALKPIPE_OLLAMA_SERVER_URL "
+                    "to its address wherever this runs."
+                )
+            ]
     said += ["", "How to use it", "-------------"]
     if analysis.start == "file":
+        given = "file" if analysis.line[0].name == "readTable" else "folder"
         said += [
-            f'Double-click "{title}" in this folder, choose your file and press Run.',
+            f'Double-click "{title}" in this folder, choose your {given} and press Run.',
             "(.bat is for Windows, .command for a Mac, .sh for Linux.)",
             "",
             "Or, in a terminal in this folder:",
-            f"    python {name}.py your_file -o result.csv",
+            f"    python {name}.py your_{given} -o result.csv",
             "",
         ]
     said += [
-        "In a Python program or a notebook beside this folder's files:",
+        f"In a Python program or a notebook: copy this folder, {name}, into your",
+        "project or beside your notebook. Then:",
         f"    from {name} import {name}",
         "",
         "It needs Python and talkpipe. Once per computer:",
@@ -333,6 +356,12 @@ def write_folder(
     folder.mkdir(parents=True, exist_ok=True)
     code = folder / f"{analysis.name}.py"
     code.write_text(text, encoding="utf-8")
+    # the folder is a package: it can be copied into a program as it is
+    (folder / "__init__.py").write_text(
+        f"from .{analysis.name} import {analysis.name}\n\n"
+        f'__all__ = ["{analysis.name}"]\n',
+        encoding="utf-8",
+    )
     if files:
         write_own_steps(files, folder / f"{analysis.name}_steps", examples=mine)
     (folder / "READ ME.txt").write_text(page_text(analysis, version), encoding="utf-8")

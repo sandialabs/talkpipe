@@ -15,21 +15,24 @@
   steps by it. Every built-in declares one. A plugin that also runs on older
   releases sets the `__category__` attribute instead.
 - **Nothing runs in the Composer until you ask.** Opening data adds the step
-  that reads it, and *Use It…* writes the copy and leaves *Try the copy* to you.
+  that reads it, and *Export…* writes the copy and leaves *Try the copy* to you.
 - **The Composer shows the items at every step.** After a run, *Items* shows
   what the selected step was given and what it passed on, each card says how
   many items left it, and items from before a change are marked. A run can
-  start from the selected step with the items already there (F8), or use
+  start from the selected step with the items already there (F8), and items can be
+  copied or saved as CSV. A run can also use
   twenty items picked at random.
 - **Steps that work can be kept as one step.** *Keep as a Step…* writes them
   as a Python file with typed settings, a docstring and example items, listed
   under *My steps* from then on. It opens on a canvas again, and works in
   scripts, in other programs and through `talkpipe.catalog`.
-- **Use It… takes the analytic out of the Composer.** It writes a folder with
+- **Export… takes the analytic out of the Composer.** It writes a folder with
   the workflow as a Python function of a file, a list of items or a DataFrame,
   runs that copy when asked and says whether it gave the same items,
   and offers the ways to use it: in code, as a .zip for a colleague, in a
-  small window, as a command, or as a web page. The folder and the .zip open
+  small window, as a command, as a script, or as a web page. The folder is a
+  package that can be copied into a program, and exporting again updates it with
+  the same name and settings. The folder and the .zip open
   in the Composer again, with the steps they use.
 - **The Composer helps with what is missing.** A step that needs a language
   model and has none asks which to use; a step no component covers becomes a
@@ -47,7 +50,7 @@
   labels, `findInText` finds facts with the sentence each came from and flags
   numbers that are not in the text (`set_as` keeps the document with them,
   `multi_emit` gives each finding as an item of its own), and `compareAnswers` counts how many
-  answers match known ones.
+  answers match known ones, and how many had none to compare with.
 - **`LanceDBDocumentStore.update_document` no longer loses the document.**
   Called without a vector, it deleted the row before reading the old vector
   from it, so it returned `False` and the document was gone. A new vector of
@@ -948,7 +951,7 @@ Install it with `pip install --pre "talkpipe[all]"`.
   step panel (`talkpipe.app.composer.builtin`, declared in the
   `talkpipe.composer.plugins` entry points like any other plugin).
   **Recipes** puts a starter workflow on the canvas in one undoable step.
-  **Export** shows the workflow as a ChatterLang script, pipe-API Python, a
+  **Code** shows the workflow as a ChatterLang script, pipe-API Python, a
   Python function (the pipeline, then optionally `run`, made of it with
   `as_function` with its `single_in` and `single_out` to choose, and an
   example of calling it), a `chatterlang_script` command or a compose

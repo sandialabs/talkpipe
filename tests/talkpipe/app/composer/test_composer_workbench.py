@@ -6,6 +6,7 @@ import json
 import os
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -305,8 +306,10 @@ def keep(window, name="Strong ones"):
 
 def test_a_good_run_offers_to_keep_the_steps(strong):
     banner = strong.workbench.banner
-    assert "Keep these 2 steps as one" in banner.text.text()
-    banner.buttons[1].click()
+    assert "Export it" in banner.text.text()
+    assert "keep these 2 steps as one" in banner.text.text()
+    assert banner.buttons[0].text() == "Export…"
+    banner.buttons[-1].click()
     assert not banner.text.text()
 
 
@@ -463,6 +466,101 @@ def test_the_copy_is_saved_tried_and_compared(strong, tmp_path):
     assert "strong_ones" in strong.my_steps
     head = by_name(strong, "readTable")
     assert "path" not in head.params
+
+
+def test_exporting_again_updates_the_same_function(strong):
+    strong.run()
+    ran(strong)
+    strong.use_dialog()
+    dialog = strong.workbench.dialog
+    dialog.name.setText("Strong mean")
+    at = next(i for i, s in enumerate(dialog.settings._offered) if s.param == "value")
+    tick, called, about = dialog.settings.rows[at]
+    tick.setChecked(True)
+    called.setText("limit")
+    about.setText("The least yield")
+    assert dialog.save.text() == "Export"
+    dialog.save_it()
+    code = dialog.code
+    written = code.read_text()
+    assert "limit: int" in written
+    dialog.reject()
+    assert not strong.workbench.banner.text.text()  # it is exported as it is
+
+    keep_step = by_name(strong, "keepWhere")
+    strong.scene.select(keep_step.id)
+    strong.inspector.set_value("compare", ">=")
+    strong.run()
+    ran(strong)
+    assert "does not have your last changes" in strong.workbench.banner.text.text()
+    strong.use_dialog()
+    dialog = strong.workbench.dialog
+    assert dialog.save.text() == "Update strong_mean"
+    dialog.save_it()
+    assert dialog.code == code
+    assert code.read_text() == written.replace('compare=">"', 'compare=">="')
+    dialog.reject()
+
+
+def test_what_a_try_failed_on_is_said(strong):
+    strong.use_dialog()
+    dialog = strong.workbench.dialog
+    head = by_name(strong, "readTable")
+    dialog.save_it()
+    Path(head.params["path"]).write_text("a\nb\nother,names\n1,2\n")
+    dialog.try_it.click()
+    settle(lambda: dialog.try_it.isEnabled())
+    assert "There is no field 'y'" in dialog.verdict.text()
+    dialog.reject()
+
+
+def test_items_are_copied_and_saved(strong, tmp_path):
+    strong.run()
+    ran(strong)
+    strong.scene.select(by_name(strong, "summarizeBy").id)
+    pane = strong.workbench.pane
+    assert pane.save.isVisibleTo(pane)
+    pane.save_to(str(tmp_path / "out.csv"))
+    with open(tmp_path / "out.csv", newline="") as f:
+        saved = list(csv.reader(f))
+    assert len(saved) == 2
+    pane.after.copy()
+    pasted = QApplication.clipboard().text().splitlines()
+    assert [line.split("\t") for line in pasted] == saved
+
+
+def test_a_kept_step_says_where_it_is(strong):
+    keep(strong)
+    banner = strong.workbench.banner
+    assert "strong_ones.py" in banner.text.text()
+    banner.buttons[0].click()
+    assert "from strong_ones import strong_ones" in QApplication.clipboard().text()
+    banner.buttons[-1].click()
+    assert "strong_ones.py" not in banner.text.text()
+
+
+def test_a_warning_from_inside_a_kept_step_is_shown(window, table):
+    window.workbench.start_with("readTable", {"path": table})
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="{table}", header_row=3] '
+        '| keepWhere[field="y", compare=">", value=1] | firstN[n=9]',
+        True,
+    )
+    window.run()
+    ran(window)
+    window.scene.select(by_name(window, "keepWhere").id)
+    assert "with no 'y' left out" in window.workbench.pane.note.text()
+    window.scene.select(by_name(window, "firstN").id)
+    assert not window.workbench.pane.note.isVisibleTo(window)
+    window.scene.clearSelection()
+    window.workbench.keep()
+    dialog = window.workbench.dialog
+    dialog.name.setText("above one")
+    dialog.accept()
+    window.run()
+    ran(window)
+    window.scene.select(by_name(window, "above_one").id)
+    assert "with no 'y' left out" in window.workbench.pane.note.text()
 
 
 def test_a_copy_that_differs_says_so(strong):
@@ -648,3 +746,17 @@ def test_a_sent_step_that_does_not_load_can_be_corrected(window, tmp_path, monke
     sent.write_text(good)
     window.workbench.open_sent(str(sent))
     assert "mended" in window.my_steps
+
+
+def test_the_script_can_be_taken_as_it_is(strong, tmp_path):
+    strong.script_buttons[0].click()
+    assert QApplication.clipboard().text() == strong.script.text
+    strong.export_script(tmp_path / "a.script")
+    assert "chatterlang_script --script" in strong.statusBar().currentMessage()
+
+
+def test_a_canvas_drawn_anew_names_no_item_that_is_gone(strong, capsys):
+    strong.scene.select(by_name(strong, "keepWhere").id)
+    strong.scene.rebuild()
+    QApplication.processEvents()
+    assert "already deleted" not in capsys.readouterr().err

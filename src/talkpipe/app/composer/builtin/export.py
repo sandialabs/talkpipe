@@ -418,6 +418,12 @@ class ExportPane(QWidget):
         buttons.addWidget(self.copy_button)
         buttons.addWidget(self.save_button)
         layout = QVBoxLayout(self)
+        about = QLabel(
+            "The workflow as code, to read or copy. To use it on other files, in your "
+            "own program or with a colleague, press <b>Export…</b> at the top right."
+        )
+        about.setWordWrap(True)
+        layout.addWidget(about)
         options = QHBoxLayout()
         options.addWidget(self.single_in)
         options.addWidget(self.single_out)
@@ -504,5 +510,5 @@ class ExportPane(QWidget):
 
 def plugin(composer: Composer) -> ExportPane:
     pane = ExportPane(composer)
-    composer.add_pane("Export", pane)
+    composer.add_pane("Code", pane)
     return pane

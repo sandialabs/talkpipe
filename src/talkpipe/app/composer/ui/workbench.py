@@ -20,7 +20,8 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -74,7 +75,7 @@ from talkpipe.app.composer.ui.environment import save_to_file
 from talkpipe.app.composer.ui.keep import KeepDialog
 from talkpipe.app.composer.ui.rows import RowsPane
 from talkpipe.app.composer.ui.start import OpenTable, StartPage, TextToPaste
-from talkpipe.app.composer.use import new_folder, own_step, with_models
+from talkpipe.app.composer.use import mark_of, new_folder, own_step, with_models
 from talkpipe.app.composer.watch import shown_row
 from talkpipe.pipe.tables import read_table, result_columns
 from talkpipe.util.config import get_config
@@ -110,7 +111,9 @@ class Bench:
     file: Path | None = None
     #: That file as it was when it was opened or saved here.
     text: str = ""
-    #: Keeping the steps was offered and declined, for these steps.
+    #: The step just kept, until that was read.
+    told: str = ""
+    #: Taking the steps along was offered and declined, for these steps.
     declined: tuple[str, ...] = ()
     #: The empty canvas was asked for.
     blank: bool = False
@@ -137,12 +140,15 @@ class Banner(QFrame):
             return
         self._shown = shown
         for button in self.buttons:
+            button.hide()
             button.deleteLater()
         self.text.setText(text)
         self.buttons = []
         for name, call in actions:
             button = QPushButton(name)
             button.clicked.connect(partial(self._act, call))
+            if not self.buttons and name.endswith("…"):
+                button.setObjectName("primary")
             self._row.addWidget(button)
             self.buttons.append(button)
         self.setVisible(bool(text))
@@ -278,7 +284,7 @@ class Workbench:
                 self._unpack(path)
             elif path.suffix == ".py":
                 drawing = path.with_suffix(".tpflow")
-                if drawing.is_file():  # an analysis taken out with Use it…
+                if drawing.is_file():  # an analysis taken out with Export…
                     self.open_analysis(drawing)
                 else:
                     self.take_in(path)
@@ -330,7 +336,7 @@ class Workbench:
                 window,
                 "Not a step",
                 f"{called} does not define a step: {step.not_drawn}. If it is an "
-                "analysis someone made with Use it…, it runs on its own: "
+                "analysis someone made with Export…, it runs on its own: "
                 "double-click the file named after it in its folder.",
             )
             return
@@ -392,6 +398,7 @@ class Workbench:
             window._say("Open some data first, or add a source.")
             return
         window.inspector.commit()
+        bench.told = ""
         if not self._may_run() or self._needs_model(lambda: self.run(sample, start)):
             return
         answers = window.ask_each_run()
@@ -678,6 +685,12 @@ class Workbench:
             self.pane.show_step("", None, None)
             return
         self.pane.reads_table = node.name == "readTable"
+        self.pane.blank_means = {
+            "classify": "There the model said that none of your labels fits. Say in "
+            "'instructions' what each label means.",
+            "findInText": "There the model found nothing. Try to ask for it in the "
+            "words the text uses.",
+        }.get(node.name, "")
         self.pane.show_step(
             title_of(node.name, node.kind),
             self._rows_before(node),
@@ -744,7 +757,11 @@ class Workbench:
         added.params["fields"] = column
         window._shown_node = None
         window._on_workflow_changed()
-        window._say("Added a step that reads it as numbers. Press ▶ Run.")
+        window.scene.select(added.id)
+        how = "Press ▶ Run."
+        if not self.cannot_start(added.id):
+            how = "Run from this step (F8) uses the items you already have."
+        window._say(f"Added a step that reads it as numbers. {how}")
 
     # -- steps of the user's own -------------------------------------------
 
@@ -823,10 +840,8 @@ class Workbench:
         window.reload_library()
         if dialog.replace_them.isChecked():
             self._fold(line, name)
-        window._say(
-            f"Kept. {title_of(name)} is under My steps, on the left, for this and "
-            "every other analysis."
-        )
+        self.bench().told = name
+        self._show_banner()
 
     def _write(self, name: str, text: str) -> bool:
         folder = settings.my_steps_folder()
@@ -1083,16 +1098,25 @@ class Workbench:
                 ("Save the step", self.save_step),
             )
             return
-        ids = whole_line(window.workflow)
+        if bench.told:
+            self._say_kept(bench)
+            return
+        steps = [
+            n for n in window.workflow.nodes.values() if n.kind in ("source", "segment")
+        ]
+        ids = [n.id for n in steps]
         done = [bench.rows[i] for i in ids if i in bench.rows]
         fresh = len(done) == len(ids) and not any(r.stale or r.failed for r in done)
+        exported = window.workflow.settings.get("export") or {}
+        last = bench.rows.get(window.workflow.chains()[0][-1].id) if ids else None
+        same = exported.get("mark") == mark_of(window.workflow)
         if (
-            len(ids) < 2
+            not ids
             or not fresh
+            or (last is not None and not last.count)
             or window.tab.mode
             or tuple(ids) == bench.declined
-            or len(window.workflow.chains()) != 1
-            or any(window.workflow.nodes[i].kind != "segment" for i in ids)
+            or same
         ):
             self.banner.say("")
             return
@@ -1101,11 +1125,59 @@ class Workbench:
             bench.declined = tuple(ids)
             self._show_banner()
 
+        if exported:
+            self.banner.say(
+                f"The copy you exported, <b>{html.escape(str(exported.get('name')))}"
+                "</b>, does not have your last changes yet.",
+                ("Export again…", window.use_dialog),
+                ("Not now", decline),
+            )
+            return
+        mine = whole_line(window.workflow)
+        keep = (
+            len(mine) > 1
+            and len(window.workflow.chains()) == 1
+            and all(window.workflow.nodes[i].kind == "segment" for i in mine)
+        )
         self.banner.say(
-            f"Working as you want? Keep these {len(ids)} steps as one, to use again "
-            "on the next file, in another analysis or in your own code.",
-            ("Keep as a step…", lambda: self.keep(ids)),
+            "Working as you want? <b>Export it</b> to use it without the composer: in "
+            "your own code or notebook, on the next file, or by a colleague."
+            + (
+                f" Or keep these {len(mine)} steps as one, to build the next analysis "
+                "with."
+                if keep
+                else ""
+            ),
+            ("Export…", window.use_dialog),
+            *([("Keep as a step…", lambda: self.keep(mine))] if keep else []),
             ("Not now", decline),
+        )
+
+    def _say_kept(self, bench: Bench) -> None:
+        """A step was kept: where it is, here and for a program."""
+        name = bench.told
+        code = f"from {name} import {name}\n\nresult = list({name}()(items))\n"
+
+        def read() -> None:
+            bench.told = ""
+            self._show_banner()
+
+        def copy() -> None:
+            QApplication.clipboard().setText(code)
+            self.window._say(f"Copied. Keep {name}.py beside your program.")
+
+        self.banner.say(
+            f"Kept. <b>{html.escape(title_of(name))}</b> is under My steps on the left, "
+            f"for every analysis from now on. It is also a file, <b>{name}.py</b>, that "
+            "your own code can import.",
+            ("Copy the import", copy),
+            (
+                "Open its folder",
+                lambda: QDesktopServices.openUrl(
+                    QUrl.fromLocalFile(str(settings.my_steps_folder()))
+                ),
+            ),
+            ("OK", read),
         )
 
     # -- a step's menu -----------------------------------------------------

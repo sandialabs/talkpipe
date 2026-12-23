@@ -286,7 +286,7 @@ class MainWindow(QMainWindow):
         self.declined_modules: set[str] = set()
         #: The project's modules as its file has them.
         self._saved_modules: list[str] = []
-        #: The rows at each step, the user's own steps, and Use it….
+        #: The rows at each step, the user's own steps, and Export….
         self.workbench = Workbench(self)
         self.module_problems = components.load_modules(self.all_modules())
 
@@ -561,7 +561,7 @@ class MainWindow(QMainWindow):
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self.workbench.pane, "Items")
-        self.tabs.addTab(self.script_view, "Script")
+        self.tabs.addTab(self._script_page(), "Script")
         self.tabs.addTab(self.problems, "Problems")
         self.tabs.addTab(self.run_panel, "Output")
         #: What each tab's run shows; the one in front is on view.
@@ -585,6 +585,37 @@ class MainWindow(QMainWindow):
         modules.hide()  # View ▸ Modules, or a step of a module shows it
         bottom.raise_()
         self.resizeDocks([bottom], [280], Qt.Orientation.Vertical)
+
+    def _script_page(self) -> QWidget:
+        """The script, with what it is good for and the ways to take it."""
+        about = QLabel(
+            "This text is the whole workflow. talkpipe runs it anywhere, without the "
+            "composer."
+        )
+        about.setObjectName("muted")
+        about.setWordWrap(True)
+        copy, save = QPushButton("Copy"), QPushButton("Save…")
+        copy.clicked.connect(self.copy_script)
+        save.clicked.connect(self.export_dialog)
+        more = QPushButton("Export…")
+        more.setToolTip("As a Python function, a small window, for a colleague…")
+        more.clicked.connect(self.use_dialog)
+        self.script_buttons = (copy, save, more)
+        row = QHBoxLayout()
+        row.addWidget(about, 1)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.addLayout(row)
+        layout.addWidget(self.script_view)
+        for button in self.script_buttons:
+            row.addWidget(button)
+        return page
+
+    def copy_script(self) -> None:
+        self.inspector.commit()
+        QApplication.clipboard().setText(self.script.text)
+        self._say("Copied. In Python: compile(script) from talkpipe.chatterlang.")
 
     def _action(
         self,
@@ -687,11 +718,11 @@ class MainWindow(QMainWindow):
             "own code or by an AI assistant",
         )
         self.use_action = self._action(
-            "Use It…",
+            "Export…",
             self.use_dialog,
             "Ctrl+E",
-            "Take the analysis out of the composer: into your own code, to a "
-            "colleague, or to run as it is",
+            "Take the analysis with you: a Python function for your own code, a small "
+            "window for other files, a script, or a .zip for a colleague",
         )
         self.request_action = self._action(
             "Ask an AI Assistant for a Step…",
@@ -1425,7 +1456,13 @@ class MainWindow(QMainWindow):
                 severity = severity or "possible"
             check, found = self.check_state(node)
             if check == "untested" and self.workbench.answered(node_id):
-                check, found = "passed", "it answered in the last run"
+                check, found = (
+                    "passed",
+                    (
+                        "the service answered in the last run, which does not say that "
+                        "its answers are right"
+                    ),
+                )
             if check == "failed":
                 messages.append(f"the test of its service failed: {found}")
             elif check == "untested":
@@ -1757,8 +1794,8 @@ class MainWindow(QMainWindow):
             node.params.update(suggestion)
             self._shown_node = None  # the form must show the new values
             self._say(
-                f"Set {suggestion_text(suggestion)} on {node.name} so it reads "
-                "the right part of what it receives."
+                f"Filled in {suggestion_text(suggestion)} on {node.name}, to go with "
+                "the step before it. Change it on the right."
             )
 
     def _on_palette_activated(self, kind: str, name: str) -> None:
@@ -2124,7 +2161,10 @@ class MainWindow(QMainWindow):
     def export_script(self, path: str | Path) -> None:
         self.inspector.commit()
         Path(path).write_text(self.script.text + "\n", encoding="utf-8")
-        self._say(f"Exported {Path(path).name}")
+        modules = "".join(
+            f' --load-module "{m}"' for m in self.workbench.modules_to_run()
+        )
+        self._say(f'To run it: chatterlang_script --script "{path}"{modules}')
 
     def export_dialog(self) -> None:
         chosen, _ = QFileDialog.getSaveFileName(

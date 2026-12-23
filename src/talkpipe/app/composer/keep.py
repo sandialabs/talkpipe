@@ -165,6 +165,7 @@ def write_step(
     text = (
         f'"""A talkpipe step: {title_of(name)}.\n\n'
         f"In Python:       from {name} import {name}\n"
+        f"                 result = list({name}()(items))\n"
         f"In ChatterLang:  | {name}\n"
         '"""\n\n'
         + "\n".join(imports.lines())

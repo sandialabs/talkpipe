@@ -15,7 +15,7 @@ own code, to a colleague, or as they are.
    before and after it. Go on until they are right.
 4. **Keep the steps that work** as one step with a name. It joins *My steps*,
    ready for the next file. See [Steps of your own](topic:steps).
-5. **Use It…** writes the analysis as a Python file, a copy you can try
+5. **Export…** writes the analysis as a Python file, a copy you can try
    outside the composer. See [Taking it with you](topic:using).
 
 The empty canvas has two examples with their data, the second uses

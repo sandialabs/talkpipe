@@ -80,8 +80,11 @@ class _Work(QThread):
 
 
 class RowsWindow(QWidget):
-    def __init__(self, function: RowsFunction, files: Sequence[str] = ()) -> None:
+    def __init__(
+        self, function: RowsFunction, files: Sequence[str] = (), folder: bool = False
+    ) -> None:
         super().__init__()
+        self.folder = folder
         self.function = function
         self.files = list(files)
         self.result: list[dict[str, Any]] = []
@@ -89,10 +92,13 @@ class RowsWindow(QWidget):
         self.setWindowTitle(name)
         title = QLabel(name)
         title.setObjectName("title")
-        about = QLabel(inspect.getdoc(function) or "")
+        # the rest of the text is for whoever calls it from Python
+        said = (inspect.getdoc(function) or "").split("\n\n")[0]
+        about = QLabel("" if said.rstrip(".") == name else said)
         about.setWordWrap(True)
+        about.setVisible(bool(about.text()))
 
-        self.choose = QPushButton("Choose files…")
+        self.choose = QPushButton("Choose a folder…" if folder else "Choose files…")
         self.choose.clicked.connect(self._choose)
         self.chosen = QLabel()
         self.chosen.setWordWrap(True)
@@ -133,11 +139,17 @@ class RowsWindow(QWidget):
 
     def _show_files(self) -> None:
         names = ", ".join(Path(f).name for f in self.files)
-        self.chosen.setText(names or "No file chosen yet")
+        self.chosen.setText(
+            names or f"No {'folder' if self.folder else 'file'} chosen yet"
+        )
         self.go.setEnabled(bool(self.files))
 
     def _choose(self) -> None:
-        files, _ = QFileDialog.getOpenFileNames(self, "Choose files")
+        if self.folder:
+            files = [QFileDialog.getExistingDirectory(self, "Choose a folder")]
+        else:
+            files, _ = QFileDialog.getOpenFileNames(self, "Choose files")
+        files = [f for f in files if f]
         if files:
             self.files = files
             self._show_files()
@@ -177,9 +189,11 @@ class RowsWindow(QWidget):
             self.save_to(path)
 
 
-def open_window(function: RowsFunction, files: Sequence[str] = ()) -> int:
+def open_window(
+    function: RowsFunction, files: Sequence[str] = (), folder: bool = False
+) -> int:
     """Show the window and wait until it is closed."""
     app = QApplication.instance() or QApplication(sys.argv[:1])
-    window = RowsWindow(function, files)
+    window = RowsWindow(function, files, folder)
     window.show()
     return app.exec()

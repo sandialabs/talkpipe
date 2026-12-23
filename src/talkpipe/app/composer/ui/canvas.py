@@ -577,8 +577,10 @@ class CanvasScene(QGraphicsScene):
         self.workflow_changed.emit()
 
     def rebuild(self) -> None:
+        # clearing tells who listens that the selection changed: by then
+        # nothing may still name an item that is gone
+        self.links, self.frames, self.items_by_id = {}, {}, {}
         self.clear()
-        self.links = {}
         self._pending = None
         self._hinted = self._hint_key = None
         self.frames = {

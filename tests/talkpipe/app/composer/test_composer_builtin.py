@@ -56,7 +56,7 @@ def test_the_built_in_plugins_are_offered_as_entry_points():
 def test_each_plugin_adds_its_pane(window):
     recipes.plugin(window.composer)
     ex.plugin(window.composer)
-    assert titles(window) == ["Recipes", "Export"]
+    assert titles(window) == ["Recipes", "Code"]
 
 
 # -- recipes ---------------------------------------------------------------

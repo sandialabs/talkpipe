@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import html
+import io
+import re
 from collections.abc import Iterable, Sequence
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import (
@@ -13,14 +16,17 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QButtonGroup,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QStackedWidget,
@@ -38,7 +44,8 @@ from talkpipe.app.composer.rows import (
     some_not_numbers,
 )
 from talkpipe.app.composer.ui import theme
-from talkpipe.pipe.tables import is_number, result_columns
+from talkpipe.app.rows_app import write_rows
+from talkpipe.pipe.tables import is_blank, is_number, result_columns
 
 NOT_RUN = (
     "Press <b>▶ Run</b> to see the items before and after each step here. "
@@ -47,6 +54,8 @@ NOT_RUN = (
 _Index = QModelIndex | QPersistentModelIndex
 _NOTHING = QModelIndex()
 _BLANK = QColor("#fff4d6")
+#: The folders before the last one, in the path of a file.
+_FOLDERS = re.compile(r"^(?:/|[A-Za-z]:\\)\S*[/\\](?=[^/\\\s]+[/\\][^/\\\s]+$)")
 
 
 class _Table(QAbstractTableModel):
@@ -85,7 +94,8 @@ class _Table(QAbstractTableModel):
                 return ""
             if isinstance(value, float):
                 return f"{value:.6g}"
-            return " ".join(str(value)[:300].split())
+            # of a long path, the end is what tells one file from another
+            return " ".join(_FOLDERS.sub("…/", str(value)[:300]).split())
         if role == Qt.ItemDataRole.TextAlignmentRole and not isinstance(value, str):
             return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         if role == Qt.ItemDataRole.BackgroundRole:
@@ -127,6 +137,20 @@ class RowsTable(QTableView):
         self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.verticalHeader().setDefaultSectionSize(22)
         self.doubleClicked.connect(self._open)
+        copy = QAction("Copy", self)
+        copy.setShortcut(QKeySequence.StandardKey.Copy)
+        copy.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+        copy.triggered.connect(lambda _=False: self.copy())
+        self.addAction(copy)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+
+    def copy(self) -> None:
+        """Copy the chosen items, or all of them, as a spreadsheet pastes them."""
+        chosen = sorted(i.row() for i in self.selectionModel().selectedRows())
+        rows = [self.table.rows[i] for i in chosen] or self.table.rows
+        text = io.StringIO()
+        write_rows(rows, text, "excel-tab")
+        QApplication.clipboard().setText(text.getvalue())
 
     def show_rows(self, rows: Sequence[Row], **how: Any) -> None:
         self.table.show(rows, **how)
@@ -190,6 +214,13 @@ class RowsPane(QWidget):
         )
         self.again.clicked.connect(self.run_from_here)
         top.addWidget(self.again)
+        self.save = QPushButton("Save as CSV…")
+        self.save.setToolTip(
+            "Save the items on show as a table for Excel. Ctrl+C copies them."
+        )
+        self.save.clicked.connect(self._save)
+        top.addSpacing(6)
+        top.addWidget(self.save)
 
         self.note = QLabel()
         self.note.setObjectName("warning")
@@ -216,6 +247,9 @@ class RowsPane(QWidget):
         self.view = "After"
         #: The step shown reads a table, so a line of units can be left out.
         self.reads_table = False
+        #: What an empty value means after the step shown, if it says something.
+        self.blank_means = ""
+        self._on_show: StepRows | None = None
         self._given: tuple[Any, ...] = ()
         self.show_step("", None, None)
 
@@ -228,6 +262,31 @@ class RowsPane(QWidget):
             self.numbers_wanted.emit(self._column)
         else:
             self.units_found.emit()
+
+    def _save(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save the items", "items.csv", "CSV (*.csv)"
+        )
+        if path:
+            try:
+                self.save_to(path if Path(path).suffix else f"{path}.csv")
+            except OSError as e:
+                QMessageBox.warning(self, "Could not save", str(e))
+
+    def save_to(self, path: str) -> None:
+        """Save the items on show as CSV."""
+        if self._on_show is None:
+            return
+        rows = self._on_show.rows
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            write_rows(rows, f)
+        said = f"Saved {how_many(len(rows))} in {Path(path).name}."
+        if len(rows) < self._on_show.count:
+            said += (
+                f" There are {self._on_show.count:,}, and only the first are kept to "
+                "show. For all of them, add a step that writes the file."
+            )
+        self._warn(said)
 
     def show_step(
         self,
@@ -255,6 +314,8 @@ class RowsPane(QWidget):
             button.setEnabled(ran)
             button.setChecked(name == self.view)
         self.again.setVisible(ran and not can_restart)
+        self._on_show = None
+        self.save.setVisible(False)
         self.note.setVisible(False)
         self.fix.setVisible(False)
         if not ran:
@@ -294,14 +355,50 @@ class RowsPane(QWidget):
         marks = new if shown is came_out and set(now) & set(old or ()) else []
         table.show_rows(shown.rows, new=marks)
         self.pages.setCurrentWidget(table)
+        self._on_show = shown
+        self.save.setVisible(True)
         if came_out is None or not came_out.failed:
             self._look_for_trouble(shown, came_in)
+            self._add_to_note(shown, came_in)
 
     def _warn(self, text: str, bad: bool = False) -> None:
         self.note.setObjectName("issue" if bad else "warning")
         self.note.setStyleSheet("")  # the style follows the name again
         self.note.setText(text)
         self.note.setVisible(True)
+
+    def _add_to_note(self, shown: StepRows, came_in: StepRows | None) -> None:
+        """What must not be missed whatever else there is to say."""
+        said = []
+        made = shown is not came_in
+        old = came_in.columns if came_in is not None else shown.columns
+        nothing = [
+            name
+            for name in shown.columns
+            if made
+            and name not in old
+            and all(is_blank(r.get(name)) for r in shown.rows)
+        ]
+        if nothing and nothing != ["check"]:
+            names = ", ".join(f"'{n}'" for n in nothing if n != "check")
+            said.append(f"{names} is empty in every item. {self.blank_means}".strip())
+        doubts = sum(bool(r.get("check")) for r in shown.rows)
+        if made and doubts and "sentence" in " ".join(shown.columns):
+            said.append(
+                f"{how_many(doubts)} of {len(shown.rows)} "
+                f"{'has' if doubts == 1 else 'have'} something to look at: see 'check'."
+            )
+        left_out = shown.rows[0].get("left_out") if "checked" in shown.columns else 0
+        if made and left_out:
+            said.append(
+                f"{how_many(left_out)} had no known answer and "
+                f"{'was' if left_out == 1 else 'were'} left out of the count."
+            )
+        if made and not self.note.isVisibleTo(self):
+            said += [f"{w.rstrip('.')}." for w in shown.warned]
+        if said:
+            first = [self.note.text()] if self.note.isVisibleTo(self) else []
+            self._warn(" ".join([*first, *said]))
 
     def _look_for_trouble(self, shown: StepRows, came_in: StepRows | None) -> None:
         self._column = ""
@@ -356,6 +453,8 @@ class RowsPane(QWidget):
                 + (
                     " Empty values are left out of averages, not counted as zero."
                     if numbers
+                    else f" {self.blank_means}"
+                    if self.blank_means and came_in and most not in came_in.columns
                     else ""
                 )
             )

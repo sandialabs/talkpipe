@@ -17,8 +17,8 @@ they sit, and the serve settings. That is the file the composer opens again.
 
 ## Export
 
-**Use It…** is the usual way out: see [Taking it with you](topic:using).
-The **Export** tab has other forms, kept up to date as you edit:
+**Export…** is the usual way out: see [Taking it with you](topic:using).
+The **Code** tab has other forms, kept up to date as you edit:
 
 - **ChatterLang script**, for `chatterlang_script --script file`.
 - **Python (pipe API)**, the same pipeline built with TalkPipe's classes.
@@ -37,6 +37,6 @@ the folder it runs in, so use full paths in a workflow you will move.
 
 ## Plugins
 
-Recipes and Export are plugins, and other packages can add their own panels
+Recipes and Code are plugins, and other packages can add their own panels
 and menu entries. A closed panel comes back from the **Plugins** or **View**
 menu. `chatterlang_composer --no-plugins` starts without any.

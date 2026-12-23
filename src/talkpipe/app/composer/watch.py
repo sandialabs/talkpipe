@@ -21,6 +21,7 @@ from __future__ import annotations
 import atexit
 import dataclasses
 import json
+import logging
 import os
 import pickle  # nosec B403 - reads back only what this run's folder holds
 import random
@@ -104,6 +105,8 @@ class _Step:
     def __init__(self, name: str, folder: Path) -> None:
         self.count = 0
         self.failed = ""
+        #: What the step warned about, each once.
+        self.warned: list[str] = []
         #: Why the next run cannot start from these items; empty when it can.
         self.not_kept = ""
         self.changed = True  # reached: a step nothing came out of says 0
@@ -142,6 +145,43 @@ _lock = threading.Lock()
 _reporting = False
 
 
+#: The steps working in this thread, the one at work now last.
+_at_work = threading.local()
+WARNINGS_KEPT = 5
+
+
+class _Warnings(logging.Handler):
+    """Notes what is logged as a warning with the step that was at work, so
+    the window can say it there, also of a step kept as one of several."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        steps = getattr(_at_work, "steps", None)
+        if not steps:
+            return
+        step, said = steps[-1], record.getMessage()[:500]
+        if said not in step.warned and len(step.warned) < WARNINGS_KEPT:
+            step.warned.append(said)
+            step.changed = True
+
+
+def _drawn(items: Iterable[Any], step: _Step) -> Iterator[Any]:
+    """The items of a step, which is at work while the next one is asked for."""
+    steps = _at_work.__dict__.setdefault("steps", [])
+    items = iter(items)
+    while True:
+        steps.append(step)
+        try:
+            item = next(items)
+        except StopIteration:
+            return
+        finally:
+            steps.pop()
+        yield item
+
+
 def _report() -> None:
     """Send what is new at every step, once it can be read."""
     with _lock:
@@ -150,7 +190,12 @@ def _report() -> None:
             step.changed = False
     for name, step in due:
         step.flush()
-        props = {"count": step.count, "failed": step.failed, "not_kept": step.not_kept}
+        props = {
+            "count": step.count,
+            "failed": step.failed,
+            "not_kept": step.not_kept,
+            "warned": step.warned,
+        }
         get_host().show(Show(name, WIDGET, props))
 
 
@@ -172,6 +217,7 @@ def _step(name: str) -> _Step | None:
             if not isinstance(host, SocketHost) or WIDGET not in host.widgets:
                 return None
             _reporting = True
+            logging.getLogger("talkpipe").addHandler(_Warnings())
             atexit.register(_report)  # what came since the last report
             threading.Thread(target=_report_for_ever, daemon=True).start()
         if name not in _steps:  # a loop comes past the same step again
@@ -205,13 +251,13 @@ class Watch(core.AbstractSegment[Any, Any]):
             return
         try:
             if self.whole:
-                items = list(input_iter)
+                items = list(_drawn(input_iter, step))
                 for item in items:
                     if not core.is_metadata(item):
                         step.take(item)
                 yield from items
                 return
-            for item in input_iter:
+            for item in _drawn(input_iter, step):
                 if not core.is_metadata(item):
                     step.take(item)
                 yield item

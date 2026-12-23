@@ -35,7 +35,7 @@ EXAMPLES = (
         "sorts them too, and the last step counts how often the two agree.",
         """INPUT FROM readTable[path="{file}"]
 | classify[field="message", labels="billing,bug,access,other", set_as="by_model"]
-| compareAnswers[answer="team", given="by_model"]""",
+| compareAnswers[known="team", check="by_model"]""",
         "tickets.csv",
     ),
 )

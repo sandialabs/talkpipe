@@ -1,8 +1,9 @@
-"""Use it…: what is taken away from the composer, and the ways to use it.
+"""Export…: what is taken away from the composer, and the ways to use it.
 
-The analysis is saved as a folder, and the copy in it is run once on its own,
-outside the composer, to see that it gives what was seen here. Only then are
-the ways to use it on offer.
+The analysis is saved as a folder; then the ways to use it are on offer, and
+running the copy on its own, outside the composer, to see that it gives what
+was seen here. What was chosen is saved with the drawing, so that exporting
+again changes the same folder and leaves the function's settings alone.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -40,6 +42,7 @@ from talkpipe.app.composer.purposes import title_of
 from talkpipe.app.composer.rows import Row
 from talkpipe.app.composer.ui.keep import SettingsTable, scrolled
 from talkpipe.app.composer.use import (
+    CHECKS,
     FILE_SOURCES,
     Analysis,
     CannotUse,
@@ -47,12 +50,15 @@ from talkpipe.app.composer.use import (
     changed_since,
     compared,
     defaults_of,
+    mark_of,
     new_folder,
     parts_of,
     settings_for,
     with_models,
     write_folder,
 )
+from talkpipe.util.config import get_config
+from talkpipe.util.constants import OLLAMA_SERVER_URL
 
 if TYPE_CHECKING:
     from talkpipe.app.composer.ui.main_window import MainWindow
@@ -72,7 +78,7 @@ class UseDialog(QDialog):
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
         self.window_ = window
-        self.setWindowTitle("Use it")
+        self.setWindowTitle("Export")
         workflow = window.workflow
         #: Why there can be no Python function; empty when there can.
         self.refused = ""
@@ -82,10 +88,13 @@ class UseDialog(QDialog):
             self.parts, self.refused = [], str(e)
         about = QLabel(
             "<b>The drawing stays here. This is what you take with you:</b> a folder "
-            "with your analysis as a Python file. It runs without the composer."
+            "with your analysis as a Python function, a small window for other files "
+            "and a page that explains it. It runs without the composer."
         )
         about.setWordWrap(True)
-        given = str(workflow.settings.get("name") or "")
+        #: What was chosen the last time.
+        last = workflow.settings.get("export") or {}
+        given = str(last.get("name") or workflow.settings.get("name") or "")
         given = given or (window.path.stem if window.path else "my analysis")
         self.name = QLineEdit(given)
         self.about = QLineEdit(str(workflow.settings.get("about", "")))
@@ -103,7 +112,7 @@ class UseDialog(QDialog):
         for part in self.parts:
             title = title_of(part.node.name, part.node.kind)
             tick = QCheckBox(title + (f"   ({part.why})" if part.why else ""))
-            tick.setChecked(part.taken)
+            tick.setChecked(last.get("steps", {}).get(part.node.id, part.taken))
             tick.toggled.connect(lambda _: self._changed())
             column.addWidget(tick)
             self.ticks.append(tick)
@@ -111,7 +120,15 @@ class UseDialog(QDialog):
         mine = window.my_steps
         defaults = {n.id: defaults_of(n) for n in line if n.name in mine}
         offered = settings_for(line, defaults) if line else []
-        self.settings = SettingsTable(offered, line, ())
+        named = {(s["step"], s["param"]): s for s in last.get("settings", [])}
+        offered = [
+            replace(s, name=was["name"], about=was["about"])
+            if (was := named.get((s.step, s.param)))
+            else s
+            for s in offered
+        ]
+        ticked = [s.name for s in offered if (s.step, s.param) in named]
+        self.settings = SettingsTable(offered, line, ticked)
         self.settings.on_change(self._changed)
 
         self.where = QLabel()
@@ -123,7 +140,7 @@ class UseDialog(QDialog):
         place = QHBoxLayout()
         place.addWidget(self.where, 1)
         place.addWidget(change)
-        self.save = QPushButton("Save it and try the copy")
+        self.save = QPushButton("Export")
         self.save.setObjectName("primary")
         self.save.setDefault(True)
         self.save.clicked.connect(self.save_it)
@@ -144,7 +161,7 @@ class UseDialog(QDialog):
         if self.refused:
             note = QLabel(
                 f"{self.refused} It can be saved as a ChatterLang script, which "
-                "talkpipe runs, but not as a Python function here. The Export "
+                "talkpipe runs, but not as a Python function here. The Code "
                 "panel (View menu) has other forms."
             )
             note.setObjectName("warning")
@@ -153,21 +170,23 @@ class UseDialog(QDialog):
         else:
             form.addWidget(QLabel("<b>These steps go with it:</b>"))
             form.addWidget(scrolled(steps, 190))
+            path = str(line[0].params.get("path", ""))
+            always = (
+                f" It always asks for the data, now {Path(path).name}."
+                if path and line[0].name in FILE_SOURCES
+                else ""
+            )
             if offered:
-                form.addWidget(
-                    QLabel("<b>What may be different the next time?</b> Tick those.")
+                different = QLabel(
+                    f"<b>What may be different the next time?</b>{always} Tick what "
+                    "else."
                 )
+                different.setWordWrap(True)
+                form.addWidget(different)
                 form.addWidget(scrolled(self.settings, 230))
         form.addLayout(place)
         form.addWidget(self.problem)
         form.addWidget(self.save)
-        then = QLabel(
-            "Then: put it in your own code or a notebook, send it to a colleague, or "
-            "run it as it is on other files, every day, or as a web page."
-        )
-        then.setObjectName("muted")
-        then.setWordWrap(True)
-        form.addWidget(then)
         form.addStretch(1)
         self._build_ways()
 
@@ -219,7 +238,8 @@ class UseDialog(QDialog):
         for box in (self.snippet, self.command):
             box.setFont(mono)
             box.setReadOnly(True)
-        self.snippet.setFixedHeight(76)
+        self.snippet.setFixedHeight(118)
+        self.snippet.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.buttons: dict[str, QPushButton] = {}
 
         def way(row: int, title: str, body: QWidget, button: str, do: Callable) -> None:  # type: ignore[type-arg]  # any call without arguments
@@ -236,12 +256,21 @@ class UseDialog(QDialog):
             else "A form in the browser: whoever fills it in gets the result. Runs "
             "with talkpipe's chatterlang_serve."
         )
-        texts = []
-        for text in (
-            "Everything it needs in one file, with a page that explains it.",
-            "A small window: choose a file, press Run, save the table.",
-        ):
-            texts.append(QLabel(text))  # noqa: PERF401 - a widget each
+        texts = [
+            QLabel(
+                "Your steps and a page that explains them, without your data. They "
+                "need Python and talkpipe on their computer; the page says how to get "
+                "them."
+            ),
+            QLabel(
+                f"A small window: choose a {self._what()}, press Run, save the table. "
+                "Double-click it in the folder."
+            ),
+            QLabel(
+                "The whole workflow as text, for any program or computer that has "
+                "talkpipe."
+            ),
+        ]
         for label in (*texts, self.web):
             label.setWordWrap(True)
         row = 0
@@ -258,8 +287,12 @@ class UseDialog(QDialog):
                 3,
             )
             way(1, "In your code", self.snippet, "Copy the code", self.copy_snippet)
-            way(2, "For a colleague", texts[0], "Make a .zip to send…", self.zip_dialog)
-            row = 3
+            way(3, "For a colleague", texts[0], "Make a .zip to send…", self.zip_dialog)
+            self.model_note = QLabel()
+            self.model_note.setObjectName("muted")
+            self.model_note.setWordWrap(True)
+            grid.addWidget(self.model_note, 2, 1, 1, 2)
+            row = 4
         grid.addWidget(
             _heading("It does the whole job", "Run it as it is, with talkpipe."),
             row,
@@ -276,11 +309,29 @@ class UseDialog(QDialog):
             )
         way(row + 2, "Every day", self.command, "Copy the command", self.copy_command)
         way(row + 3, "As a web page", self.web, "Serve it", self.serve)
+        way(row + 4, "As a script", texts[2], "Copy the script", self.copy_script)
         self.open_folder = QPushButton("Open the folder")
         self.open_folder.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder)))
         )
-        grid.addWidget(self.open_folder, row + 4, 2)
+        grid.addWidget(self.open_folder, row + 5, 2)
+
+    def _what(self) -> str:
+        """What the analysis is given: "file" or "folder"."""
+        documents = self.parts and self.parts[0].node.name == "readDocuments"
+        return "folder" if documents else "file"
+
+    def _show_model_note(self) -> None:
+        """What a copy that asks a model needs where it runs."""
+        models = self.analysis.models if self.analysis is not None else []
+        said = f"It asks {', '.join(models)}, which it must be able to reach."
+        address = get_config().get(OLLAMA_SERVER_URL)
+        if address and any("(ollama)" in model for model in models):
+            said += (
+                f" Elsewhere, set TALKPIPE_OLLAMA_SERVER_URL as it is here: {address}"
+            )
+        self.model_note.setText(said)
+        self.model_note.setVisible(bool(models))
 
     def _not_served(self, why: str) -> str:
         if self.parts and self.parts[0].node.kind == "source":
@@ -308,14 +359,26 @@ class UseDialog(QDialog):
             )
             script = folder / f"{name}.script"
             return "", f'chatterlang_script --script "{script}"{modules}'
-        passed = {"file": '"your_file.csv"', "items": '"some text"', "own": ""}[
-            self.analysis.start
-        ]
-        if self.analysis.start == "file" and self.analysis.line[0].name != "readTable":
-            passed = '"your_folder"'
-        code = f"from {name} import {name}\n\nitems = {name}({passed})"
+        what = self._what()
+        passed, also = {
+            "file": (
+                '"your_file.csv"',
+                "Give it a file, a list of items or a DataFrame",
+            ),
+            "items": ('"some text"', "Give it one text or a list of items"),
+            "own": ("", "It gets its data itself"),
+        }[self.analysis.start]
+        if self.analysis.start == "file" and what == "folder":
+            passed, also = '"your_folder"', "Give it a folder or one file"
+        code = (
+            "# Copy the folder into your project or beside your notebook.\n"
+            f"from {name} import {name}\n\n"
+            f"items = {name}({passed})\n"
+            f"# {also}.\n"
+            "# pandas.DataFrame(items) makes a table of the result."
+        )
         path = (self.folder or self._folder()) / f"{name}.py"
-        given = " your_file -o result.csv" if self.analysis.start == "file" else ""
+        given = f" your_{what} -o result.csv" if self.analysis.start == "file" else ""
         return code, f'python "{path}"{given}'
 
     # -- what is asked for -------------------------------------------------
@@ -383,9 +446,14 @@ class UseDialog(QDialog):
         self.problem.setVisible(bool(problem))
         self.save.setEnabled(not problem)
         self.verdict.hide()
-        self.where.setText(f"It is saved in {self._folder()}")
+        folder = self._folder()
+        there = (folder / f"{self.step_name()}.py").exists()
+        self.save.setText(f"Update {folder.name}" if there else "Export")
+        self.where.setText(f"{'It is in' if there else 'It goes into'} {folder}")
         self._show_calls()
         self._show_ways(False)
+        if not self.refused:
+            self._show_model_note()
 
     def _show_calls(self) -> None:
         code, command = self._call()
@@ -440,21 +508,46 @@ class UseDialog(QDialog):
             return
         if name != self.window_.workflow.settings.get("about", ""):
             self.window_._save_setting("about", name)
+        chosen = {
+            "name": self.step_name(),
+            "steps": {
+                p.node.id: t.isChecked()
+                for p, t in zip(self.parts, self.ticks, strict=True)
+            },
+            "settings": [
+                {"step": s.step, "param": s.param, "name": s.name, "about": s.about}
+                for s in self.settings.chosen()
+            ],
+            "mark": mark_of(self.window_.workflow),
+        }
         try:
             self.code = self._write(folder, mine=True)
         except (OSError, CannotUse) as e:
             self._say(f"It could not be saved: {e}", "issue")
             return
+        if chosen != self.window_.workflow.settings.get("export"):
+            self.window_._save_setting("export", chosen)
         self.folder = folder
         self._show_calls()
         self._show_ways(True)
-        said = f"Saved in {folder}."
+        said = f"Exported to {folder}, with the drawing in it."
+        if self._unchecked():
+            said += (
+                " A language model's answers go with it that were not compared with "
+                "known ones: look at some by hand first."
+            )
         if self._can_try():
             said += (
                 " Try the copy to see that it gives the same items. That runs every "
                 "step again, also one that saves, sends or deletes something."
             )
         self._say(said, "good")
+
+    def _unchecked(self) -> bool:
+        """It asks a model, and nothing here counts how often that is right."""
+        return bool(self.analysis and self.analysis.models) and not any(
+            p.node.name in CHECKS for p in self.parts
+        )
 
     def _can_try(self) -> bool:
         """The copy can be run here: its data is a file, or in it."""
@@ -522,7 +615,10 @@ class UseDialog(QDialog):
 
     def copy_snippet(self) -> None:
         QApplication.clipboard().setText(self.snippet.toPlainText())
-        self.window_._say("Copied. Keep the file beside your program or notebook.")
+        self.window_._say("Copied. Keep the folder beside your program or notebook.")
+
+    def copy_script(self) -> None:
+        self.window_.copy_script()
 
     def copy_command(self) -> None:
         QApplication.clipboard().setText(self.command.text())
@@ -556,7 +652,11 @@ class UseDialog(QDialog):
             shutil.make_archive(str(path.with_suffix("")), "zip", scratch, name)
         typed = self.parts[0].node.name == "echo"
         data = "The text you typed is" if typed else "Your data is not"
-        self._say(f"Made {path.with_suffix('.zip').name}. {data} in it.", "good")
+        self._say(
+            f"Made {path.with_suffix('.zip').name}. {data} in it. Whoever gets it "
+            "needs Python and talkpipe.",
+            "good",
+        )
 
     def done(self, result: int) -> None:
         self.patience.stop()

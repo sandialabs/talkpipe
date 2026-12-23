@@ -62,10 +62,15 @@ def use() -> None:
     import importlib
 
     from talkpipe.app.composer.watch import shown_row
+    from talkpipe.pipe.core import describe_error
 
     code, name, data, out = sys.argv[1:5]
     sys.path.insert(0, str(Path(code).parent))
     function = getattr(importlib.import_module(Path(code).stem), name)
+    try:
+        rows = function(data) if data else function()
+    except Exception as e:  # the last line is what the window shows
+        sys.exit(" ".join(describe_error(e).split()))
     with open(out, "w", encoding="utf-8") as f:
-        for row in function(data) if data else function():
+        for row in rows:
             f.write(json.dumps(shown_row(row)) + "\n")

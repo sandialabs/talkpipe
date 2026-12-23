@@ -92,7 +92,13 @@ class ChooseModel(QDialog):
             )
             return
         for source, model in found:
-            item = QListWidgetItem(f"{model}   ({source})")
+            away = source in ("openai", "anthropic") or "cloud" in model.split(":")[-1]
+            item = QListWidgetItem(
+                f"{model}   ({source}{', on the internet' if away else ''})"
+            )
             item.setData(_ROLE, (source, model))
             self.models.addItem(item)
-        self.note.setText("Larger models are usually right more often, and slower.")
+        self.note.setText(
+            "Larger models are usually right more often, and slower. With one marked "
+            "<b>on the internet</b>, your text leaves your network."
+        )

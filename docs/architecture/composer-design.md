@@ -52,7 +52,7 @@ window, so they are still there after export.
 
 A talkpipe pipeline is already made of units that recombine. The Composer
 makes it cheap to add your own, at the moment it is worth it: after a run
-that worked, it offers to keep the steps as one.
+that worked, it offers to export them, or to keep the steps as one.
 
 - **For a person**, a kept step is checked once and used many times. The
   second file takes a minute, and a correction reaches every analysis.
@@ -66,14 +66,23 @@ disagree with the code: the Composer reads the drawing back out of the file.
 
 ### 3. The Composer is a means to an end
 
-The product is what leaves it. *Use It…* says so in its first sentence and
+The product is what leaves it. *Export…* says so in its first sentence and
 offers to run the exported copy in a process of its own and compare the items,
 because an export nobody has tried is a promise. It waits to be asked: like
 Run, that may save, send or delete something. Then two questions decide what is next:
 
 - **Is it part of something larger?** Then it is a function to import.
 - **Is it the whole answer?** Then talkpipe runs it: a small window, a
-  command, or a web page.
+  command, a script, or a web page.
+
+A second visit by the same three kinds of person showed that saying so there is
+too late: all of them understood what they would leave with only once that
+window was open, and nothing on the way led to it. So it is said at the three
+places they do look: the empty canvas lists what one ends up with, the bar
+after a good run offers *Export…* first, and the script has its own *Copy* and
+*Save…*. Exporting is also something one does twice. The drawing remembers the
+name and the settings chosen, so the second export changes the same function
+instead of making another, or one that lost a parameter.
 
 ## Where they disagreed
 
