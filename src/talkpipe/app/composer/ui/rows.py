@@ -209,6 +209,8 @@ class CheckView(QWidget):
         self.wanted = ""
         #: A model ran without the known answers being kept from it.
         self.unguarded = False
+        #: That could not be made certain in the last run.
+        self.unfollowed = False
 
     def show_rows(self, rows: Sequence[Row], answer: str, new: Sequence[str]) -> None:
         """Offer the rows' columns: ``new`` are the ones the step made, which
@@ -263,7 +265,11 @@ class CheckView(QWidget):
         said = []
         if self.unguarded:
             said.append(
-                f"Run again: only then is it certain that no model was shown "
+                f"It was not checked whether a model was shown '{answer}': a step "
+                "before it may do more than work on the rows, so it was not tried "
+                "out first."
+                if self.unfollowed
+                else "Run again: only then is it certain that no model was shown "
                 f"'{answer}'."
             )
         if found.of < found.rows:

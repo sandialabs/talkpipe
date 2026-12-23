@@ -110,6 +110,8 @@ class Bench:
     given: dict[str, str] = field(default_factory=dict)
     #: The column of known answers that the last run kept from the models.
     guarded: str = ""
+    #: The last run could not make sure of that.
+    unfollowed: bool = False
     #: How the earlier runs of this session did, the latest last.
     scores: list[tuple[str, Score]] = field(default_factory=list)
     runs: int = 0
@@ -252,7 +254,7 @@ class Workbench:
         self._open(dialog)
 
     def start_with(self, source: str, params: dict[str, Any]) -> None:
-        """Start a workflow from a source, and show what is in it."""
+        """Start a workflow from a source. Nothing runs until Run is pressed."""
         window = self.window
         if window.workflow.nodes or window.workflow.loops:
             window.new_tab()
@@ -260,7 +262,9 @@ class Workbench:
         node.params.update(params)
         window._shown_node = None
         window._on_workflow_changed()
-        self.run()
+        window.scene.select(node.id)
+        window.tabs.setCurrentWidget(self.pane)
+        window._say("Add a step, or press ▶ Run to see the rows.")
 
     def open_example(self, index: int) -> None:
         example = EXAMPLES[index]
@@ -437,6 +441,7 @@ class Workbench:
         )
         probe = self._probe(workflow)
         bench.guarded = str(workflow.settings.get("answer", "")) if probe else ""
+        bench.unfollowed = bool(workflow.settings.get("answer")) and not probe
         window.runner.run(
             text,
             stdin,
@@ -474,12 +479,13 @@ class Workbench:
         if not answer:
             return ""
         opened = self._opened_up(workflow)
+        own = {c.name for c in self.window.library.values() if c.module}
         found = [
-            probe_script(opened, i, str(answer))
+            probe_script(opened, i, str(answer), own)
             for i, node in opened.nodes.items()
             if self._is_model_step(node)
         ]
-        return ";\n".join(text for text in found if text)
+        return ";\n".join(found) if all(found) else ""
 
     def _is_model_step(self, node: Node) -> bool:
         component = self.window.component_for(node)
@@ -514,12 +520,10 @@ class Workbench:
 
     def _opened_up(self, workflow: Workflow) -> Workflow:
         """``workflow`` with what is inside the user's own steps in place of
-        them, where a model is asked in there."""
+        them, where that can be drawn."""
         opened = Workflow.from_dict(workflow.to_dict())
         while True:
             for node in list(opened.nodes.values()):
-                if self._is_model_step(node) or not self.model_steps_in(node):
-                    continue
                 step = self._inside(node)
                 if step is None:
                     continue
@@ -742,6 +746,7 @@ class Workbench:
         check.earlier = bench.scores
         self.pane.reads_table = node.name == "readTable"
         check.wanted = bench.given.get(node.id, "")
+        check.unfollowed = bench.unfollowed
         check.unguarded = bench.guarded != answer and any(
             self.model_steps_in(workflow.nodes[i]) for i in workflow.path_to(node.id)
         )

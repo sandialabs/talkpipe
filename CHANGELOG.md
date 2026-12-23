@@ -8,6 +8,10 @@
   row, number columns and empty cells, before it becomes a step. Steps are
   listed by what they are for and searched in everyday words, and forms offer
   the columns there are.
+- **Nothing runs in the Composer until you ask.** Opening data adds the step
+  that reads it, *Use It…* writes the copy and leaves *Try the copy* to you,
+  and the check that no model is shown the known answers goes only through
+  steps that cannot change anything outside the workflow.
 - **The Composer shows the rows at every step.** After a run, *Rows* shows
   what the selected step was given and what it passed on, each card says how
   many rows left it, and rows from before a change are marked. A run can
@@ -20,7 +24,7 @@
   scripts, in other programs and through `talkpipe.catalog`.
 - **Use It… takes the analytic out of the Composer.** It writes a folder with
   the workflow as a Python function of a file, a list of rows or a DataFrame,
-  runs that copy in a process of its own, says whether it gave the same rows,
+  runs that copy when asked and says whether it gave the same rows,
   and offers the ways to use it: in code, as a .zip for a colleague, in a
   small window, as a command, or as a web page. The folder and the .zip open
   in the Composer again, with the steps they use.

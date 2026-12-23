@@ -117,8 +117,9 @@ A step with a fork, a loop or a source inside it cannot be kept yet.
 | `strong_mean.tpflow` | the drawing, to open in the composer again |
 | `READ ME.txt`, launchers | how to run it, and files to double-click that open the small window |
 
-The copy is then run in a process of its own on the rows the composer had,
-and the window says whether it gave the same ones. The function takes a file
+**Try the copy** runs it in a process of its own on the same data, and the
+window says whether it gave the same rows. It runs every step again, so it is
+not done unasked. The function takes a file
 name, a list of rows, or a pandas DataFrame, and returns a list of rows.
 
 When the analytic is the whole solution, talkpipe runs it: `python

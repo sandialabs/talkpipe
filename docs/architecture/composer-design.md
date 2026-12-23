@@ -66,9 +66,10 @@ disagree with the code: the Composer reads the drawing back out of the file.
 
 ### 3. The Composer is a means to an end
 
-The product is what leaves it. *Use It…* says so in its first sentence, runs
-the exported copy in a process of its own and compares the rows, because an
-export nobody has tried is a promise. Then two questions decide what is next:
+The product is what leaves it. *Use It…* says so in its first sentence and
+offers to run the exported copy in a process of its own and compare the rows,
+because an export nobody has tried is a promise. It waits to be asked: like
+Run, that may save, send or delete something. Then two questions decide what is next:
 
 - **Is it part of something larger?** Then it is a function to import.
 - **Is it the whole answer?** Then talkpipe runs it: a small window, a

@@ -6,7 +6,7 @@ own code, to a colleague, or as they are.
 
 1. **Open your data.** *Open data* (top left) takes a table (CSV, TSV,
    JSON lines, Excel), a folder of documents or text you paste. You see it
-   as it was read, before anything else happens.
+   as it was read. No step runs until you press Run.
 2. **Add a step.** Choose what to do from **Components** and double-click
    it: *Keep rows where…*, *Average by group*, *Sort into my groups*. Fill in
    the form on the right; it offers your own columns.
@@ -14,7 +14,7 @@ own code, to a colleague, or as they are.
    before and after it. Go on until they are right.
 4. **Keep the steps that work** as one step with a name. It joins *My steps*,
    ready for the next file. See [Steps of your own](topic:steps).
-5. **Use It…** writes the analysis as a Python file and tries that copy
+5. **Use It…** writes the analysis as a Python file, a copy you can try
    outside the composer. See [Taking it with you](topic:using).
 
 The empty canvas has two examples with their data, the second uses

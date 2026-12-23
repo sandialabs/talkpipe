@@ -180,8 +180,15 @@ class UseDialog(QDialog):
         close.clicked.connect(self.reject)
         self.back = QPushButton("← Change what goes with it")
         self.back.clicked.connect(self._changed)
+        self.try_it = QPushButton("Try the copy")
+        self.try_it.setToolTip(
+            "Runs every step again, outside the composer, and compares the rows "
+            "with the ones here."
+        )
+        self.try_it.clicked.connect(self.try_copy)
         end = QHBoxLayout()
         end.addWidget(self.back)
+        end.addWidget(self.try_it)
         end.addStretch(1)
         end.addWidget(close)
         layout.addLayout(end)
@@ -287,6 +294,7 @@ class UseDialog(QDialog):
         self.form.setVisible(not ready)
         self.ways.setVisible(ready)
         self.back.setVisible(ready)
+        self.try_it.setVisible(ready and self._can_try())
         self.buttons["Serve it"].setEnabled(self.window_.serve_problem() is None)
 
     def _call(self) -> tuple[str, str]:
@@ -441,22 +449,33 @@ class UseDialog(QDialog):
         self.folder = folder
         self._show_calls()
         self._show_ways(True)
-        analysis = self.analysis
-        head = self.parts[0].node.name if self.parts else ""
-        if self.code is None or analysis is None:
-            self._say(f"Saved in {folder}.", "good")
-            return
-        if analysis.start == "items" or (analysis.start == "own" and head != "echo"):
-            self._say(
-                f"Saved in {folder}. The copy was not tried: it takes its data from "
-                "somewhere else than a file.",
-                "good",
+        said = f"Saved in {folder}."
+        if self._can_try():
+            said += (
+                " Try the copy to see that it gives the same rows. That runs every "
+                "step again, also one that saves, sends or deletes something."
             )
+        self._say(said, "good")
+
+    def _can_try(self) -> bool:
+        """The copy can be run here: its data is a file, or in it."""
+        head = self.parts[0].node.name if self.parts else ""
+        return (
+            self.code is not None
+            and self.analysis is not None
+            and self.analysis.start != "items"
+            and (self.analysis.start != "own" or head == "echo")
+        )
+
+    def try_copy(self) -> None:
+        """Run the copy in a process of its own and compare what comes out."""
+        analysis = self.analysis
+        if analysis is None or not self._can_try():
             return
         self._scratch = tempfile.TemporaryDirectory(prefix="talkpipe-composer-")
         self._out = Path(self._scratch.name) / "rows.jsonl"
-        self._say("Saved. Trying the copy on its own, outside the composer…", "warning")
-        self.save.setEnabled(False)
+        self._say("Trying the copy on its own, outside the composer…", "warning")
+        self.try_it.setEnabled(False)
         self.process.start(
             sys.executable,
             ["-c", _USE, str(self.code), analysis.name, analysis.data, str(self._out)],
@@ -465,7 +484,7 @@ class UseDialog(QDialog):
 
     def _tried(self, code: int, _status: object = None) -> None:
         self.patience.stop()
-        self.save.setEnabled(True)
+        self.try_it.setEnabled(True)
         if self.analysis is None:
             return  # changed while it ran
         if code != 0 or not self._out.exists():

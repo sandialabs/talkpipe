@@ -88,6 +88,24 @@ def test_an_empty_canvas_asks_what_there_is(window):
     assert not cover.isVisibleTo(window.view)
 
 
+def test_nothing_runs_until_run_is_pressed(window, table, tmp_path, monkeypatch):
+    started = []
+    monkeypatch.setattr(window.runner, "run", lambda *a, **k: started.append(a))
+    bench = window.workbench
+    bench.start_with("readTable", {"path": table})
+    window.composer.add_step("writeCsv", params={"fname": str(tmp_path / "o")})
+    window.use_dialog()
+    bench.dialog.name.setText("saved")
+    bench.dialog.save_it()
+    assert not bench.dialog.process.processId()
+    bench.dialog.reject()
+    assert not started
+    assert not (tmp_path / "o").exists()
+    assert window.tabs.currentWidget() is bench.pane
+    window.run()
+    assert len(started) == 1
+
+
 def test_opening_a_table_shows_it_first_and_then_its_rows(window, table):
     window.workbench.open_table(table)
     dialog = window.workbench.dialog
@@ -99,6 +117,9 @@ def test_opening_a_table_shows_it_first_and_then_its_rows(window, table):
     assert "872" in dialog.table.table.columns
     dialog.lines.cellClicked.emit(2, 0)
     dialog.accept()
+    assert not window.runner.is_running()
+    assert shown(window) == {"readTable": ""}
+    window.run()
     ran(window)
     assert shown(window) == {"readTable": "4 rows"}
     assert not window.view.cover.isVisibleTo(window.view)
@@ -444,7 +465,10 @@ def test_the_copy_is_saved_tried_and_compared(strong, tmp_path):
     dialog.name.setText("Strong mean")
     assert not dialog.ways.isVisibleTo(dialog)
     dialog.save_it()
-    settle(lambda: dialog.save.isEnabled())
+    assert not dialog.process.processId()  # it runs when asked to, not before
+    assert "runs every step again" in dialog.verdict.text()
+    dialog.try_it.click()
+    settle(lambda: dialog.try_it.isEnabled())
     assert dialog.verdict.text() == (
         "The copy works on its own. It gave the same 1 row as here."
     )
@@ -484,7 +508,8 @@ def test_a_copy_that_differs_says_so(strong):
     with open(head.params["path"], "a", newline="") as f:
         csv.writer(f).writerow(["C", 2000])  # the file has changed since the run
     dialog.save_it()
-    settle(lambda: dialog.save.isEnabled())
+    dialog.try_it.click()
+    settle(lambda: dialog.try_it.isEnabled())
     assert "It gave 2 rows, and here there were 1" in dialog.verdict.text()
     dialog.reject()
 
@@ -611,11 +636,30 @@ def test_a_model_inside_a_kept_step_is_guarded_too(window, tmp_path):
     assert window.workbench._probe(window.workflow)
 
 
+@pytest.mark.parametrize(
+    ("before", "followed"),
+    [
+        ('keepWhere[field="text", compare="is not blank"]', True),
+        ('writeCsv[filename="o.csv"]', True),  # left out of it
+        ("deleteFile", False),
+        ('mongoInsert[connection_string="x", db_name="d", collection_name="c"]', False),
+        ("lines_of_mine", False),  # nothing is known of it
+    ],
+)
+def test_steps_that_may_change_something_are_not_run_twice(window, before, followed):
+    window.composer.import_script(
+        f'INPUT FROM readTable[path="l.csv"] | {before} '
+        '| classify[field="text", labels="A,B", model="m", source="ollama"]',
+        True,
+    )
+    window.workbench.choose_answer("label")
+    assert bool(window.workbench._probe(window.workflow)) is followed
+
+
 def test_a_classified_column_never_replaces_the_answers(window, tmp_path):
     path = tmp_path / "l.csv"
     path.write_text("text,label\na,A\n")
     window.workbench.start_with("readTable", {"path": str(path)})
-    ran(window)
     head = by_name(window, "readTable")
     node = window.scene.add_component("segment", "classify")
     if window.workflow.feeder_of(node.id) is None:
@@ -671,6 +715,7 @@ def test_a_line_of_units_can_be_left_out_later(window, tmp_path):
     assert dialog.units.isChecked()
     assert dialog.settings() == {"skip": 1}
     window.workbench.start_with("readTable", {"path": str(path)})
+    window.run()
     ran(window)
     pane = window.workbench.pane
     assert "looks like a unit" in pane.note.text()

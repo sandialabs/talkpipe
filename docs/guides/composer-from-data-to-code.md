@@ -14,7 +14,7 @@ chatterlang_composer
 ![The empty canvas asks "What do you have?" and offers a table, documents, text to paste, something someone sent, and two examples.](images/composer-1-start.png)
 
 The canvas asks what you have. A table is shown the way it was read, before
-anything is done to it. This one has four lines from the machine above the
+anything is done to it; no step runs until you press **Run**. This one has four lines from the machine above the
 column names, which the Composer noticed; if it guesses wrong, click the right
 line.
 
@@ -64,8 +64,8 @@ print([c.name for c in found if c.name == "strong_specimens"])
 ## 4. Take it with you
 
 The drawing stays in the Composer. **Use It…** writes what leaves it: a folder
-with the analysis as a Python function. The copy is run on its own, outside
-the Composer, and its rows are compared with the ones you saw.
+with the analysis as a Python function. **Try the copy** runs it on its own,
+outside the Composer, and compares its rows with the ones you saw.
 
 ![The window "Use it": the copy gave the same rows as here, followed by the ways to use it under two headings, "Use it in something else" and "It does the whole job".](images/composer-5-use.png)
 

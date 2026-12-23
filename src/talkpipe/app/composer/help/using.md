@@ -2,8 +2,8 @@
 
 The composer is where you work an analysis out, not where it lives. **Use
 It…** (Ctrl+E) writes it to a folder as a Python file, with the steps of your
-own that it needs, then runs that copy outside the composer and compares its
-rows with the ones you saw.
+own that it needs. **Try the copy** runs it outside the composer and compares
+the rows. That runs every step again, also one that saves or sends.
 
 Before saving, leave out the steps you do not want (a `print`, the file it
 starts from), and tick what may be different the next time.

@@ -66,7 +66,6 @@ def main() -> None:
     bench.open_table(str(files(examples) / "tensile.csv"))
     picture(bench.dialog, "composer-2-table.png")
     bench.dialog.accept()
-    settle(lambda: not window.runner.is_running())
     settle()
 
     composer = window.composer
@@ -104,7 +103,8 @@ def main() -> None:
     dialog = bench.dialog
     dialog.name.setText("Strong mean")
     dialog.save_it()
-    settle(lambda: dialog.save.isEnabled())
+    dialog.try_copy()
+    settle(lambda: dialog.try_it.isEnabled())
     picture(dialog, "composer-5-use.png")
     dialog.reject()
 
