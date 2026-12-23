@@ -65,7 +65,11 @@ def main() -> None:
 
     picture(window, "composer-1-start.png")
 
-    bench.open_table(str(files(examples) / "tensile.csv"))
+    # not where this checkout is: the path is in a picture
+    table_folder = Path(os.environ["HOME"])
+    table = table_folder / "tensile.csv"
+    table.write_bytes((files(examples) / "tensile.csv").read_bytes())
+    bench.open_table(str(table))
     picture(bench.dialog, "composer-2-table.png")
     bench.dialog.accept()
     settle()
@@ -108,7 +112,10 @@ def main() -> None:
 
     if args.model:
         bench.open_example(len(examples.EXAMPLES) - 1)
-        node, compared = window.workflow.chains()[0][1:]
+        source, node, compared = window.workflow.chains()[0]
+        tickets = table_folder / "tickets.csv"
+        tickets.write_bytes((files(examples) / "tickets.csv").read_bytes())
+        composer.set_params(source.id, {"path": str(tickets)})
         composer.set_params(node.id, {"model": args.model, "source": args.source})
         run()
         window.scene.select(compared.id)
