@@ -61,6 +61,9 @@ answer, with or without the talk around it.
 
 A kept step is a file in your steps folder (`~/my_steps` unless you change
 it): one function with a docstring, whose settings are its parameters.
+*Delete this step…*, on its right-click menu under *My steps*, moves the file to
+the trash. Whatever uses the step stops working, except folders you exported,
+which hold their own copy.
 
 ```python
 from collections.abc import Iterable, Iterator

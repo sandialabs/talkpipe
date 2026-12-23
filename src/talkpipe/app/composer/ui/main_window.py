@@ -998,6 +998,7 @@ class MainWindow(QMainWindow):
         )
         picker.step_wanted.connect(self.new_step_for)
         picker.request_wanted.connect(self.workbench.request_step)
+        picker.delete_wanted.connect(self.workbench.delete_step)
         picker.activated.connect(self._on_palette_activated)
         picker.direction_changed.connect(self._on_list_direction)
         picker.module_clicked.connect(self.show_module)

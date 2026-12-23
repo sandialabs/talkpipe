@@ -9,9 +9,8 @@ yours from then on, beside the built-in ones.
   only what is different to fill in.
 - **It is checked once.** Correct it in one place, and each analysis that
   uses it is correct the next time it runs.
-- **People and AI assistants can build with it.** It has a name, a sentence
-  and typed settings, which is what a colleague reads, and what an assistant
-  needs to use it instead of writing the thing again.
+- **People and AI assistants can build with it.** Its name, sentence and typed
+  settings are what they need to use it instead of writing it again.
 
 ## Keep some steps
 
@@ -29,6 +28,11 @@ Double-click its card to see inside, with the items it was given. Save, and
 choose *Update it*, for all who use it, or *Save as a new step*, so that an
 older analysis stays as it was. *Replace with* on a card's menu tries another
 step in its place.
+
+## Delete it
+
+Right-click it under *My steps*: **Delete this step…**. Whatever uses it stops
+working, except folders you exported.
 
 ## What it is
 

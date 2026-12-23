@@ -33,7 +33,10 @@
 - **Steps that work can be kept as one step.** *Keep as a Step…* writes them
   as a Python file with typed settings, a docstring and example items, listed
   under *My steps* from then on. It opens on a canvas again, and works in
-  scripts, in other programs and through `talkpipe.catalog`.
+  scripts, in other programs and through `talkpipe.catalog`. *Delete this
+  step…*, on its right-click menu, removes it again: it names the workflows
+  known to use it, warns that whatever uses it stops working, and moves the
+  file to the trash.
 - **Export… gives you the workflow as code for your own application.** It opens
   the *Export* tab: the ChatterLang script, a Python function, pipe-API Python, a
   shell command or a compose service, each with the lines that use it. A bar

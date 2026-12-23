@@ -9,12 +9,14 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from talkpipe.app.composer import settings
 from talkpipe.app.composer.builtin import export
 from talkpipe.app.composer.examples import EXAMPLES
 from talkpipe.app.composer.importer import script_in, workflow_from_script
+from talkpipe.app.composer.ui import workbench
 from talkpipe.app.composer.ui.main_window import MainWindow
 from talkpipe.app.composer.ui.start import OpenTable
 from talkpipe.app.composer.ui.workbench import request_text
@@ -493,6 +495,79 @@ def test_the_copy_is_saved_tried_and_compared(strong, tmp_path):
     assert "strong_ones" in strong.my_steps
     head = by_name(strong, "readTable")
     assert "path" not in head.params
+
+
+@pytest.fixture
+def trash(monkeypatch, tmp_path):
+    """The trash of this test, not the user's."""
+    folder = tmp_path / "trash"
+    folder.mkdir()
+
+    def move(path):
+        Path(path).rename(folder / Path(path).name)
+        return True
+
+    monkeypatch.setattr(workbench.QFile, "moveToTrash", move)
+    return folder
+
+
+def test_a_step_of_your_own_can_be_deleted(strong, trash, monkeypatch):
+    keep(strong)
+    outer = strong.tab
+    strong.workbench.open_step(by_name(strong, "strong_ones").id)
+    strong.show_tab(outer)
+    asked = []
+
+    def answer(yes):
+        def agreed(_self, title, question, button, careful=False):
+            asked.append(question)
+            return yes
+
+        return agreed
+
+    monkeypatch.setattr(strong, "confirm_discard", True)
+    picker = strong.picker
+    picker.show_component("segment", "strong_ones")
+    menu = picker.menu_for(picker.current_component())
+    delete = next(a for a in menu.actions() if a.text() == "Delete this step…")
+
+    monkeypatch.setattr(type(strong.workbench), "_agreed", answer(False))
+    delete.trigger()
+    assert "strong_ones" in strong.my_steps  # the user thought better of it
+    # it says what stops working: the workflow open here uses it
+    assert f"These use it and will stop working: {outer.name}" in asked[0]
+    assert "Any script, workflow or program that uses it stops working" in asked[0]
+
+    monkeypatch.setattr(type(strong.workbench), "_agreed", answer(True))
+    picker.help.anchorClicked.emit(QUrl("#delete"))
+    assert "strong_ones" not in strong.my_steps
+    assert (trash / "strong_ones.py").exists()
+    assert ("segment", "strong_ones") not in strong.library
+    assert strong.tabs_open() == [outer]  # its own tab went with it
+    assert "Kept." not in strong.workbench.banner.text.text()
+
+    # put back from the trash, it is there again
+    (trash / "strong_ones.py").rename(settings.my_steps_folder() / "strong_ones.py")
+    strong.reload_library()
+    assert "strong_ones" in strong.my_steps
+
+
+def test_a_step_is_deleted_for_good_where_there_is_no_trash(strong, monkeypatch):
+    keep(strong)
+    monkeypatch.setattr(workbench.QFile, "moveToTrash", lambda _path: False)
+    file = strong.my_steps["strong_ones"]
+    strong.workbench.delete_step("strong_ones")
+    assert not file.exists()
+    assert "gone for good" in strong.statusBar().currentMessage()
+
+
+def test_only_steps_of_your_own_can_be_deleted(window):
+    picker = window.picker
+    picker.show_component("segment", "keepWhere")
+    component = picker.current_component()
+    texts = [a.text() for a in picker.menu_for(component).actions()]
+    assert texts == ["Add to the canvas"]
+    assert "#delete" not in picker.help_html(component)
 
 
 def test_exporting_again_updates_the_same_function(strong):

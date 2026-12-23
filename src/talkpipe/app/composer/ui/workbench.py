@@ -20,7 +20,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QPoint, QUrl
+from PySide6.QtCore import QFile, QPoint, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -395,13 +395,18 @@ class Workbench:
             return
         window._say(f"{title_of(step.name)} is now under My steps, on the left.")
 
-    def _agreed(self, title: str, question: str, yes: str) -> bool:
+    def _agreed(
+        self, title: str, question: str, yes: str, careful: bool = False
+    ) -> bool:
+        """Ask before going on; ``careful`` makes Enter mean no."""
         box = QMessageBox(self.window)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(title)
         box.setText(question)
         agree = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
+        no = box.addButton(QMessageBox.StandardButton.Cancel)
+        if careful:
+            box.setDefaultButton(no)
         box.exec()
         return box.clickedButton() is agree
 
@@ -1015,6 +1020,61 @@ class Workbench:
             + [t.name for t in open_now]
             + [p.name for p in saved if p not in paths]
         )
+
+    def delete_step(self, name: str) -> None:
+        """Delete a step of the user's own, once they know what relies on it."""
+        window = self.window
+        file = window.my_steps.get(name)
+        if file is None:
+            return
+        gone = [own for own, at in window.my_steps.items() if at == file]
+        what = " and ".join(title_of(own) for own in gone)
+        users = list(dict.fromkeys(u for own in gone for u in self.users_of(own)))
+        known = (
+            f"These use it and will stop working: {', '.join(users)}.\n\n"
+            if users
+            else ""
+        )
+        if window.confirm_discard and not self._agreed(
+            f"Delete {what}",
+            f"Delete {what} ({', '.join(gone)}) from My steps?\n\n{known}"
+            "Any script, workflow or program that uses it stops working, also "
+            "ones the composer does not know of. Folders exported before have "
+            f"their own copy and go on working.\n\n{file.name} goes to the trash; "
+            "put it back in your steps folder to have the step again.",
+            "Delete it",
+            careful=True,
+        ):
+            return
+        where = "Its file is in the trash."
+        if not bool(QFile.moveToTrash(str(file))):  # a drive without a trash
+            if window.confirm_discard and not self._agreed(
+                f"Delete {what}",
+                f"{file} cannot be moved to the trash. Delete it for good?",
+                "Delete it for good",
+                careful=True,
+            ):
+                return
+            try:
+                file.unlink()
+            except OSError as e:
+                QMessageBox.warning(
+                    window, "Could not delete", f"{file}: {e.strerror or e}"
+                )
+                return
+            where = f"{file} is gone for good."
+        here = window.tab
+        for tab in window.tabs_open():
+            bench = self._benches.get(tab)
+            if bench is not None and bench.told in gone:
+                bench.told = ""
+            if bench is not None and bench.file == file and not tab.dirty:
+                window.close_tab(tab)
+        if here in window.tabs_open():
+            window.show_tab(here)
+        window.reload_library()
+        self._show_banner()
+        window._say(f"Deleted {what}. {where}")
 
     def save_step(self) -> bool:
         """Save the kept step open in front, under its name or a new one."""

@@ -13,7 +13,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
-from PySide6.QtCore import QEvent, QMimeData, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, Qt, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QFont, QKeyEvent
 from PySide6.QtWidgets import (
     QGridLayout,
@@ -73,8 +73,13 @@ class _Item(QTreeWidgetItem):
 class _Tree(QTreeWidget):
     #: Enter was pressed on the current item.
     entered = Signal()
+    delete_pressed = Signal()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self.delete_pressed.emit()
+            event.accept()
+            return
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.entered.emit()
             event.accept()
@@ -106,6 +111,8 @@ class Palette(QWidget):
     #: request for it together for an AI assistant.
     step_wanted = Signal(str)
     request_wanted = Signal(str)
+    #: One of the user's own steps is to be deleted: its name.
+    delete_wanted = Signal(str)
 
     def __init__(
         self,
@@ -200,6 +207,9 @@ class Palette(QWidget):
         self.tree.itemDoubleClicked.connect(self._activate)
         self.tree.entered.connect(self.add_current)
         self.tree.currentItemChanged.connect(lambda *_: self._show_help())
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._show_menu)
+        self.tree.delete_pressed.connect(self._delete_current)
 
         self.help = QTextBrowser()
         self.help.setObjectName("help")
@@ -489,6 +499,8 @@ class Palette(QWidget):
         """Everything known about a component, for reading before using it."""
         fit = self.fit_of(component)
         parts = [self._tooltip(component, fit)]
+        if component.name in self._mine:
+            parts.append('<p><a href="#delete">Delete this step…</a></p>')
         # the docstring opens with the summary, which the header already shows
         detail = component.doc.strip().removeprefix(component.summary).strip()
         if detail:
@@ -515,7 +527,30 @@ class Palette(QWidget):
             parts.append("<p>No parameters.</p>")
         return "".join(parts)
 
-    def _on_link(self, _url: object = None) -> None:
+    def _delete_current(self) -> None:
+        component = self.current_component()
+        if component is not None and component.name in self._mine:
+            self.delete_wanted.emit(component.name)
+
+    def menu_for(self, component: Component) -> QMenu:
+        """What can be done with a component of the list."""
+        menu = QMenu(self)
+        menu.addAction("Add to the canvas", self.add_current)
+        if component.name in self._mine:
+            menu.addSeparator()
+            menu.addAction("Delete this step…", self._delete_current)
+        return menu
+
+    def _show_menu(self, where: QPoint) -> None:
+        item = self.tree.itemAt(where)
+        component = self.current_component()  # a right click has selected it
+        if item is not None and component is not None and item.parent() is not None:
+            self.menu_for(component).popup(self.tree.viewport().mapToGlobal(where))
+
+    def _on_link(self, url: QUrl) -> None:
+        if url.fragment() == "delete":
+            self._delete_current()
+            return
         component = self.current_component()
         if component is not None and component.module:
             self.module_clicked.emit(component.module)
