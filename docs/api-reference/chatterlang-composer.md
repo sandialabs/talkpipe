@@ -18,9 +18,10 @@ treatment. The cards say what each step does and how many items left it, the
 items themselves are underneath, and since the run went well the composer
 offers to keep the two steps as one.*
 
-To see the whole path with pictures, read
-[From a table to something you use](../guides/composer-from-data-to-code.md).
-This page is the reference. The reasons behind the design are in
+New here? [From a table to something you use](../guides/composer-from-data-to-code.md)
+explains the workflow (open, build and look, keep, export, come back) and
+follows an example in pictures. This page is the reference. Why to work this way is
+in [Why TalkPipe](../why-talkpipe.md), and the reasons behind the design are in
 [The design of the Composer](../architecture/composer-design.md).
 
 ## From data to something you use
@@ -274,8 +275,9 @@ composer answers on screen; see
   list says why. The list of every provider's models has only the providers
   that answered: set the step's provider to see why another is missing.
   The field always takes a name you type, listed or not.
-- **Workflow** (bottom): the generated ChatterLang script, the list of
-  problems (click one to go to the step), and the output of a run.
+- **Workflow** (bottom): the items before and after the selected step, the
+  generated ChatterLang script, the list of problems (click one to go to the
+  step), and the output of a run.
 
 - **Modules** (a tab beside Workflow): the Python files of your own
   components in use, and whether each is loaded. See
@@ -307,7 +309,8 @@ be wrong, and undeclared components can do anything.
    command that runs it with `chatterlang_script`), then **Copy** or
    **Save…** it.
 
-Only a `print` step shows items, so a pipeline without one runs silently.
+The Composer does not need the `print`: the *Items* tab shows every step's items.
+`chatterlang_script` does: it writes out only what a step such as `print` does.
 From here, select a step and look at the component list: it shows what can
 follow it.
 
@@ -400,7 +403,7 @@ from pass to pass is shown as unknown.
 ## Starting from a script
 
 **Paste Script** (Ctrl+Shift+V, also on the toolbar) takes ChatterLang text,
-from the clipboard or typed, and puts its pipelines on the canvas as items of
+from the clipboard or typed, and puts its pipelines on the canvas as rows of
 linked steps (a fork's branches stacked between the fork and the step where
 they rejoin, a loop as a frame around its pipelines), either replacing what
 is there or adding to it. File ▸ Import
@@ -575,7 +578,7 @@ own: you write the file in the editor you already use, and the composer
 loads it again each time you come back to its window.
 
 The **Modules** panel (a tab beside Workflow, Ctrl+4) lists the module files
-in use, one item each: the file, its scope (*global*, or *this project*),
+in use, one row each: the file, its scope (*global*, or *this project*),
 its status, and the components it registers. Every module listed works in
 every open workflow.
 
@@ -597,7 +600,7 @@ every open workflow.
   composer's window does the same.
 
 The components appear in the component list with their help and parameters,
-which names the file each comes from (click the name to go to its item), and
+which names the file each comes from (click the name to go to its row), and
 the files are passed to Run and Serve and written into every Export form
 (`--load-module` in the shell command, `load_module_file` in the Python
 files). So the loop is: save in your editor, switch back to the composer,

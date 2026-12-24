@@ -17,10 +17,11 @@ Create web APIs and interactive forms for processing JSON data through ChatterLa
 - Authentication support
 
 ### [ChatterLang Composer](chatterlang-composer.md)
-Desktop application for building workflows by drag and drop. Needs the `composer` extra.
+Desktop application for working a pipeline out on your data and taking it away as code. Needs the `composer` extra.
 - Component list marked by what fits after the selected step
 - Parameter form, forks, loops and variables on the canvas
-- Run and Serve from the window; import or paste an existing script
+- The items before and after every step of a run; steps of your own
+- Export as a script, Python, a command or a container; import or paste an existing script
 
 ### [ChatterLang Workbench](chatterlang-workbench.md)
 **Deprecated: use the ChatterLang Composer.** Browser-based IDE for writing, testing, and running ChatterLang scripts.

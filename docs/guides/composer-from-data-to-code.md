@@ -1,11 +1,45 @@
 # From a table to something you use
 
-The Composer is where you work an analysis out. This page follows one from a
-file off a testing machine to a function in someone's program, in four moves:
-open the data, build and look, keep what works, take it with you. The first
-example on the Composer's empty canvas is close to it: its table is open
-already, and its steps have other settings, so its numbers differ from the
-ones here.
+The Composer is where you work an analysis out. Your application, a scheduler
+or a colleague's computer is where it runs. This page explains the way from one
+to the other, then follows an example through it in pictures. Why work this way
+at all is argued in [Why TalkPipe](../why-talkpipe.md).
+
+## The workflow at a glance
+
+```mermaid
+flowchart LR
+    O["<b>1. Open</b><br/>your data"] --> B["<b>2. Build and look</b><br/>add a step, Run,<br/>read the items"]
+    B -- "not right yet" --> B
+    B --> K["<b>3. Keep</b><br/>steps you would<br/>want again"]
+    B --> E["<b>4. Export</b><br/>the workflow<br/>as code"]
+    K --> E
+    K -. "My steps" .-> B
+    E --> U["<b>Use it</b><br/>outside the Composer"]
+    U -. "something to change" .-> B
+```
+
+| | What you do | You are done when | What you have |
+|---|---|---|---|
+| **1. Open** | Choose a table, documents or text | The items look like your data | The first card on the canvas |
+| **2. Build and look** | Add one step, press **Run**, read the items before and after it; repeat | The items after the last step answer your question | A workflow, and the items of its last run |
+| **3. Keep** (when it is worth it) | Name a few steps that work together, and say what may differ next time | You would trust it on the next file | A step of your own: one Python file |
+| **4. Export** | Choose the form your application needs | It runs outside the Composer | The workflow as code |
+
+Three things to know before you start:
+
+- **Nothing runs until you press Run.** Steps can write files, send requests or
+  cost money, so the Composer does not try them out by itself.
+- **Add one step at a time.** With one new step per run you always know which
+  one changed the items.
+- **Three things can be saved, and they differ.** *Save* keeps the drawing
+  (`.tpflow`), to open here again. *Export…* gives the workflow as code, to use
+  elsewhere. *Save as CSV…*, above the items, keeps the items of the last run.
+
+The example below takes a file off a testing machine to a function in
+someone's program. The first example on the Composer's empty canvas is close to
+it: its table is open already, and its steps have other settings, so its numbers
+differ from the ones here.
 
 ```bash
 chatterlang_composer
@@ -109,7 +143,24 @@ table = pd.DataFrame(strong_mean(pd.read_csv("friday.csv")))
 choose a file and save the table, a command for a scheduler, or a web page when
 it takes what someone types.
 
+## 5. Come back when something changes
+
+What you exported is a copy, so the application keeps working while you change
+the workflow. When it gets a case wrong, or the data changes:
+
+1. Open the drawing (**File ▸ Open**), or paste the script (**Paste Script**).
+2. Open the data that went wrong, run, and look for the first step whose items
+   are not what you expect.
+3. Change that step and run again. If it is one of your own, double-click its
+   card to see inside. Saving asks whether to update it for every analysis that
+   uses it or to keep both versions.
+4. **Export…** again, to the same place. The code that calls it stays as it is,
+   unless you change what goes in, what comes out or the settings.
+
 ## When a step asks a language model
+
+The way is the same, with one thing added: how often the model is right has to be
+measured.
 
 The second example has a model sort support messages into groups that a person
 has already sorted. Its last step, **Compare with known answers**, counts how

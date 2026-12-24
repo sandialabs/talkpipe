@@ -7,8 +7,11 @@ TalkPipe builds AI workflows as pipelines: chains of small steps that stream ite
 ### 🚀 [Getting Started](quickstart.md)
 New to TalkPipe? Start here for installation, basic concepts, and your first pipeline.
 
+### 🧭 [Why TalkPipe](why-talkpipe.md)
+Why an AI analysis deserves a place of its own to be worked out, from parts you can use again, and how TalkPipe provides it; also when not to use it.
+
 ### 🎨 [ChatterLang Composer](api-reference/chatterlang-composer.md)
-Prefer to see what you are doing? The Composer is a desktop app for working a pipeline out: open your data, add steps, see the rows at each one, keep what works as steps of your own, and take the result away as a Python function, a script or a command (`pip install "talkpipe[composer]"`). Start with [From a table to something you use](guides/composer-from-data-to-code.md). Steps can ask you for a file or a choice while a workflow runs and show a gauge, progress or a table on its Dashboard: see [What a run asks and shows](api-reference/chatterlang-composer.md#what-a-run-asks-and-shows).
+Prefer to see what you are doing? The Composer is a desktop app for working a pipeline out: open your data, add steps, see the items at each one, keep what works as steps of your own, and take the result away as a Python function, a script or a command (`pip install "talkpipe[composer]"`). Start with [From a table to something you use](guides/composer-from-data-to-code.md), which explains the workflow and follows an example. Steps can ask you for a file or a choice while a workflow runs and show a gauge, progress or a table on its Dashboard: see [What a run asks and shows](api-reference/chatterlang-composer.md#what-a-run-asks-and-shows).
 
 ### 🔎 [Declared input and output types](architecture/types.md)
 What each component takes and emits, the check that runs when a pipeline is put together, and `talkpipe.catalog`, which tells an editor or an AI agent which segments can come next and with which parameters.

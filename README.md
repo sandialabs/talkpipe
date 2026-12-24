@@ -10,7 +10,7 @@
 
 "Read these reports, have a model score every passage, keep the risky ones, and index everything for search." In TalkPipe that is a **pipeline**: a chain of small steps, each taking items from the one before and handing its results to the next. Build it whichever way suits you:
 
-- **Draw it** in the **ChatterLang Composer**, a desktop app: open your data, add steps and see the rows at each one, keep the steps that work as steps of your own, and take the result away as a Python function (or a script, or a command) for your application.
+- **Draw it** in the **ChatterLang Composer**, a desktop app: open your data, add steps and see the items at each one, keep the steps that work as steps of your own, and take the result away as a Python function (or a script, or a command) for your application.
 - **Write it** as a short **ChatterLang** script, the text form the Composer shows as you draw.
 - **Code it** in **Python**, chaining the same steps with `|`.
 
@@ -18,11 +18,11 @@ All three are the same pipeline. A script runs from the command line, from Pytho
 
 **Every step says what it takes and what it gives.** `readFile` takes file paths and emits records with `content`, `source` and `title`; `llmScore` emits a score and an explanation, or adds them to the record it was given. TalkPipe uses these declared types to show **what can come next** while you build, and to point out a step that cannot work **before anything runs**, with the line and column of the mistake. That works the same whether you are dragging steps onto a canvas or an AI agent is assembling the pipeline for you.
 
-<center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: a table is opened, filtered and averaged by three cards on a canvas, each saying how many rows left it, with the rows after the selected step underneath and an offer to keep the two steps as one"></center>
+<center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: a table is opened, filtered and averaged by three cards on a canvas, each saying how many items left it, with the items after the selected step underneath and an offer to keep the two steps as one"></center>
 
-*The Composer: a table of test results is opened, filtered and averaged. Each card says how many rows left it and the rows themselves are underneath. Steps that work are kept as one step of your own, and the whole leaves the Composer as a Python function.*
+*The Composer: a table of test results is opened, filtered and averaged. Each card says how many items left it and the items themselves are underneath. Steps that work are kept as one step of your own, and the whole leaves the Composer as a Python function.*
 
-**Who it's for:** engineers, researchers and analysts who want AI pipelines (RAG, batch scoring, document and web ingestion, agents, automation) that they can read, rerun and hand to someone else, without giving up ordinary Python when they need it. TalkPipe stays close to code and scripts; the Composer is a way into them, not a replacement.
+**Who it's for:** engineers, researchers and analysts who want AI pipelines (RAG, batch scoring, document and web ingestion, agents, automation) that they can read, rerun and hand to someone else, without giving up ordinary Python when they need it. **[Why TalkPipe](docs/why-talkpipe.md)** makes the case, and says when not to use it. TalkPipe stays close to code and scripts; the Composer is a way into them, not a replacement.
 
 This README is an overview. The **[documentation map](#documentation)** below and the [documentation hub](docs/README.md) go deeper.
 
@@ -51,7 +51,7 @@ chatterlang_script --script 'INPUT FROM echo[data="3,1,2"] | scale[multiplier=10
 
 Before anything runs, TalkPipe warns: `line 1, column 33: scale needs int | float in the incoming item, but receives str. Convert it first, e.g. cast[cast_type="int"].` By default it then runs anyway, and you get `3333333333`: Python "multiplied" the text by repeating it ten times. Add `TALKPIPE_type_check=error` in front of the command and it stops at the warning instead. That is the type check at work.
 
-To design pipelines by drag and drop instead, install the Composer, pick a starter from its **Recipes** tab, and export the script when it does what you want:
+To design pipelines by drag and drop instead, install the Composer, open your data or one of its examples, and export the workflow as code when it does what you want:
 
 ```bash
 pip install "talkpipe[composer]"   # while the Composer is in pre-release: pip install --pre "talkpipe[composer]"
@@ -117,7 +117,7 @@ For the full story, see **[Architecture](docs/architecture/)**.
 Entry points for different usage scenarios, from interactive development to production deployment:
 
 - **[chatterlang_composer](docs/api-reference/chatterlang-composer.md)**
-  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, and recipes give a starting point. Run and Serve try the workflow out; Export then hands it to your application as a ChatterLang script, Python code, a shell command or a compose service. The ChatterLang script is always shown, so it doubles as a way to learn the language. Install it with `pip install "talkpipe[all]"`, or on its own with `pip install "talkpipe[composer]"`.
+  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, and examples and recipes give a starting point. Run shows the items at every step; Export then hands it to your application as a ChatterLang script, Python code, a shell command or a compose service. The ChatterLang script is always shown, so it doubles as a way to learn the language. Install it with `pip install "talkpipe[all]"`, or on its own with `pip install "talkpipe[composer]"`.
 
 - **[chatterlang_script](docs/api-reference/chatterlang-script.md)**
   Runs ChatterLang scripts from files or directly from the command line, for batch processing and automation.
@@ -376,7 +376,7 @@ chatterlang_composer
 
 The Composer is where you work a pipeline out; your application is where it runs. Open your data, add steps from a list grouped by what they do, press **Run**, and look at the items before and after each one. When a few steps work together, **Keep as a Step…** makes them one step of your own: a small Python file that the next workflow, your own code or an AI agent can use as it is. When the whole does what you want, **Export…** gives you the workflow as code for that application: the ChatterLang script, a Python function, pipe-API Python, a shell command or a compose service, each with the lines that use it. If it is the entire answer, export it as a folder with a small window for other files, or let talkpipe serve it as a web page. **Paste Script** turns an existing one into a drawing.
 
-[From a table to something you use](docs/guides/composer-from-data-to-code.md) shows the whole path in pictures. See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, plugins and settings.
+[From a table to something you use](docs/guides/composer-from-data-to-code.md) explains the workflow and shows an example in pictures. See [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) for a first pipeline, plugins and settings.
 
 # Detailed Examples
 
@@ -623,6 +623,7 @@ For comprehensive documentation and examples, see the **[docs/](docs/)** directo
 | Goal | Start here |
 |------|------------|
 | Install and first pipeline | [Getting started](docs/quickstart.md) |
+| The case for working this way, and when not to | [Why TalkPipe](docs/why-talkpipe.md) |
 | Build pipelines by drag and drop | [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) |
 | What components take and emit, the type check, and `talkpipe.catalog` for tools and agents | [Declared input and output types](docs/architecture/types.md) |
 | Command-line tools | [API reference](docs/api-reference/) |
