@@ -32,7 +32,11 @@ def main() -> None:
     parser.add_argument(
         "data_source",
         type=str,
-        help='File path or glob pattern of documents to process (e.g. "docs/*.md")',
+        nargs="+",
+        help=(
+            "File paths or glob patterns of documents to process "
+            '(e.g. "docs/*.md"); several are all indexed'
+        ),
     )
     parser.add_argument(
         "--path",
@@ -135,22 +139,14 @@ def main() -> None:
 
     args, unknown_args = parser.parse_known_args()
 
-    # An unquoted pattern is expanded by the shell into one argument per file,
-    # and only the first is the data source: say so rather than index one file
-    # of many without a word. (A value after --key belongs to that key.)
-    ignored = [
+    # Every positional argument is a data source: an unquoted pattern is
+    # expanded by the shell into one argument per file. Those that follow an
+    # option are left in unknown_args. (A value after --key belongs to that key.)
+    data_sources = args.data_source + [
         arg
         for before, arg in zip(["", *unknown_args], unknown_args, strict=False)
         if not arg.startswith("--") and (not before.startswith("--") or "=" in before)
     ]
-    if ignored:
-        print(
-            f"warning: only '{args.data_source}' is read; {len(ignored)} more "
-            f"argument(s) ignored ({', '.join(ignored[:3])}"
-            f"{', ...' if len(ignored) > 3 else ''}). To read every file a "
-            'pattern matches, quote it so the shell does not expand it: "docs/*.md".',
-            file=sys.stderr,
-        )
 
     # Process logger settings
     configure_logger(args.logger_levels)
@@ -183,20 +179,21 @@ def main() -> None:
 
     # A pattern matching zero files is almost always a typo or wrong working
     # directory; fail loudly instead of "successfully" indexing nothing.
-    if not glob.glob(args.data_source, recursive=True):
-        print(
-            f"error: '{args.data_source}' matched no files. Check the path or "
-            f"glob pattern (quote it so your shell does not expand it).",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+    for data_source in data_sources:
+        if not glob.glob(data_source, recursive=True):
+            print(
+                f"error: '{data_source}' matched no files. Check the path or "
+                f"glob pattern (quote it so your shell does not expand it).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     # Run the shared RAG ingestion driver (preflight, skip counting, and
     # overflow handling live there, so the CLI and downstream apps behave alike).
     logger.info("Initializing vector database pipeline...")
     try:
         result = build_rag_database(
-            args.data_source,
+            data_sources[0] if len(data_sources) == 1 else data_sources,
             path=args.path,
             embedding_model=embedding_model,
             embedding_source=embedding_source,
@@ -229,7 +226,7 @@ def main() -> None:
         )
     if result.chunks_indexed == 0:
         print(
-            f"warning: no chunks were indexed from '{args.data_source}' — "
+            f"warning: no chunks were indexed from '{', '.join(data_sources)}' — "
             f"the matched paths contained no readable document content.",
             file=sys.stderr,
         )

@@ -1,4 +1,5 @@
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -94,32 +95,32 @@ def test_cli_exits_nonzero_when_pattern_matches_nothing(tmp_path, monkeypatch, c
     assert "matched no files" in capsys.readouterr().err
 
 
-def test_cli_warns_about_the_files_an_unquoted_pattern_leaves_out(
-    tmp_path, monkeypatch, capsys
-):
-    for name in ("a.txt", "b.txt", "c.txt"):
-        (tmp_path / name).write_text("alpha " * 40)
-    seen = {}
-
+def _fake_build(seen):
     def fake_build(source_pattern, **kwargs):
         seen["source_pattern"] = source_pattern
         return RagIngestResult(
-            chunks_indexed=1,
+            chunks_indexed=3,
             chunks_skipped=0,
-            files_indexed=1,
+            files_indexed=3,
             embedding_source="fake-source",
             embedding_model="fake-model",
             dimension=3,
         )
 
-    monkeypatch.setattr(makevectordatabase, "build_rag_database", fake_build)
+    return fake_build
+
+
+def test_cli_indexes_every_path_it_is_given(tmp_path, monkeypatch, capsys):
+    paths = [str(tmp_path / name) for name in ("a.txt", "b.txt", "c.txt")]
+    for path in paths:
+        Path(path).write_text("alpha " * 40)
+    seen = {}
+    monkeypatch.setattr(makevectordatabase, "build_rag_database", _fake_build(seen))
     # what a shell makes of an unquoted *.txt, with a --key value pair after it
     _run_cli(
         monkeypatch,
         [
-            str(tmp_path / "a.txt"),
-            str(tmp_path / "b.txt"),
-            str(tmp_path / "c.txt"),
+            *paths,
             "--path",
             str(tmp_path / "db"),
             "--embedding_model",
@@ -131,28 +132,66 @@ def test_cli_warns_about_the_files_an_unquoted_pattern_leaves_out(
         ],
     )
 
-    err = capsys.readouterr().err
-    assert seen["source_pattern"] == str(tmp_path / "a.txt")
-    # the two files, and not the value of --my_key
-    assert "2 more argument(s) ignored" in err
-    assert "b.txt" in err
-    assert "c.txt" in err
-    assert "quote it" in err
+    # the three files, and not the value of --my_key
+    assert seen["source_pattern"] == paths
+    assert capsys.readouterr().err == ""
 
 
-def test_cli_does_not_warn_about_configuration_arguments(tmp_path, monkeypatch, capsys):
+def test_cli_takes_paths_on_both_sides_of_the_options(tmp_path, monkeypatch):
+    paths = [str(tmp_path / name) for name in ("a.txt", "b.txt", "c.txt")]
+    for path in paths:
+        Path(path).write_text("alpha " * 40)
+    seen = {}
+    monkeypatch.setattr(makevectordatabase, "build_rag_database", _fake_build(seen))
+    _run_cli(
+        monkeypatch,
+        [
+            paths[0],
+            "--path",
+            str(tmp_path / "db"),
+            "--embedding_model=fake-model",
+            "--embedding_source",
+            "fake-source",
+            "--other=1",
+            paths[1],
+            paths[2],
+        ],
+    )
+
+    assert seen["source_pattern"] == paths
+
+
+def test_cli_exits_nonzero_when_one_of_several_paths_matches_nothing(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "a.txt").write_text("alpha " * 40)
+    with pytest.raises(SystemExit) as excinfo:
+        _run_cli(
+            monkeypatch,
+            [
+                str(tmp_path / "a.txt"),
+                str(tmp_path / "missing.txt"),
+                "--path",
+                str(tmp_path / "db"),
+                "--embedding_model",
+                "fake-model",
+                "--embedding_source",
+                "fake-source",
+            ],
+        )
+
+    assert excinfo.value.code == 1
+    assert "missing.txt' matched no files" in capsys.readouterr().err
+
+
+def test_cli_does_not_read_configuration_arguments_as_paths(
+    tmp_path, monkeypatch, capsys
+):
     (tmp_path / "a.txt").write_text("alpha " * 40)
     monkeypatch.setattr(
         makevectordatabase,
         "build_rag_database",
-        lambda source_pattern, **kwargs: RagIngestResult(
-            chunks_indexed=1,
-            chunks_skipped=0,
-            files_indexed=1,
-            embedding_source="fake-source",
-            embedding_model="fake-model",
-            dimension=3,
-        ),
+        _fake_build(seen := {}),
     )
     _run_cli(
         monkeypatch,
@@ -171,4 +210,4 @@ def test_cli_does_not_warn_about_configuration_arguments(tmp_path, monkeypatch, 
         ],
     )
 
-    assert "ignored" not in capsys.readouterr().err
+    assert seen["source_pattern"] == str(tmp_path / "*.txt")

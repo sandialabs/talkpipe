@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`makevectordatabase` takes several paths.** The command read one path or
+  pattern and, since 1.5.0a7, warned about any further ones; given an
+  unquoted pattern, which the shell turns into one argument per file, it
+  indexed the first file only. Every path or pattern on the command line is
+  now indexed into the one table, before or after the options, and the
+  warning is gone. A path or pattern that matches no files still stops the
+  run with exit status 1. A command line with one path does what it did.
 - **The Composer is no longer part of the `all` extra.** Since 1.5.0a1
   `talkpipe[all]` also installed PySide6, a few hundred megabytes, in every
   application and server that asks for `all`. It is what it was in 1.4.1
