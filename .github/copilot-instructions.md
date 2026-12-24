@@ -162,9 +162,9 @@ Before running any Python commands:
    ```bash
    python -m venv .venv
    source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   pip install -e ".[dev,all]"
+   pip install -e ".[dev,all,composer]"
    ```
-3. **If creating the environment**, use the command above (`pip install -e ".[dev,all]"`) to install dev dependencies + all LLM providers
+3. **If creating the environment**, use the command above (`pip install -e ".[dev,all,composer]"`) to install dev dependencies + all LLM providers
 
 ### Running Commands with .venv
 

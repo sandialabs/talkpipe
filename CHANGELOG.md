@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The Composer is no longer part of the `all` extra.** Since 1.5.0a1
+  `talkpipe[all]` also installed PySide6, a few hundred megabytes, in every
+  application and server that asks for `all`. It is what it was in 1.4.1
+  again; install `talkpipe[composer]`, or `talkpipe[all,composer]`, for
+  `chatterlang_composer`.
 - **Fixed: the lines typed at `prompt` are one stream.** Each line used to go
   through the later steps as a run of its own, so `INPUT FROM prompt | firstN`
   never stopped, and counting, sorting or grouping saw one line at a time. Now

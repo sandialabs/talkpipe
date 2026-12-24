@@ -42,7 +42,7 @@ RUN python3 -m pip install numpy pandas matplotlib scikit-learn scipy
 # to the placeholder below.
 ARG TALKPIPE_VERSION=0.1.0
 ENV SETUPTOOLS_SCM_PRETEND_VERSION_FOR_TALKPIPE=${TALKPIPE_VERSION}
-# Every extra but `composer`: the image has no use for the desktop toolkit.
+# Without `composer`: the image has no use for the desktop toolkit.
 RUN python3 -m pip install --user -e .[dev,openai,ollama,anthropic,pypdf,pillow,model2vec]
 RUN python3 -m pytest --log-cli-level=DEBUG
 RUN python3 -m build --wheel

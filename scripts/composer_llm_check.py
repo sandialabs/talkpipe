@@ -10,7 +10,7 @@ the workflow as a ChatterLang script, runs that export with
     QT_QPA_PLATFORM=offscreen python scripts/composer_llm_check.py \\
         --model llama3.2 --source ollama --screenshot composer-check.png
 
-Needs ``talkpipe[all]`` (or ``[composer]`` plus the provider's extra) and a
+Needs ``talkpipe[all,composer]`` (or ``[composer]`` plus the provider's extra) and a
 reachable model; for Ollama on another machine set
 ``TALKPIPE_OLLAMA_SERVER_URL``. Exits 0 when the Composer's run and the
 exported script both printed an answer, 1 otherwise.

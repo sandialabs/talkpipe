@@ -26,7 +26,7 @@ does not tag, push tags, move `stable` or publish.
 - [ ] bandit and safety pass
 - [ ] sdist and wheel build with the release version and pass `twine check`
         - SETUPTOOLS_SCM_PRETEND_VERSION=X.Y.Z python -m build
-- [ ] Wheel installs with `[all]` in a new environment and reports the version
+- [ ] Wheel installs with `[all,composer]` in a new environment and reports the version
 - [ ] In that environment, the Composer builds, runs and exports a pipeline that calls an LLM (echo → llmPrompt → print), and the exported script runs with chatterlang_script
         - QT_QPA_PLATFORM=offscreen python scripts/composer_llm_check.py --model llama3.2 --source ollama --screenshot composer-check.png
 - [ ] Every step of all three tutorials in docs/tutorials run in order with a real model; each served step answered a request
@@ -46,4 +46,4 @@ does not tag, push tags, move `stable` or publish.
 - [ ] Final release only: `stable` advanced to the tag
 - [ ] Tag (and `stable`) pushed to GitHub
 - [ ] Release created on GitHub (marked as a pre-release unless final)
-- [ ] `uv tool install "talkpipe[all]==X.Y.Z" [--prerelease allow]` installs the version, and the published image reports it
+- [ ] `uv tool install "talkpipe[all,composer]==X.Y.Z" [--prerelease allow]` installs the version, and the published image reports it

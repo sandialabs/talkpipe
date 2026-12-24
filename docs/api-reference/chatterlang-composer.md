@@ -693,11 +693,11 @@ with OK.
 ## Install
 
 The composer ships inside talkpipe but its desktop toolkit (PySide6) does
-not come with a plain install. It comes with `talkpipe[all]`, or on its own
-with the `composer` extra:
+not come with a plain install, nor with `talkpipe[all]`, since it is a few
+hundred megabytes. It has an extra of its own, `composer`:
 
 ```bash
-pip install "talkpipe[composer]"   # or "talkpipe[all]" for everything
+pip install "talkpipe[composer]"   # "talkpipe[all,composer]" adds every provider
 chatterlang_composer            # or: chatterlang_composer my.tpflow other.tpflow
 ```
 
@@ -723,9 +723,7 @@ the line "Loading sources and segments: n of m" show how far that is. The
 window opens when they are all read. A click dismisses the splash only once
 reading is done; with `--no-splash` nothing is shown until the window is.
 
-A server or container install has no use for a few hundred megabytes of
-Qt: list the extras it needs instead of `all` (talkpipe's container image
-does). Without the extra the `chatterlang_composer` command is still
+Without the extra the `chatterlang_composer` command is still
 installed: it says that talkpipe was installed without its `composer` extra
 and which command adds it.
 

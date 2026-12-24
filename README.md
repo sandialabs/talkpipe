@@ -117,7 +117,7 @@ For the full story, see **[Architecture](docs/architecture/)**.
 Entry points for different usage scenarios, from interactive development to production deployment:
 
 - **[chatterlang_composer](docs/api-reference/chatterlang-composer.md)**
-  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, and examples and recipes give a starting point. Run shows the items at every step; Export then hands it to your application as a ChatterLang script, Python code, a shell command or a compose service. The ChatterLang script is always shown, so it doubles as a way to learn the language. Install it with `pip install "talkpipe[all]"`, or on its own with `pip install "talkpipe[composer]"`.
+  A desktop application for building pipelines by drag and drop: the component list marks what fits after the selected step (from each component's declared input and output types), a form edits parameters, forks, loops and variables are drawn on the canvas, and examples and recipes give a starting point. Run shows the items at every step; Export then hands it to your application as a ChatterLang script, Python code, a shell command or a compose service. The ChatterLang script is always shown, so it doubles as a way to learn the language. Install it with `pip install "talkpipe[composer]"`, or with every provider as `"talkpipe[all,composer]"`.
 
 - **[chatterlang_script](docs/api-reference/chatterlang-script.md)**
   Runs ChatterLang scripts from files or directly from the command line, for batch processing and automation.
@@ -147,7 +147,7 @@ Entry points for different usage scenarios, from interactive development to prod
   |---|---|---|
   | [TalkPipe Vault](https://github.com/sandialabs/talkpipe-vault) — chat with your own documents | `uv tool install talkpipe-vault` | `vault-server` |
   | [TalkPipe Writing Assistant](https://github.com/sandialabs/talkpipe-writing-assistant) — multi-user writing assistant | `uv tool install talkpipe-writing-assistant` | `writing-assistant` |
-  | ChatterLang Composer and the other TalkPipe commands | `uv tool install "talkpipe[all]"` | `chatterlang_composer` |
+  | ChatterLang Composer and the other TalkPipe commands | `uv tool install "talkpipe[all,composer]"` | `chatterlang_composer` |
 
   `uv tool upgrade <package>` upgrades one, `uv tool uninstall <package>` removes it, and `uv tool update-shell` puts the commands on your `PATH` if they are not found. For a pre-release, add `--prerelease allow` to the install; to go back to the latest release afterwards, reinstall with `--reinstall` (`uv tool install --upgrade` never moves a package backwards).
 
@@ -163,13 +163,15 @@ pip install talkpipe
 
 That one package is the whole core: the ChatterLang language and the Pipe API, the built-in sources and segments, and the command-line applications — `chatterlang_script` to run a script, `chatterlang_serve` to put one behind a web form and API, `makevectordatabase` and `serverag` for document search and question answering (these two need an LLM provider), the `chatterlang_reference_browser` and `chatterlang_reference_generator` component references, and `talkpipe_plugins`. Everything in the hello world below works with it.
 
-LLM providers, in-process embeddings, PDF and image support, and the Composer are optional extras. To get all of them at once:
+LLM providers, in-process embeddings, and PDF and image support are optional extras. To get all of them at once:
 
 ```bash
-pip install "talkpipe[all]"
+pip install "talkpipe[all]"            # with the Composer: "talkpipe[all,composer]"
 ```
 
-Quote the brackets: in zsh an unquoted `[...]` is a glob. Each extra can also be installed on its own (`talkpipe[ollama]`, `talkpipe[composer]`, …). For a server or container, where the Composer's desktop toolkit (Qt, a few hundred megabytes) is of no use, list the extras you need instead of `all`.
+The Composer is an extra of its own and not part of `all`, because its desktop toolkit (Qt) is a few hundred megabytes that a server, container or application has no use for.
+
+Quote the brackets: in zsh an unquoted `[...]` is a glob. Each extra can also be installed on its own (`talkpipe[ollama]`, `talkpipe[composer]`, …).
 
 > **The Composer, the type check and `talkpipe.catalog` are in pre-release.** Until their first final release, a plain `pip install` gets the previous release, which has none of them (and no `composer` extra). Add `--pre` to every `pip install` in this README (`pip install --pre "talkpipe[all]"`) and `--prerelease allow` to `uv tool install`.
 
@@ -178,7 +180,7 @@ Quote the brackets: in zsh an unquoted `[...]` is a glob. Each extra can also be
 If you want to play with TalkPipe from the command line without creating or activating a virtual environment, install it as a [uv](https://docs.astral.sh/uv/getting-started/installation/) tool. uv puts TalkPipe in an environment of its own and its commands on your `PATH`, so nothing touches your system Python or your projects, and one command removes it all again:
 
 ```bash
-uv tool install "talkpipe[all]"
+uv tool install "talkpipe[all,composer]"   # leave out composer if you only want the commands
 ```
 
 Then every command in this README works from any directory: `chatterlang_script`, `chatterlang_serve`, `chatterlang_composer` and the rest. `uv tool upgrade talkpipe` updates it and `uv tool uninstall talkpipe` removes it; if the commands are not found, `uv tool update-shell` adds uv's tool directory to your `PATH`. For a pre-release (the Composer is in pre-release until its first final release), add `--prerelease allow` to the install.
@@ -790,7 +792,7 @@ uv sync --all-extras
 ```
 
 **CI does not use the lockfile.** It installs with pip (`pip install -e
-".[dev,all]"`) and resolves dependencies fresh, on purpose: that is what
+".[dev,all,composer]"`) and resolves dependencies fresh, on purpose: that is what
 someone running `pip install talkpipe` gets, so the build breaks when *they*
 would break — a dependency problem the lockfile would hide is exactly what we
 want CI to see.
