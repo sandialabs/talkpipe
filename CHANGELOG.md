@@ -9,6 +9,10 @@
   now indexed into the one table, before or after the options, and the
   warning is gone. A path or pattern that matches no files still stops the
   run with exit status 1. A command line with one path does what it did.
+- **Deprecated: the `run_doc_examples` command.** It is a development tool,
+  and a user's PATH is no place for it. It keeps working, but shows a
+  `DeprecationWarning` on start and will be removed in 2.0. Use
+  `python -m talkpipe.app.doc_examples`, which does the same.
 - **The Composer is no longer part of the `all` extra.** Since 1.5.0a1
   `talkpipe[all]` also installed PySide6, a few hundred megabytes, in every
   application and server that asks for `all`. It is what it was in 1.4.1

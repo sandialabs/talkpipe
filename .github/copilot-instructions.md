@@ -202,7 +202,7 @@ From AGENTS.md: "Write unit test that fails without change, verify it fails, imp
 
 - Document examples must be runnable standalone code
 - Prefer unindented code fences for easier extraction; see `docs/architecture/documentation-formatting.md`
-- Test examples: `run_doc_examples` or `pytest tests/test_doc_examples.py -v` (use `-m "not requires_ollama"` when Ollama unavailable)
+- Test examples: `python -m talkpipe.app.doc_examples` or `pytest tests/test_doc_examples.py -v` (use `-m "not requires_ollama"` when Ollama unavailable)
 - See `docs/architecture/protocol.md` for data convention examples
 
 ### Code Quality

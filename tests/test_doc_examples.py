@@ -95,8 +95,23 @@ def test_help_prints_usage_without_scanning(tmp_path, monkeypatch, capsys) -> No
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["run_doc_examples", "--help"])
     assert main() == 0
-    assert "usage: run_doc_examples" in capsys.readouterr().out
+    assert "usage: python -m talkpipe.app.doc_examples" in capsys.readouterr().out
     assert [p.name for p in tmp_path.iterdir()] == ["doc.md"]
+
+
+def test_run_doc_examples_command_is_deprecated(monkeypatch, capsys) -> None:
+    """The console script still runs, and says what to use instead."""
+    from importlib.metadata import entry_points
+
+    from talkpipe.app import doc_examples
+
+    (script,) = entry_points(group="console_scripts", name="run_doc_examples")
+    assert script.value == "talkpipe.app.doc_examples:deprecated_main"
+
+    monkeypatch.setattr("sys.argv", ["run_doc_examples", "--help"])
+    with pytest.warns(DeprecationWarning, match="python -m talkpipe.app.doc_examples"):
+        assert doc_examples.deprecated_main() == 0
+    assert "usage:" in capsys.readouterr().out
 
 
 def test_directive_parsing() -> None:
