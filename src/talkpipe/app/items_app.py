@@ -4,7 +4,7 @@ small window for someone who has never typed a command.
 The composer's *Export…* writes such a function to a file that ends with::
 
     if __name__ == "__main__":
-        rows_command(heat_means)
+        items_command(heat_means)
 
 which gives it both.
 """
@@ -19,14 +19,9 @@ from functools import partial
 from typing import Any
 
 from talkpipe.pipe.core import describe_error
-from talkpipe.pipe.tables import (
-    Row,
-    columns_of,
-    result_columns,
-    to_number,
-)
+from talkpipe.pipe.values import Row, columns_of, result_columns, to_number
 
-RowsFunction = Callable[..., Iterable[Any]]
+ItemsFunction = Callable[..., Iterable[Any]]
 
 
 def as_dict(row: Any) -> Row:
@@ -45,8 +40,8 @@ def write_rows(rows: Sequence[Any], file: Any, dialect: str = "excel") -> None:
     writer.writerows(shown)
 
 
-def rows_of_files(
-    function: RowsFunction,
+def items_of_files(
+    function: ItemsFunction,
     files: Sequence[str],
     options: Mapping[str, Any],
     as_one: bool = False,
@@ -63,13 +58,13 @@ def rows_of_files(
     return result
 
 
-def settings_of(function: RowsFunction, data: bool = True) -> list[inspect.Parameter]:
+def settings_of(function: ItemsFunction, data: bool = True) -> list[inspect.Parameter]:
     """The parameters of ``function``, after the table when it takes one."""
     return list(inspect.signature(function).parameters.values())[int(data) :]
 
 
-def rows_command(
-    function: RowsFunction, folder: bool = False, data: bool = True
+def items_command(
+    function: ItemsFunction, folder: bool = False, data: bool = True
 ) -> None:
     """Run a function of a table from the command line.
 
@@ -117,7 +112,7 @@ def rows_command(
     files, output = options.pop("file", []), options.pop("output")
     as_one = options.pop("as_one_table", False)
     if options.pop("window", False):
-        from talkpipe.app.rows_window import open_window
+        from talkpipe.app.items_window import open_window
 
         sys.exit(open_window(function, files, folder))
     if data and not files:
@@ -126,7 +121,7 @@ def rows_command(
     logging.basicConfig(format="Note: %(message)s", level=logging.WARNING)
     try:
         if data:
-            result = rows_of_files(function, files, options, as_one)
+            result = items_of_files(function, files, options, as_one)
         else:
             result = [as_dict(row) for row in function(**options)]
     except Exception as e:  # whatever a step raises, said in one line

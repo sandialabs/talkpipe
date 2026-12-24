@@ -36,11 +36,11 @@ from PySide6.QtWidgets import (
 )
 
 from talkpipe.app.composer import __version__, settings
+from talkpipe.app.composer.items import Row
 from talkpipe.app.composer.keep import python_name
 from talkpipe.app.composer.model import Workflow
 from talkpipe.app.composer.pipe_form import files_beside
 from talkpipe.app.composer.purposes import title_of
-from talkpipe.app.composer.rows import Row
 from talkpipe.app.composer.ui.keep import SettingsTable, scrolled
 from talkpipe.app.composer.use import (
     CHECKS,

@@ -7,25 +7,28 @@ import sys
 import pytest
 
 from talkpipe import compile
-from talkpipe.app.rows_app import rows_command, write_rows
+from talkpipe.app.items_app import items_command, write_rows
 from talkpipe.pipe import tables
+from talkpipe.pipe.read_table import (
+    guess_header_row,
+    header_name,
+    pattern_of,
+    read_table,
+    readTable,
+    units_under,
+)
 from talkpipe.pipe.tables import (
     answers_agree,
     as_rows,
     asNumbers,
     compareAnswers,
     dropRepeats,
-    guess_header_row,
-    header_name,
     keepWhere,
-    read_table,
-    readTable,
     sameSpelling,
     sortBy,
     summarizeBy,
-    to_number,
-    units_under,
 )
+from talkpipe.pipe.values import to_number
 
 TENSILE = """Instron 5985
 Method: ASTM E8
@@ -88,7 +91,7 @@ def test_to_number(text, number):
 def test_one_entry_with_a_unit_leaves_the_whole_column_as_text(tmp_path):
     path = tmp_path / "t.csv"
     path.write_text("id,mpa\n007,872\n008,880 MPa\n")
-    assert tables.read_table(path) == [
+    assert read_table(path) == [
         {"id": "007", "mpa": "872"},
         {"id": "008", "mpa": "880 MPa"},
     ]
@@ -106,28 +109,28 @@ def test_one_entry_with_a_unit_leaves_the_whole_column_as_text(tmp_path):
 def test_the_kinds_of_file_read(tmp_path, name, text):
     path = tmp_path / name
     path.write_text(text)
-    assert tables.read_table(path) == [{"a": "x, y", "b": 1}]
+    assert read_table(path) == [{"a": "x, y", "b": 1}]
 
 
 def test_a_file_written_by_a_windows_program_is_read(tmp_path):
     path = tmp_path / "t.csv"
     path.write_bytes("T °C,a\n20,x\n".encode("cp1252"))
-    assert tables.read_table(path) == [{"T °C": 20, "a": "x"}]
+    assert read_table(path) == [{"T °C": 20, "a": "x"}]
 
 
 def test_columns_without_a_name_or_with_the_same_one_are_told_apart(tmp_path):
     path = tmp_path / "t.csv"
     path.write_text("a,,a\n1,2,3,4\n")
-    assert list(tables.read_table(path)[0]) == ["a", "column 2", "a (2)", "column 4"]
+    assert list(read_table(path)[0]) == ["a", "column 2", "a (2)", "column 4"]
 
 
 def test_what_cannot_be_read_says_why(tmp_path, tensile):
     with pytest.raises(FileNotFoundError, match="no file"):
-        tables.read_table(tmp_path / "none.csv")
+        read_table(tmp_path / "none.csv")
     with pytest.raises(ValueError, match="cannot hold the column names"):
-        tables.read_table(tensile, header_row=99)
+        read_table(tensile, header_row=99)
     with pytest.raises(ValueError, match="from 1"):
-        tables.read_table(tensile, header_row=0)
+        read_table(tensile, header_row=0)
 
 
 def test_excel(tmp_path):
@@ -137,12 +140,12 @@ def test_excel(tmp_path):
         book.active.append(line)
     path = tmp_path / "t.xlsx"
     book.save(path)
-    assert tables.read_table(path) == [
+    assert read_table(path) == [
         {"heat": "A", "mpa": 872},
         {"heat": "B", "mpa": None},
     ]
     with pytest.raises(ValueError, match="no sheet 'x'"):
-        tables.read_table(path, sheet="x")
+        read_table(path, sheet="x")
 
 
 def test_excel_without_openpyxl_says_what_to_do(tmp_path, monkeypatch):
@@ -150,7 +153,7 @@ def test_excel_without_openpyxl_says_what_to_do(tmp_path, monkeypatch):
     path = tmp_path / "t.xlsx"
     path.write_bytes(b"")
     with pytest.raises(ImportError, match="save the sheet as CSV"):
-        tables.read_table(path)
+        read_table(path)
 
 
 # -- keeping rows
@@ -351,13 +354,13 @@ def test_a_function_of_a_table_as_a_command(tensile, tmp_path, monkeypatch, caps
     out = tmp_path / "out.csv"
     command = ["above.py", str(tensile), "--header-row", "5", "--limit", "990"]
     monkeypatch.setattr(sys, "argv", [*command, "-o", str(out)])
-    rows_command(above)
+    items_command(above)
     assert out.read_text().splitlines()[1:] == ["T3,STA,1105", "T5,STA,998"]
     assert "2 items written" in capsys.readouterr().out
 
     monkeypatch.setattr(sys, "argv", ["above.py", str(tensile)])
     with pytest.raises(SystemExit) as stopped:
-        rows_command(above)
+        items_command(above)
     assert stopped.value.code == 1
     assert "Stopped: There is no field 'Yield MPa'" in capsys.readouterr().err
 
@@ -492,9 +495,9 @@ def test_a_pattern_stands_for_exactly_the_tables_chosen(tmp_path):
     files = [tmp_path / f"{n}.csv" for n in ("a_1", "a_2", "b_1", "c_1")]
     for file in files:
         file.write_text("x\n1\n")
-    assert tables.pattern_of(files) == str(tmp_path)
-    assert tables.pattern_of(files[:2]) == str(tmp_path / "a_*.csv")
-    assert tables.pattern_of([files[0], files[2]]) == ""
+    assert pattern_of(files) == str(tmp_path)
+    assert pattern_of(files[:2]) == str(tmp_path / "a_*.csv")
+    assert pattern_of([files[0], files[2]]) == ""
 
 
 def test_drop_repeats_says_when_there_were_none(caplog):

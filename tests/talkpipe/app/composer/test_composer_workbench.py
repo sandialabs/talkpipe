@@ -21,8 +21,8 @@ from talkpipe.app.composer import settings
 from talkpipe.app.composer.builtin import export
 from talkpipe.app.composer.examples import EXAMPLES
 from talkpipe.app.composer.importer import script_in, workflow_from_script
-from talkpipe.app.composer.rows import emptied
-from talkpipe.app.composer.ui import rows as rows_ui
+from talkpipe.app.composer.items import emptied
+from talkpipe.app.composer.ui import items as items_ui
 from talkpipe.app.composer.ui import workbench
 from talkpipe.app.composer.ui.main_window import MainWindow
 from talkpipe.app.composer.ui.start import OpenTable
@@ -1076,7 +1076,7 @@ def test_the_table_saved_is_the_one_at_the_end(strong, tmp_path, monkeypatch):
     ran(strong)
     target = tmp_path / "out.csv"
     monkeypatch.setattr(
-        rows_ui.QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), "")
+        items_ui.QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), "")
     )
     banner = strong.workbench.banner
     next(b for b in banner.buttons if b.text() == "Save the table…").click()

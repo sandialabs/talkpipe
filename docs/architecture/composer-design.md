@@ -127,11 +127,11 @@ card on another to swap it.
 |---|---|
 | `keep`, `pipe_form` | write a kept step, and read it back |
 | `use` | write the analytic's folder |
-| `watch`, `rows` | keep and hand back the items at each step of a run |
+| `watch`, `items` | keep and hand back the items at each step of a run |
 | `purposes` | groups and finds steps by the category, title and words each [declares](extending-talkpipe.md#what-a-component-is-for) |
 | `ui.workbench` | what ties a run, its items and the kept steps to the window |
-| `ui.start`, `ui.rows`, `ui.keep`, `ui.using` | the start page, the items, and the two windows |
+| `ui.start`, `ui.items`, `ui.items_table`, `ui.keep`, `ui.using` | the start page, the items, and the two windows |
 
-The steps for tables are in `talkpipe.pipe.tables`, and what runs an exported
-function as a command or a window is in `talkpipe.app.rows_app` and
-`rows_window`. Neither needs the Composer.
+The steps for tables are in `talkpipe.pipe.tables` and `read_table`, and what runs an exported
+function as a command or a window is in `talkpipe.app.items_app` and
+`items_window`. Neither needs the Composer.

@@ -12,7 +12,7 @@ window to show, and ``n3.pickle``, the items themselves for a run that starts
 after it. Both are written as the item passes, since a later step may change
 the same item in place.
 
-This module runs in the child process; ``talkpipe.app.composer.rows`` reads
+This module runs in the child process; ``talkpipe.app.composer.items`` reads
 what it wrote.
 """
 
@@ -33,7 +33,8 @@ from typing import IO, Annotated, Any
 from talkpipe.pipe import core
 from talkpipe.pipe.interact import Show, SocketHost, get_host
 from talkpipe.pipe.signature import declare_io, same
-from talkpipe.pipe.tables import is_blank, is_number, left_out, to_number
+from talkpipe.pipe.tables import left_out
+from talkpipe.pipe.values import is_blank, is_number, to_number
 from talkpipe.util.data_manipulation import extract_property
 
 #: The widget its reports are sent as.

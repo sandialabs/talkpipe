@@ -11,18 +11,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from talkpipe.pipe.tables import (
-    is_blank,
-    is_number,
-    result_columns,
-    to_number,
-)
+from talkpipe.pipe.values import is_blank, is_number, result_columns, to_number
 
 Row = dict[str, Any]
 
 
 @dataclass
-class StepRows:
+class StepItems:
     """What the last run left at one step."""
 
     file: Path

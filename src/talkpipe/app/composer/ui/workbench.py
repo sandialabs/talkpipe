@@ -43,6 +43,11 @@ from talkpipe.app.composer import purposes, settings
 from talkpipe.app.composer.components import Component, module_for
 from talkpipe.app.composer.examples import EXAMPLES
 from talkpipe.app.composer.importer import python_in, workflow_from_script
+from talkpipe.app.composer.items import (
+    StepItems,
+    how_many,
+    numbers_as_text,
+)
 from talkpipe.app.composer.keep import (
     CannotKeep,
     KeptStep,
@@ -58,11 +63,6 @@ from talkpipe.app.composer.keep import (
 from talkpipe.app.composer.model import Loop, Node, Workflow, WorkflowError
 from talkpipe.app.composer.pipe_form import files_beside
 from talkpipe.app.composer.purposes import title_of
-from talkpipe.app.composer.rows import (
-    StepRows,
-    how_many,
-    numbers_as_text,
-)
 from talkpipe.app.composer.script import (
     Reference,
     can_run_from,
@@ -72,17 +72,14 @@ from talkpipe.app.composer.script import (
 )
 from talkpipe.app.composer.ui.choose_model import ChooseModel
 from talkpipe.app.composer.ui.environment import save_to_file
+from talkpipe.app.composer.ui.items import ItemsPane, no_conditions
 from talkpipe.app.composer.ui.keep import KeepDialog
-from talkpipe.app.composer.ui.rows import RowsPane, no_conditions
 from talkpipe.app.composer.ui.start import OpenTable, StartPage, TextToPaste
 from talkpipe.app.composer.use import mark_of, new_folder, own_step, with_models
 from talkpipe.app.composer.watch import shown_row
-from talkpipe.pipe.tables import (
-    pattern_of,
-    read_table,
-    result_columns,
-    summary_fields,
-)
+from talkpipe.pipe.read_table import pattern_of, read_table
+from talkpipe.pipe.tables import summary_fields
+from talkpipe.pipe.values import result_columns
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 
@@ -106,7 +103,7 @@ _GLUED = frozenset(["readcsv", "readtsv", "readjsonl"])
 class Bench:
     """What the workbench knows about one tab."""
 
-    rows: dict[str, StepRows] = field(default_factory=dict)
+    rows: dict[str, StepItems] = field(default_factory=dict)
     #: What each step's rows depended on when it last ran.
     ran: dict[str, str] = field(default_factory=dict)
     #: The last whole run was of a few rows only.
@@ -194,7 +191,7 @@ def names_in(listed: str) -> list[str]:
 class Workbench:
     def __init__(self, window: MainWindow) -> None:
         self.window = window
-        self.pane = RowsPane()
+        self.pane = ItemsPane()
         self.pane.numbers_wanted.connect(self.read_as_numbers)
         self.pane.repair_wanted.connect(self.repair)
         self.pane.run_from_here.connect(self.run_from_selected)
@@ -668,7 +665,7 @@ class Workbench:
         rows = self.bench(tab).rows
         if step not in rows:
             written = self.bench(tab).ran.get(step, "")
-            rows[step] = StepRows(tab.runner.folder / f"{step}.jsonl", written)
+            rows[step] = StepItems(tab.runner.folder / f"{step}.jsonl", written)
         rows[step].take(report)
         if tab is self.window.tab:
             self.refresh()
@@ -734,7 +731,7 @@ class Workbench:
         self.show_rows()
         self._show_banner()
 
-    def _rows_before(self, node: Node) -> StepRows | None:
+    def _rows_before(self, node: Node) -> StepItems | None:
         bench, workflow = self.bench(), self.window.workflow
         feeder = workflow.feeder_of(node.id)
         return bench.rows.get(feeder or GIVEN)
@@ -1008,7 +1005,7 @@ class Workbench:
         if node is not None:
             self.look_inside(node.name, self._rows_before(node))
 
-    def look_inside(self, name: str, before: StepRows | None = None) -> None:
+    def look_inside(self, name: str, before: StepItems | None = None) -> None:
         """Look inside a step of the user's own; ``before``: rows to try it on."""
         window = self.window
         file = window.my_steps.get(name)
@@ -1041,7 +1038,7 @@ class Workbench:
         window.fit_opened()
         window.refresh()
 
-    def _give_rows(self, before: StepRows | None, examples: list[Any]) -> None:
+    def _give_rows(self, before: StepItems | None, examples: list[Any]) -> None:
         """Put the rows a kept step is tried on where a run finds them."""
         folder = self.window.runner.folder
         items = folder / f"{GIVEN}.pickle"
@@ -1062,7 +1059,7 @@ class Workbench:
             count = len(examples)
         else:
             return
-        self.bench().rows[GIVEN] = StepRows(given, count=count)
+        self.bench().rows[GIVEN] = StepItems(given, count=count)
 
     def _show_code(self, file: Path, why: str) -> None:
         window = self.window

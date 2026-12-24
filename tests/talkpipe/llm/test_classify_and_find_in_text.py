@@ -8,8 +8,9 @@ import pytest
 from talkpipe import catalog
 from talkpipe.chatterlang import compile
 from talkpipe.data.extraction import ExtractionResult
+from talkpipe.llm.classify import Classify
 from talkpipe.llm.config import registerPromptAdapter
-from talkpipe.llm.rows import Classify, FindInText, doubts
+from talkpipe.llm.find_in_text import FindInText, doubts
 from talkpipe.util.data_manipulation import extract_property
 
 TEXT = "We tested 316L. The yield strength reached 1,250 MPa. It is ductile."

@@ -22,6 +22,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
+from talkpipe.app.composer.items import Row
 from talkpipe.app.composer.keep import (
     CannotKeep,
     Setting,
@@ -39,9 +40,9 @@ from talkpipe.app.composer.pipe_form import (
     literal,
 )
 from talkpipe.app.composer.purposes import title_of
-from talkpipe.app.composer.rows import Row
 from talkpipe.app.composer.script import Reference, node_text
-from talkpipe.pipe.tables import answers_agree, result_columns
+from talkpipe.pipe.tables import answers_agree
+from talkpipe.pipe.values import result_columns
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 
@@ -314,9 +315,9 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
 
     ending = ""
     if start == "file":
-        imports.name("talkpipe.app.rows_app", "rows_command")
+        imports.name("talkpipe.app.items_app", "items_command")
         folder = first.name != "readTable"
-        ending = f"    rows_command({name}{', folder=True' if folder else ''})\n"
+        ending = f"    items_command({name}{', folder=True' if folder else ''})\n"
         given = "a_folder" if folder else "a_file"
         how = (
             f"In a program or notebook:  from {name} import {name}\n"
@@ -325,8 +326,8 @@ def analysis_code(analysis: Analysis) -> tuple[str, list[Path]]:
             f"In a small window:         python {name}.py --window\n"
         )
     elif start == "own":
-        imports.name("talkpipe.app.rows_app", "rows_command")
-        ending = f"    rows_command({name}, data=False)\n"
+        imports.name("talkpipe.app.items_app", "items_command")
+        ending = f"    items_command({name}, data=False)\n"
         how = (
             f"In a program or notebook:  from {name} import {name}\n"
             f"                           items = {name}()\n"

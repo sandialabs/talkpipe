@@ -1,5 +1,5 @@
 """The small window of a function of a table: choose files, run, see the
-rows, save them. See ``talkpipe.app.rows_app``."""
+rows, save them. See ``talkpipe.app.items_app``."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from talkpipe.app.rows_app import (
-    RowsFunction,
-    rows_of_files,
+from talkpipe.app.items_app import (
+    ItemsFunction,
+    items_of_files,
     settings_of,
     value_like,
     write_rows,
@@ -42,9 +42,9 @@ except ImportError:
         "Without it, name the file to work on instead of --window."
     ) from None
 
-from talkpipe.app.composer.rows import how_many
+from talkpipe.app.composer.items import how_many
 from talkpipe.app.composer.ui import theme
-from talkpipe.app.composer.ui.rows import RowsTable
+from talkpipe.app.composer.ui.items_table import ItemsTable
 from talkpipe.app.composer.watch import shown_row
 
 
@@ -66,7 +66,7 @@ class _Work(QThread):
 
     def __init__(
         self,
-        function: RowsFunction,
+        function: ItemsFunction,
         files: Sequence[str],
         options: dict[str, Any],
         as_one: bool = False,
@@ -79,7 +79,7 @@ class _Work(QThread):
         logging.getLogger("talkpipe").addHandler(notes)
         rows, problem = [], ""
         try:
-            rows = rows_of_files(*self._work)
+            rows = items_of_files(*self._work)
         except Exception as e:  # whatever a step raises is shown in the window
             problem = describe_error(e)
         finally:
@@ -96,9 +96,9 @@ def _is_file(value: Any) -> bool:
     )
 
 
-class RowsWindow(QWidget):
+class ItemsWindow(QWidget):
     def __init__(
-        self, function: RowsFunction, files: Sequence[str] = (), folder: bool = False
+        self, function: ItemsFunction, files: Sequence[str] = (), folder: bool = False
     ) -> None:
         super().__init__()
         self.folder = folder
@@ -140,7 +140,7 @@ class RowsWindow(QWidget):
 
         self.said = QLabel()
         self.said.setWordWrap(True)
-        self.table = RowsTable()
+        self.table = ItemsTable()
         self.save = QPushButton("Save as CSV…")
         self.save.clicked.connect(self._save)
         self.save.setEnabled(False)
@@ -236,10 +236,10 @@ class RowsWindow(QWidget):
 
 
 def open_window(
-    function: RowsFunction, files: Sequence[str] = (), folder: bool = False
+    function: ItemsFunction, files: Sequence[str] = (), folder: bool = False
 ) -> int:
     """Show the window and wait until it is closed."""
     app = QApplication.instance() or QApplication(sys.argv[:1])
-    window = RowsWindow(function, files, folder)
+    window = ItemsWindow(function, files, folder)
     window.show()
     return app.exec()

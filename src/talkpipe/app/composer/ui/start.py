@@ -31,20 +31,17 @@ from PySide6.QtWidgets import (
 )
 
 from talkpipe.app.composer.examples import EXAMPLES
-from talkpipe.app.composer.rows import Row, how_many, some_not_numbers
-from talkpipe.app.composer.ui.rows import RowsTable
-from talkpipe.pipe.tables import (
+from talkpipe.app.composer.items import Row, how_many, some_not_numbers
+from talkpipe.app.composer.ui.items_table import ItemsTable
+from talkpipe.pipe.read_table import (
     guess_header_row,
-    has_comma,
     header_name,
-    is_blank,
-    is_number,
     raw_lines,
     read_table,
-    result_columns,
     table_files,
     units_under,
 )
+from talkpipe.pipe.values import has_comma, is_blank, is_number, result_columns
 
 
 class StartPage(QFrame):
@@ -189,7 +186,7 @@ class OpenTable(QDialog):
         self.said = QLabel()
         self.said.setWordWrap(True)
         self.said.setTextFormat(Qt.TextFormat.PlainText)
-        self.table = RowsTable()
+        self.table = ItemsTable()
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
