@@ -776,6 +776,18 @@ def test_a_classified_column_never_replaces_the_answers(window, tmp_path):
     assert window.workbench.sensible(node, {}) == {"set_as": "by_model_label"}
 
 
+def test_a_column_called_none_is_not_a_default_to_replace(window, tmp_path):
+    path = tmp_path / "l.csv"
+    path.write_text("text,None\na,A\n")
+    window.workbench.start_with("readTable", {"path": str(path)})
+    head = by_name(window, "readTable")
+    node = window.scene.add_component("segment", "splitText")
+    if window.workflow.feeder_of(node.id) is None:
+        window.workflow.connect(head.id, node.id)
+    node.params.pop("set_as", None)
+    assert "set_as" not in window.workbench.sensible(node, {})
+
+
 def test_rows_are_old_once_the_file_of_a_step_changed(strong):
     keep(strong)
     strong.run()

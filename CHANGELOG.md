@@ -150,6 +150,11 @@
   `set_as` are listed as `str | None = None`, which is what they are,
   instead of as `str` with no default; `catalog.parameters_of` and the
   generated reference report them the same way.
+  **Behavior change:** a program that compares those texts sees
+  `str | None` and `None` where it saw `str` and an empty default, the same
+  as a class-based segment has always reported. The Composer no longer takes
+  that `None` for a column to keep apart, in a table that has a column called
+  `None`.
 - **`chatterlang_composer` says when there is no display.** Started on
   Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` set (a remote shell, a
   container), it prints what it needs and exits with status 1, where Qt

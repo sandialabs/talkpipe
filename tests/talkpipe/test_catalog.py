@@ -208,6 +208,10 @@ def test_parameters_of_lists_every_parameter_with_its_description():
     assert params["criteria"]["required"] is True
     assert params["criteria"]["description"]
     assert params["field"]["required"] is False
+    # a field segment's field and set_as: optional texts, as a class reports them
+    for name in ("field", "set_as"):
+        assert params[name]["annotation"] == "str | None"
+        assert params[name]["default"] == "None"
     llm = {p["name"]: p for p in catalog.parameters_of("llmPrompt")}
     assert llm["system_prompt"]["default"] == "You are a helpful assistant."
     assert llm["model"]["configured_by"] == "default_model_name"

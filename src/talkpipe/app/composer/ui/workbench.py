@@ -1591,7 +1591,7 @@ class Workbench:
         param = component.param("set_as") if component is not None else None
         if (
             param is not None
-            and param.default
+            and param.default not in ("", "None")
             and "set_as" not in node.params
             # the column it would write is there already
             and param.default in self.columns_before(node.id)
