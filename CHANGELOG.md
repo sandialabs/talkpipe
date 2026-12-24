@@ -83,7 +83,8 @@
 - **New steps for tables**: `readTable` emits each row as an item whose fields
   are the columns; `keepWhere`, `summarizeBy`, `sortBy` and `asNumbers` work on
   the fields of any items. They stop at a field that is not there or a word
-  among numbers instead of guessing, and count empty values. A number with a
+  among numbers instead of guessing, and count empty values. `summarizeBy`
+  names each result after its field, as in `mean Yield MPa`. A number with a
   comma stops `asNumbers` until its `comma` setting says what the comma means,
   and `readTable` finds the header by its line or by a column name and can
   skip a line of units. `readDocuments`

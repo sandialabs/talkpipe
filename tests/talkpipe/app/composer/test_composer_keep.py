@@ -57,7 +57,7 @@ def test_the_source_and_the_print_are_not_part_of_it(line):
 def test_a_kept_step_works_in_a_script_with_its_own_setting(line, loaded):
     loaded(kept(line), "strong")
     assert list(compile("| strong")(list(ROWS))) == [
-        {"heat": "B", "count": 2, "mean": 1053.0, "blanks": 0}
+        {"heat": "B", "count": 2, "mean y": 1053.0, "blanks": 0}
     ]
     (row,) = compile("| strong[limit=1100]")(list(ROWS))
     assert row["count"] == 1
@@ -109,7 +109,7 @@ def test_what_cannot_be_drawn_says_why(line, old, new, why):
 
 def test_a_kept_step_inside_another_is_imported_from_its_file(line, loaded, tmp_path):
     loaded(kept(line), "strong")
-    workflow = workflow_from_script('| strong[limit=990] | sortBy[field="mean"]')
+    workflow = workflow_from_script('| strong[limit=990] | sortBy[field="mean y"]')
     text = write_step("ranked", "", steps_to_keep(workflow, workflow.nodes))
     assert "import strong" in text
     assert "keepWhere" not in text

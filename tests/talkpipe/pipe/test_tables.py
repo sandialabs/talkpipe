@@ -241,8 +241,13 @@ def test_sorting_puts_blanks_last_either_way():
 def test_an_average_leaves_blanks_out_and_says_how_many(tensile):
     summed = summarizeBy(by="Heat treatment", value="Yield MPa", stats="count,mean")
     assert list(summed(rows_of(tensile))) == [
-        {"Heat treatment": "annealed", "count": 2, "mean": 876.0, "blanks": 0},
-        {"Heat treatment": "STA", "count": 2, "mean": 1051.5, "blanks": 1},
+        {
+            "Heat treatment": "annealed",
+            "count": 2,
+            "mean Yield MPa": 876.0,
+            "blanks": 0,
+        },
+        {"Heat treatment": "STA", "count": 2, "mean Yield MPa": 1051.5, "blanks": 1},
     ]
 
 
@@ -251,22 +256,22 @@ def test_every_statistic():
     (found,) = summarizeBy(value="y", stats="count,sum,mean,median,min,max,sd,p95")(
         rows
     )
-    assert round(found.pop("sd"), 3) == 5.916
+    assert round(found.pop("sd y"), 3) == 5.916
     assert found == {
         "count": 20,
-        "sum": 210,
-        "mean": 10.5,
-        "median": 10.5,
-        "min": 1,
-        "max": 20,
-        "p95": 19,
+        "sum y": 210,
+        "mean y": 10.5,
+        "median y": 10.5,
+        "min y": 1,
+        "max y": 20,
+        "p95 y": 19,
         "blanks": 0,
     }
 
 
 def test_nothing_to_average_is_no_average():
     (found,) = summarizeBy(value="y", stats="count,mean,sd")([{"y": None}])
-    assert found == {"count": 0, "mean": None, "sd": None, "blanks": 1}
+    assert found == {"count": 0, "mean y": None, "sd y": None, "blanks": 1}
 
 
 def test_counting_rows_of_each_group():
@@ -396,7 +401,7 @@ def test_the_header_is_found_by_a_column_name(tmp_path):
 def test_the_usual_names_of_a_statistic_are_known():
     rows = [{"y": 1}, {"y": 3}]
     (found,) = summarizeBy(value="y", stats="average,std")(rows)
-    assert found == {"mean": 2, "sd": pytest.approx(2**0.5), "blanks": 0}
+    assert found == {"mean y": 2, "sd y": pytest.approx(2**0.5), "blanks": 0}
 
 
 def test_repeats_are_dropped_exactly_however_many_there_are():

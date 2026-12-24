@@ -67,15 +67,15 @@ def test_the_function_works_on_a_file_rows_or_a_command(table, tmp_path):
         check=True,
     )
     whole, rows, higher = json.loads(told.stdout.splitlines()[-1])
-    assert whole == [{"heat": "B", "count": 2, "mean": 1051.5, "blanks": 0}]
-    assert rows[0]["mean"] == 950
+    assert whole == [{"heat": "B", "count": 2, "mean y": 1051.5, "blanks": 0}]
+    assert rows[0]["mean y"] == 950
     assert higher[0]["count"] == 1
 
     out = folder / "result.csv"
     command = [sys.executable, str(code), str(table), "--value", "1000", "-o", out]
     subprocess.run(command, check=True, capture_output=True)
     with open(out, newline="") as f:
-        assert next(csv.DictReader(f))["mean"] == "1105.0"
+        assert next(csv.DictReader(f))["mean y"] == "1105.0"
 
 
 def test_the_folder_has_a_page_and_something_to_double_click(table, tmp_path):

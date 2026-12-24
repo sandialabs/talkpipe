@@ -192,7 +192,7 @@ def test_a_change_marks_what_is_from_before_it_and_runs_from_there(strong):
     ran(strong)
     assert not any(i.stale for i in items.values())
     assert rows_at(strong, "summarizeBy") == [
-        {"heat": "B", "count": 1, "mean": 1105.0, "blanks": 0}
+        {"heat": "B", "count": 1, "mean y": 1105.0, "blanks": 0}
     ]
 
 
@@ -1080,7 +1080,7 @@ def test_the_table_saved_is_the_one_at_the_end(strong, tmp_path, monkeypatch):
     )
     banner = strong.workbench.banner
     next(b for b in banner.buttons if b.text() == "Save the table…").click()
-    assert target.read_text().startswith("heat,count,mean")
+    assert target.read_text().startswith("heat,count,mean y")
 
 
 def test_a_step_of_your_own_says_how_many_its_conditions_left_out(strong):
@@ -1169,4 +1169,4 @@ def test_after_averaging_the_new_fields_are_offered(strong):
     average = by_name(strong, "summarizeBy")
     strong.composer.set_params(average.id, {"stats": "count,max"})
     offered = strong.workbench.columns_before(by_name(strong, "sortBy").id)
-    assert offered == ["heat", "count", "max"]
+    assert offered == ["heat", "count", "max y"]

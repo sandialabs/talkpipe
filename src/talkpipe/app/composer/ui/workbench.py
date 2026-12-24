@@ -77,7 +77,12 @@ from talkpipe.app.composer.ui.rows import RowsPane, no_conditions
 from talkpipe.app.composer.ui.start import OpenTable, StartPage, TextToPaste
 from talkpipe.app.composer.use import mark_of, new_folder, own_step, with_models
 from talkpipe.app.composer.watch import shown_row
-from talkpipe.pipe.tables import pattern_of, read_table, result_columns
+from talkpipe.pipe.tables import (
+    pattern_of,
+    read_table,
+    result_columns,
+    summary_fields,
+)
 from talkpipe.util.config import get_config
 from talkpipe.util.constants import TALKPIPE_MODEL_NAME, TALKPIPE_SOURCE
 
@@ -789,8 +794,11 @@ class Workbench:
                     there = result_columns(read_table(**node.params))
                     return list(dict.fromkeys([*there, *added]))
             if node.name == "summarizeBy":  # it makes new items
-                by, stats = (str(node.params.get(k) or "") for k in ("by", "stats"))
-                made = [*names_in(by), *names_in(stats or "count,mean,min,max")]
+                by, value, stats = (
+                    str(node.params.get(k) or "") for k in ("by", "value", "stats")
+                )
+                into = summary_fields(value, stats or "count,mean,min,max")
+                made = [*names_in(by), *into.values()]
                 return list(dict.fromkeys([*made, *added]))
             if node.name == "lookUp":
                 with contextlib.suppress(OSError, ValueError, ImportError, TypeError):

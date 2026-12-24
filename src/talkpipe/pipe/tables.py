@@ -948,6 +948,15 @@ _STATS: dict[str, Callable[[list[Any]], Any]] = {
 }
 
 
+def summary_fields(value: str, stats: str) -> dict[str, str]:
+    """The field ``summarizeBy`` puts each statistic in: ``mean Yield MPa`` for
+    the mean of ``Yield MPa``, and plain ``count``."""
+    if not value:
+        return {"count": "count"}
+    wanted = [_ALSO.get(name.lower(), name) for name in _names(stats)]
+    return {name: name if name == "count" else f"{name} {value}" for name in wanted}
+
+
 def _summary_io(p: Params) -> IO:
     value = p["value"]
     read = need_each(p, "by")
@@ -981,7 +990,7 @@ def summarizeBy(
 ) -> Iterator[dict[str, Any]]:
     """Count, average and the like, one item for each group.
 
-    ``count`` is how many numbers went into the result. An empty value is left
+    Each result is named after its field, as in ``mean Yield MPa``. ``count`` is how many numbers went into the result. An empty value is left
     out, never taken for zero, and ``blanks`` says how many were. Groups come
     in the order they were first seen; without ``by`` there is one, of all items.
 
@@ -990,7 +999,7 @@ def summarizeBy(
     Example: ``| summarizeBy[by="heat treatment", value="Yield MPa"]``
     """
     groups = _names(by)
-    wanted = [_ALSO.get(name.lower(), name) for name in _names(stats)]
+    wanted = summary_fields(value, stats)
     unknown = [name for name in wanted if name not in _STATS]
     if unknown:
         raise ValueError(
@@ -1014,9 +1023,9 @@ def summarizeBy(
         if not value:
             yield {**summary, "count": len(kept)}
             continue
-        for name in wanted:
+        for name, into in wanted.items():
             # nothing to average is no average, not zero
-            summary[name] = _STATS[name](kept) if kept or name == "count" else None
+            summary[into] = _STATS[name](kept) if kept or name == "count" else None
         yield {**summary, "blanks": blanks[key]}
 
 
