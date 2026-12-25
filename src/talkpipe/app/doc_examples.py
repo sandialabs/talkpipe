@@ -3,9 +3,15 @@
 import re
 import subprocess  # nosec B404 - Required to run extracted doc examples script
 import sys
+import warnings
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+
+DEPRECATION_NOTICE = (
+    "The run_doc_examples command is deprecated and will be removed in "
+    "TalkPipe 2.0. Use `python -m talkpipe.app.doc_examples` instead."
+)
 
 # Directories to skip when scanning markdown files
 SKIP_DIRS = {".github", ".pytest_cache", ".claude", ".venv", "venv", "__pycache__"}
@@ -275,7 +281,7 @@ def main() -> int:
     """Extract examples, generate runner script, and run all examples. Returns exit code."""
     if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
         print(
-            "usage: run_doc_examples\n\n"
+            "usage: python -m talkpipe.app.doc_examples\n\n"
             "Extract every Python example from the Markdown files under the "
             "current directory into ./extracted_examples.py and run them in "
             "order, stopping at the first failure (run again to resume from "
@@ -298,6 +304,14 @@ def main() -> int:
         [sys.executable, str(output_path)], cwd=str(root)
     )
     return result.returncode
+
+
+def deprecated_main() -> int:
+    """The ``run_doc_examples`` console script: say it is deprecated, then run."""
+    # stacklevel=2 puts the warning in the installed script, which runs as
+    # __main__, where a DeprecationWarning is shown by default
+    warnings.warn(DEPRECATION_NOTICE, DeprecationWarning, stacklevel=2)
+    return main()
 
 
 if __name__ == "__main__":

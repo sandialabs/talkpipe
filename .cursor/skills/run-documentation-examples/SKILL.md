@@ -28,7 +28,7 @@ pytest tests/test_doc_examples.py -v
 **Alternative (CLI):**
 
 ```bash
-run_doc_examples
+python -m talkpipe.app.doc_examples
 ```
 
 Or via the skill script:
