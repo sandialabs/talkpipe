@@ -2,1230 +2,199 @@
 
 ## Unreleased
 
-- **Composer plugins see what the redesign added.** `Composer.items(id)` gives
-  what a step passed on in the last run, `my_steps()` the user's own steps, and
-  `was_stopped()` whether Stop ended the run. A plugin with a language model can
-  write steps: `step_request()` is what to tell the model, `add_my_step()` adds
-  the answer once the user has read the code and agreed, and `add_assistant()`
-  puts a **Send to** button in *Ask your AI assistant for a step*.
-  `open_settings()` opens Settings. All are additions.
-- **A source's signature says it requires nothing.**
-  `catalog.signature_of(<source>).requires_text()` returned `anything`, the
-  text for a segment that takes any item. A source takes no input, and the
-  text is now `nothing`. Segments are unchanged.
-- **`makevectordatabase` takes several paths.** The command read one path or
-  pattern and, since 1.5.0a7, warned about any further ones; given an
-  unquoted pattern, which the shell turns into one argument per file, it
-  indexed the first file only. Every path or pattern on the command line is
-  now indexed into the one table, before or after the options, and the
-  warning is gone. A path or pattern that matches no files still stops the
-  run with exit status 1. A command line with one path does what it did.
-- **Deprecated: the `run_doc_examples` command.** It is a development tool,
-  and a user's PATH is no place for it. It keeps working, but shows a
-  `DeprecationWarning` on start and will be removed in 2.0. Use
-  `python -m talkpipe.app.doc_examples`, which does the same.
-- **The Composer is no longer part of the `all` extra.** Since 1.5.0a1
-  `talkpipe[all]` also installed PySide6, a few hundred megabytes, in every
-  application and server that asks for `all`. It is what it was in 1.4.1
-  again; install `talkpipe[composer]`, or `talkpipe[all,composer]`, for
-  `chatterlang_composer`.
-- **The parameter check also covers `int | float`.** A quoted value that
-  cannot be a number, such as `scale[multiplier="ten"]`, was not reported for
-  a parameter annotated `int | float`, and `scale` repeated the text instead
-  of multiplying. It is now reported like `firstN[n="two"]` (`scale:
-  parameter multiplier expects int or float, but got "ten".`). **Behavior
-  change:** such a script, which ran before, now logs a warning, and fails to
-  compile under `type_check=error`. Text that reads as a number is still left
-  alone.
-- **Fixed: the lines typed at `prompt` are one stream.** Each line used to go
-  through the later steps as a run of its own, so `INPUT FROM prompt | firstN`
-  never stopped, and counting, sorting or grouping saw one line at a time. Now
-  `firstN` ends the script after the first line. **Behavior change:** a step
-  that needs all of its input, such as `sortBy` or `makeLists`, answers once,
-  when the input ends, instead of after every line; steps that take one item at
-  a time, such as `llmPrompt`, still answer each line. After an error the
-  prompt still carries on, and the steps start again with the next line.
-- **New `dropRepeats` and `sameSpelling`.** `dropRepeats` passes each item on
-  once, comparing all fields or the ones named, and forgets nothing.
-  `distinctBloomFilter` stays as it was for endless streams, and now warns when
-  more different items arrive than its `capacity`, where it starts to drop
-  items that are no repeats. `sameSpelling` makes texts that differ only in
-  capitals, spaces or hyphens one spelling (the first seen, lower or upper
-  case) and takes other names for the same thing; `summarizeBy` warns when
-  groups differ only in that.
-- **Several tables at once.** `readTable` takes a folder or a pattern such as
-  `data/*.csv` and reads the files as one table, with a field `file`. The new
-  `lookUp` adds columns of a second table by a field both have; an entry that
-  is there twice stops it, and items that are not found are counted.
-- **What a step leaves out is logged.** `keepWhere` and `dropRepeats` say how
-  many items they left out; `logging.basicConfig()` shows it.
-- **Fewer dead ends in the table steps.** `asNumbers` with `comma="decimal"`
-  reads `1.034,11` and `1.300` as thousands, and logs the entries that had no
-  comma to say so. `compareAnswers` has `show="wrong"` for the items that are
-  wrong. `regexReplace` leaves empty fields alone and removes what it finds when
-  no replacement is given, takes plain text with `plain=true`, and warns when it
-  found nothing. `lambda` names the field that is missing and those
-  there are.
-- **The Composer is organised around your data.** The empty canvas asks what
-  you have: a table, documents, text, lines typed while it runs, a script, a
-  step someone sent, or an example with its data. A table is shown as it was read, with its header
-  row, number columns and empty cells, before it becomes a step. Steps are
-  listed by what they are for and searched in everyday words, and forms offer
-  the fields there are.
-- **A component can say what it is for.** `@declare_category("text",
-  title="...", words="...")` puts a source or segment in one of ten categories,
-  or one of its own; the catalog reports it, the generated reference and the
-  assistant in the workbench use it, and the Composer groups, names and finds
-  steps by it. Every built-in declares one. A plugin that also runs on older
-  releases sets the `__category__` attribute instead.
-- **Nothing runs in the Composer until you ask.** Opening data adds the step
-  that reads it, and an export runs nothing: *Try the copy* is left to you.
-- **The Composer shows the items at every step.** After a run, *Items* shows
-  what the selected step was given and what it passed on, each card says how
-  many items left it, and items from before a change are marked. A run can
-  start from the selected step with the items already there (F8), and items can be
-  copied or saved as CSV. A run can also use
-  twenty items picked at random.
-- **Steps that work can be kept as one step.** *Keep as a Step…* writes them
-  as a Python file with typed settings, a docstring and example items, listed
-  under *My steps* from then on. It opens on a canvas again, and works in
-  scripts, in other programs and through `talkpipe.catalog`. *Delete this
-  step…*, on its right-click menu, removes it again: it names the workflows
-  known to use it, warns that whatever uses it stops working, and moves the
-  file to the trash. *Look inside* is there too, and *Description and
-  settings…* changes what an open step says of itself.
-- **Export… gives you the workflow as code for your own application.** It opens
-  the *Export* tab: the ChatterLang script, a Python function, pipe-API Python, a
-  shell command or a compose service, each with the lines that use it. A bar
-  suggests it after a good run, until *Show this next time* is unticked there or in
-  *Settings ▸ Composer*.
-- **The real names of sources and segments are on the canvas.** Each card, and
-  the Selected step tab, shows the name used in scripts under the title.
-- **A workflow can be exported as a Python module.** It has
-  the workflow as a Python function of a file, a list of items or a DataFrame,
-  runs that copy when asked and says whether it gave the same items,
-  and offers the ways to use it: in code, as a .zip for a colleague, in a
-  small window, as a command, as a script, or as a web page. The folder is a
-  Python module that can be copied into a program, and exporting again updates it with
-  the same name and settings. A second table that a step reads goes with it, and
-  a workflow that gets its data itself has a command that refuses a file. The
-  folder and the .zip open
-  in the Composer again, with the steps they use.
-- **The Composer helps with what is missing.** A step that needs a language
-  model and has none asks which to use; a step no component covers becomes a
-  request for an AI assistant with your field names in it; and *Paste
-  Script* finds the script inside an assistant's answer.
-- **New steps for tables**: `readTable` emits each row as an item whose fields
-  are the columns; `keepWhere`, `summarizeBy`, `sortBy` and `asNumbers` work on
-  the fields of any items. They stop at a field that is not there or a word
-  among numbers instead of guessing, and count empty values. `summarizeBy`
-  names each result after its field, as in `mean Yield MPa`. A number with a
-  comma stops `asNumbers` until its `comma` setting says what the comma means,
-  and `readTable` finds the header by its line or by a column name and can
-  skip a line of units. `readDocuments`
-  reads a folder of documents.
-- **New steps for model answers**: `classify` puts each item under one of your
-  labels, `findInText` finds facts with the sentence each came from and flags
-  numbers that are not in the text (`set_as` keeps the document with them,
-  `multi_emit` gives each finding as an item of its own), and `compareAnswers` counts how many
-  answers match known ones, and how many had none to compare with.
-- **`LanceDBDocumentStore.update_document` no longer loses the document.**
-  Called without a vector, it deleted the row before reading the old vector
-  from it, so it returned `False` and the document was gone. A new vector of
-  the wrong dimension lost the document the same way. The row is now replaced
-  in one step: leaving the vector out keeps the stored one, and a rejected
-  update leaves the document as it was.
-- **`readEmail` gets past a message with an unknown character set.** A
-  header or body naming a character set Python does not know, or a header
-  with raw non-ASCII bytes, raised `LookupError` and ended the fetch, so the
-  messages after it were never read. Such text is now read as UTF-8.
+What changed since 1.4.1. The alphas 1.5.0a1 to 1.5.0a7 are folded into this
+section; what each of them said is in the changelog at its tag.
 
-## 1.5.0a7 (2026-12-14)
+The headline is the **ChatterLang Composer**, a desktop application for
+working out an analysis on your own data and taking it away as code, and the
+**declared input and output types** it stands on. New steps for tables,
+documents and model answers come with it. Scripts and programs written for
+1.4.1 run unchanged, apart from the points below.
 
-- **`makevectordatabase` says when it ignores arguments.** The command
-  reads one path or pattern. Given an unquoted pattern, the shell passes it
-  one argument per file, and every file after the first was dropped
-  without a word, so the index held one file and the run reported success.
-  It now warns on standard error with the arguments it ignored and how to
-  quote the pattern (`"docs/*.md"`); what is indexed and the exit status
-  are unchanged. The model2vec guide's example quotes its pattern.
-- **A signature built by hand takes Python annotations.** `IO((), int)`,
-  `With(INPUT, "length", int)` and `Requires(str, "name")` now mean what
-  `declare_io(emits=int)`, `field_io` and `need` mean with the same
-  arguments. They used to keep the Python class as it was, which matched
-  no type: the component was described as emitting `<class 'int'>` and a
-  correct pipeline after it was reported as a mismatch. Signatures written
-  with `STR`, `INT` and the other ready-made types are unchanged.
-- **`talkpipe_precache_model2vec` names the extra it needs.** Run in an
-  install without the `model2vec` extra, it prints `error: Model2Vec is not
-  installed. Install with: pip install "talkpipe[model2vec]"` and exits with
-  status 1, where it used to end in a traceback about `huggingface_hub`.
-- **The Composer points an unknown component at the Modules panel.** The
-  Problems entry for a step whose source or segment is not registered (a
-  workflow opened without the module file it uses, say) now adds that a
-  component of your own comes from a module file attached in the Modules
-  panel.
-- **Documentation.** The types page says that a Python annotation or one
-  of the ready-made types goes wherever `need`, `field_io`, `With` and `IO`
-  take a type. The `chatterlang_serve` page says that the streaming form
-  empties a field after a submission instead of putting its `default`
-  back, and to use `persist: true` for a default that should hold. The
-  Composer page lists all eight TalkPipe help pages, and says that the
-  model list of every provider leaves out the providers that did not
-  answer.
-- **`chatterlang_reference_browser` shows what a component requires and
-  emits.** `show <name>` now has the `Requires:` and `Emits:` lines the
-  generated reference already had, for every component that declares its
-  types (a source has only `Emits:`). A `@field_segment`'s `field` and
-  `set_as` are listed as `str | None = None`, which is what they are,
-  instead of as `str` with no default; `catalog.parameters_of` and the
-  generated reference report them the same way.
-  **Behavior change:** a program that compares those texts sees
-  `str | None` and `None` where it saw `str` and an empty default, the same
-  as a class-based segment has always reported. The Composer no longer takes
-  that `None` for a column to keep apart, in a table that has a column called
-  `None`.
-- **`chatterlang_composer` says when there is no display.** Started on
-  Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` set (a remote shell, a
-  container), it prints what it needs and exits with status 1, where Qt
-  used to abort the process with advice to reinstall the application.
-  Setting `QT_QPA_PLATFORM` yourself skips the check. The Composer's
-  install notes now name the `libxcb-cursor0` system library Qt needs on
-  an X11 desktop.
-- **Two error messages say what to do next.** A segment or source name
-  that is not registered and resembles no registered name now suggests
-  loading the file that registers it (`chatterlang_script --load-module
-  <file>`, or importing it before compiling) ahead of the list of
-  available names. A `lambda` or `lambdaFilter` expression refused for
-  containing a prohibited piece of text (`file` in `filename`, say) now
-  explains that the text is refused inside longer names too, and gives the
-  way round it: `field="filename", expression="item.upper()"`.
-- **Composer recipes and plugin documentation.** The three recipes that
-  read `docs/*.md` say to set the pattern to files of your own and where a
-  relative pattern is looked up. The Composer documentation says which
-  plugin API calls return dictionaries and which return `Component`
-  objects, and `Composer.component` has a docstring.
-- **Composer plugins and packages can add recipes, and plugins can read
-  them.** `Composer.add_recipe(name, summary, script)` (or with a `Recipe`,
-  now exported from `talkpipe.app.composer.api`) lists a starter workflow
-  in the Recipes tab after the built-in ones, and a package can offer
-  recipes without a plugin function through the new
-  `talkpipe.composer.recipes` entry-point group. `Composer.recipes()`
-  returns every recipe, built-in and added, with its `name`, `summary`,
-  `script` and the components it uses that are `missing` from this
-  install; `recipes_changed` is emitted when one is added. The built-in
-  recipes and the tab's behaviour are unchanged.
-- **`makeVectorDatabase` no longer needs `embedding_model` and
-  `embedding_source`.** Left out, they fall back to the configured
-  `default_embedding_model_name` and `default_embedding_model_source`, as
-  they already do on `searchVectorDatabase` and `ragToText`, so a script
-  that builds an index follows the setting like the one that searches it.
-  Both are declared as configured by those settings, so the Composer no
-  longer marks them as required and offers its source and model pickers
-  for them. `path` is still required: `MakeVectorDatabaseSegment` keeps its
-  parameter order, and raises `ValueError` when `path` is not given.
-- **The Composer's tab groups are now projects, and module files belong
-  to the project instead of to single workflows.** A module that is loaded
-  works in every open workflow. It is either global (Settings ▸ Extra
-  modules, loaded whatever project is open) or the project's: the Modules
-  panel shows which as its scope, with **Make Global** and **Keep with
-  This Project** to move a file. File ▸ Save Project (it was Save Tab
-  Group) writes a `.tpproject` file: the open workflows, as before, and
-  the project's module files (`"modules": ["my_segments.py"]`), with paths
-  relative to the project's folder. One project is open at a time: opening
-  one closes what is open and asks once before loading its modules, File ▸
-  New Project starts an empty one, and closing a project whose module list
-  has changed asks whether to save it. A `.tpflow` file no longer names
-  module files; one from an earlier pre-release that does hands them to
-  the open project when opened. Run with Config edits the project's list.
-  `MainWindow.save_group` and `save_group_dialog` are now `save_project`
-  and `save_project_dialog`, `set_workflow_modules` is
-  `set_project_modules`, and plugins read the loaded module files with
-  `Composer.modules()`; a `.tpgroup` file from an earlier pre-release
-  still opens.
-- **The module file that the Composer's New Module writes is fully
-  annotated.** Its segment and source declare the items they take and emit
-  (`Iterable[Any]` in, `Iterator[str]` and `Iterator[int]` out) and describe
-  their parameters with `Annotated[...]`, with a comment saying what
-  talkpipe and the Composer read from each annotation.
-- **The ChatterLang Composer has a Modules panel for components of your
-  own, and loads a module file again when you come back from your editor.**
-  The panel (a tab beside Workflow, Ctrl+4) lists the module files in use,
-  the scope of each (global, or this project), its status and the
-  components it registers. **New…** (also File ▸ New Module) writes a file
-  with a segment and a source to start from, attaches it and opens it in the
-  computer's editor for Python files; **Attach…** takes several existing
-  files at once, as does dropping `.py` files on the panel; **Remove**,
-  **Edit**, **Reload** and moving a file between this project and the
-  global list are there too. The composer has no editor of its own: save the
-  file in yours, switch back, and the component list, the parameter forms
-  and the fit marks follow, with the status bar saying what was loaded. A
-  component the file no longer registers now leaves the list (it used to
-  stay until the composer restarted). A module that replaces an existing
-  component is pointed out as a note under Problems and marked in the list,
-  and removing the module puts the original back. A module that stops
-  loading is shown as out of sync wherever its components appear: its last
-  good version stays usable on the canvas, while Run and Serve, which read
-  the file itself, fail until it loads again. Modules declined when a
-  file naming them was opened are listed as not loaded, with **Load** to load them.
-  Run with Config and Settings ▸ Extra modules work as before. For this the
-  component registries gained `remove(name)`.
-- **New: `fileInfo` emits a file's metadata without reading it.** Each path
-  it receives (a string or a `Path`, or with `field=` an item holding one)
-  becomes a `FileInfo` with `path`, `name`, `size` in bytes, `modified` (an
-  ISO 8601 timestamp) and `is_dir`, taken from `os.stat` alone, so binary
-  and unreadable files are described too; `set_as=` attaches it to the item
-  instead. A path that does not exist raises `FileNotFoundError`. "List the
-  files in a folder with their sizes" is now
-  `INPUT FROM echo[data="~/Documents"] | listFiles | fileInfo | print`.
-  It declares a path in and a `FileInfo` out, so the catalog and the
-  Composer offer it after `listFiles`.
-- **New: `listFiles[recursive=True]`** lists every file beneath a folder
-  given without wildcards, not only its top level, so a folder chosen at run
-  time can be walked without building glob syntax in a lambda:
-  `INPUT FROM askFile[directory=True] | listFiles[recursive=True, files_only=True]`.
-  The default is `False`, so existing scripts behave as before, and a
-  pattern that already has wildcards is used as written.
-- **New: `writeCsv`, the counterpart of `readcsv`.** It writes each item as a
-  row of a CSV file through Python's `csv` module, so values containing
-  commas, quotes or newlines survive a round trip through `readcsv`, and
-  passes every item through unchanged. `fields` names the columns in order (a
-  comma-separated string in ChatterLang, a list in Python; dotted paths
-  reach nested values, from dictionaries or objects); left out, the columns
-  are the keys of the first item. `header=False` drops the header row,
-  `delimiter="\t"` writes TSV for `readtsv`, and `fail_on_missing=False` with
-  `default` fills in fields an item lacks. Like `writeString`, it opens the
-  file only when there is something to write, so an upstream failure leaves
-  an existing file intact. It declares that it emits the items it receives
-  and reads each of `fields` from them, so the type check, the catalog and
-  the Composer report a column the incoming items lack (a mismatch, or only
-  possible with `fail_on_missing=False`), and `fname` is a path parameter.
-  Example: `| readcsv | writeCsv[fname="names.csv", fields="name,city"]`.
-- **Docs: `lambda` and `lambdaFilter` say what an expression can and cannot
-  use, and `listFiles` says its items are strings.** The reference entries of
-  the two expression segments now list the available built-ins and the
-  pieces of text that are refused (generated from the tables `compileLambda`
-  checks, so they cannot drift), state that no modules are available and an
-  expression therefore cannot touch the file system, and show
-  `item.endswith(('.txt', '.md'))` for matching several extensions and the
-  `field=` parameter for a field whose name is refused (`filename`).
-  `listFiles` states that each path is a plain `str`, not a `pathlib.Path`,
-  and points to `fileInfo` for size and modification time. The Composer help
-  has a new page, "Python expressions in a step", saying the same. No
-  behaviour changes.
-- **Fixed: `item` and dictionary keys are visible inside comprehensions,
-  generator expressions and nested lambdas** in `lambda`, `lambdaFilter` and
-  the other segments built on `compileLambda`. An expression such as
-  `any(item.endswith(e) for e in ['.txt', '.md'])` used to compile and then
-  fail on every item with `NameError: name 'item' is not defined`. Only
-  expressions that raised before behave differently; a dictionary key still
-  shadows a built-in or `item` of the same name.
+### Behavior changes
 
-## 1.5.0a6 (2026-12-13)
+- **The lines typed at `prompt` are one stream.** Each line used to go through
+  the later steps as a run of its own, so `INPUT FROM prompt | firstN` never
+  stopped, and counting, sorting or grouping saw one line at a time. Now
+  `firstN` ends the script after the first line, and a step that needs all of
+  its input, such as `sortBy` or `makeLists`, answers once, when the input
+  ends, instead of after every line. Steps that take one item at a time, such
+  as `llmPrompt`, still answer each line. After an error the prompt carries on
+  as before, and the steps start again with the next line. The error is
+  logged as one line; the traceback is at DEBUG.
+- **Steps that do not fit together are reported before a script runs.** A
+  definite mismatch, such as `set_as` on a plain string, and a quoted value
+  that cannot be the number or boolean its parameter takes, such as
+  `firstN[n="two"]` or `scale[multiplier="ten"]`, now give a warning
+  (`PipeTypeWarning`). The pipeline is still built. The `type_check`
+  configuration value makes it an error or turns it off.
+- **A required parameter left out of a function component is a compile
+  error.** `splitText`, `regexReplace` and other components written as
+  decorated functions used to compile without it and fail with a `TypeError`
+  when the pipeline ran.
+- **An embedding step with no provider or model configured fails when it is
+  built**, with a `ValueError` naming the setting, instead of on the first
+  item with an unrelated message.
+- **A dictionary field named like a dict method is read as the field.** A
+  field called `items`, `keys` or `values` used to give the method, and one
+  called `clear` emptied the item.
+- **Signals reach every step of a longer pipeline.** In a chain of three or
+  more steps the middle ones dropped them, so a `Flush` from `flushN` or
+  `flushT` never reached a step behind an ordinary one.
+- **`makevectordatabase` indexes every path it is given.** Of an unquoted
+  pattern, which the shell turns into one argument per file, it used to index
+  the first file only.
+- **Rows of one csv, tsv or jsonl file no longer run together** in
+  `processDocuments` and `makevectordatabase`: each starts on a new line. An
+  index built again differs from the old one in that.
+- **`regexReplace` leaves empty fields alone**, and removes what it finds when
+  no replacement is given.
+- **`chatterlang_serve` shows talkpipe's warnings.** It set up no logging, so
+  they were discarded.
+- **Field segments report `field` and `set_as` as `str | None`, default
+  `None`**, in the reference and `/api/reference`, as class-based segments
+  always did.
 
-- **New: list the models your LLM sources offer.** The `listModels` source
-  emits one record per model (`source`, `model`, `capabilities`), and
-  `talkpipe.llm.model_listing.list_models()` returns the same list in
-  Python. `source` restricts it to one provider and `kind` to
-  `"completion"` or `"embedding"` models. Ollama reports what each model
-  does; OpenAI does not, so its models are listed under both kinds. A
-  source that cannot be reached is left out with a warning
-  (`fail_on_error=True` raises instead). Adapters gain an optional
-  `list_models` classmethod; an adapter without it keeps working and is
-  left out of the listing.
-- **The ChatterLang Composer lets you pick a provider and a model from a
-  list.** The `source` and `model` fields of a model step (and the
-  embedding ones of the RAG and vector database segments) have a ▾ button
-  that lists the registered providers, or the models of the step's
-  provider. The models are looked up in the background; when a provider
-  cannot list them (no API key, server not running), the list says why.
-  Typing a name works as before, and an empty field still uses your
-  settings. The provider field now comes before the model field, since
-  which models can be chosen depends on the provider.
+### The ChatterLang Composer
 
-## 1.5.0a5 (2026-12-11)
+- **New: `chatterlang_composer`.** Its empty canvas asks what you have: a
+  table, documents, text, lines typed while it runs, a script, a step someone
+  sent, or an example with its data. Steps are listed by what they are for and
+  searched in everyday words, marked by whether they fit after the selected
+  one, and set through forms that offer the fields there are. Forks, loops and
+  variables are drawn. It needs PySide6, which only the **`composer` extra**
+  installs: `pip install "talkpipe[composer]"`. The `all` extra does not
+  include it. See
+  [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) and the
+  guide [From data to code](docs/guides/composer-from-data-to-code.md).
+- **It shows the items at every step.** After a run, *Items* shows what the
+  selected step was given and what it passed on, and items from before a
+  change are marked. A run can start from the selected step, or use twenty
+  items picked at random. Nothing runs until you ask.
+- **It hands over the workflow as code.** *Export* gives a ChatterLang script,
+  a Python function, pipe-API Python, a shell command, a compose service, or a
+  Python module: a folder with the workflow as a function of a file, a list or
+  a DataFrame, a command and a small window for a colleague. Each comes with
+  the lines that use it.
+- **Steps that work can be kept as one step** of your own: a Python file with
+  typed settings, a docstring and example items, listed under *My steps*, and
+  usable in scripts, programs and `talkpipe.catalog`.
+- **It helps with models.** A step that needs a language model and has none
+  asks which to use, from a list of those your providers offer; a click tests
+  whether the model answers. A step no component covers becomes a request for
+  an AI assistant with your field names in it.
+- **Workflows open in tabs**, are saved as `.tpflow` files and grouped in
+  `.tpproject` projects, which also name the project's own module files. The
+  Modules panel loads such a file again when you save it in your editor.
+- **Settings shows and changes talkpipe's configuration**: `~/.talkpipe.toml`,
+  the `TALKPIPE_*` variables, and what each setting is for.
+- **Plugins.** A package adds panels, menu entries, recipes, widgets and an
+  assistant that writes steps through the `talkpipe.composer.plugins` and
+  `talkpipe.composer.recipes` entry points. A plugin gets a `Composer`
+  (`talkpipe.app.composer.api`), which reads the workflow and the items at each
+  step, and edits it through the same checked, undoable paths as the window.
 
-- `chatterlang_composer`, run in an installation without the `composer`
-  extra, now says so: that the Composer is an optional part of talkpipe,
-  that this installation was made without the extra, and the command that
-  adds it. Before, it said that PySide6 was not installed, which read like
-  a broken install.
-- **Fixed: `debounce` and `threaded` emitted nothing when another step
-  followed them.** Since 1.5.0a1 both failed on their worker thread
-  (`greenlet.error: Cannot switch to a different thread`) and the pipeline
-  ended normally with no output, in ChatterLang and the pipe API alike. A
-  segment may now read its input on a thread of its own with a step after
-  it; signals it does not process are still passed on, ahead of its next
-  output.
-- `debounce` and `threaded` raise an exception from the steps before them
-  instead of ending the stream early without a word.
-- **Renamed: the `gauge` and `progress` segments are now `showGauge` and
-  `showProgress`, and `showTable`'s `fields` is now `field_list`.** The
-  display segments now share the `show` prefix with `showTable` and
-  `showImage`, and `field_list` is what `print`, `toDict` and `formatItem`
-  call a list of fields. The widget names given to `show` (`"gauge"`,
-  `"progress"`) are unchanged. 1.5.0a4 shipped the old names; scripts that
-  use them need the new ones.
-- `register_widget` can now give a built-in question (`"text"`, `"choice"`,
-  …) a `parse` of its own. Before, the built-in check of the answer ran
-  instead and the `parse` passed was ignored.
-- **The ChatterLang Composer does much less on each keystroke and
-  selection.** It used to repeat this work on every change; now:
-  - The component list redraws only when what it shows has changed. The
-    status dots are drawn once instead of about 200 times per change.
-  - Links are redrawn when their own steps move or their selection changes,
-    not on every paint.
-  - What can come before a step is worked out once per step and
-    parameters, as what can follow one already was.
-  - The Settings page reads the configuration file once per reload instead
-    of at each keystroke.
-  - The help search reads its pages once.
-  - The Export pane writes the workflow out only while it is in view.
-  - A Dashboard table takes a large batch of rows at once instead of one
-    row at a time.
-  - The Script panel keeps its scroll position while you edit a step.
-- The Composer no longer has a mode for a talkpipe without type
-  information (`components.has_type_information`, the notice above the
-  canvas, `MainWindow.typed`). talkpipe always includes it, so that code
-  could never run.
-- A newline or control character in a module path no longer breaks the
-  Composer's compose-file export: its YAML strings are now fully escaped.
+### New steps
 
-## 1.5.0a4 (2026-12-10)
+- **Tables:** `readTable` reads CSV, TSV, JSON, JSON Lines and Excel files, a
+  folder or a pattern, and emits each row as an item whose fields are the
+  columns. `keepWhere`, `sortBy`, `summarizeBy`, `asNumbers`, `lookUp` (adds
+  the columns of a second table), `dropRepeats` and `sameSpelling` work on the
+  fields of any items. They stop at a field that is not there or a word among
+  numbers instead of guessing, and say what they leave out. `writeCsv` is the
+  counterpart of `readcsv`.
+- **Documents:** `readDocuments` reads a folder of documents; `fileInfo` gives
+  a file's size and date without reading it; `listFiles[recursive=True]` lists
+  every file beneath a folder.
+- **Model answers:** `classify` puts each item under one of your labels,
+  `findInText` finds facts with the sentence each came from and flags what is
+  not in the text, and `compareAnswers` counts how many answers match known
+  ones. `listModels` lists the models your providers offer
+  (`talkpipe.llm.model_listing.list_models()` in Python).
+- **Asking and showing:** `askFile`, `askUrl`, `askText`, `askChoice` and
+  `saveAs` ask the user as the pipeline runs; `showGauge`, `showProgress`,
+  `showTable` and `showImage` show what changes. In the Composer they are
+  dialogs and a dashboard, on a command line typed lines and text on standard
+  error. A `key` or a `default` answers where nobody is there to ask.
+  `talkpipe.pipe.interact` has `ask` and `show` for components of your own.
 
-- **Sources and segments can ask the user something and show them
-  something, wherever the pipeline runs.** A component calls `ask` or `show`
-  (`talkpipe.pipe.interact`) and the host of the process decides how that
-  looks. In the ChatterLang Composer a question is a dialog and a display is
-  drawn on a new **Dashboard** tab beside Output; from a command line a
-  question is a typed line and a display is text on standard error, so
-  standard output stays the pipeline's.
-  - New sources `askFile`, `askUrl`, `askText` and `askChoice`, and new
-    segments `gauge`, `progress`, `showTable`, `showImage` and `saveAs`.
-  - An asking component takes a `key` and a `default`: a configuration
-    value under that key answers in place of a person, the default is used
-    when nobody is there to ask, and with neither the run fails saying
-    which key to set instead of waiting on a prompt nobody sees.
-  - `register_widget` declares a new kind of question or display with a
-    text form every host can use; a Composer plugin can draw it better with
-    `composer.add_widget`. `InteractionHost` and `set_host` are for a new
-    place to interact. `@declare_interaction` marks a component, and
-    `catalog.signature_of(...).interacts` reports it.
-  - In the Composer, the `prompt` source asks for its lines the same way.
-    It behaves as before in a terminal.
-  - Five Composer recipes show them and need no model, no outside service
-    and no network: *Greet by name* (`askText`), *Pick from a list*
-    (`askChoice`), *Count the words of a file you choose* (`askFile`,
-    `showTable`), *Watch a gauge and a progress bar* (`progress`, `gauge`)
-    and *Fill a table and save it* (`showTable`, `saveAs`). The Composer's
-    help has a page on them, *What a run asks and shows*.
-  - *Index files for word search* asks for the folder to index (`askFile`
-    with `directory=True`) instead of reading a fixed `docs/*.md`, and
-    shows on the Dashboard how many files it has found and how many
-    entries it has indexed (`progress`).
-- **A parameter that is a path or a web address can be chosen, or asked at
-  each run, in the Composer.** Such a parameter has a **…** button in the
-  step's form: choose a file or a folder, or pick *Ask each run* to get a
-  dialog every time Run is pressed. `catalog.parameters_of` reports a
-  parameter's `format` (`"path"`, `"url"` or empty), and the file-name
-  parameters of `writeString`, `writePickle`, `indexFTS`, `searchFTS` and
-  `prompt` are now annotated `PathStr`.
-- **The release process is split into preparation and publication.**
-  RELEASING.md and the release checklist now separate what an agent does
-  before a tag exists (changelog, tests, scans, build, fresh install, the
-  Composer check, every step of every tutorial with a real model, the
-  documentation examples, the container) from what a person does (tag, push,
-  advance `stable`, publish). They also say where each kind of release may
-  be tagged: an alpha on `main` or a feature branch, a beta or release
-  candidate on `main` only, a final release on `main` with `stable` advanced
-  to it. Security hotfixes are unchanged.
-- **Composer recipes that need nothing set up.** The Recipes tab now
-  starts with eight workflows that use no model, no outside service and no
-  network, so they run as soon as they are on the canvas: *Filter and
-  format numbers*, *Tidy and deduplicate text*, *Count words as you type*,
-  *Find files that mention a word*, *Index files for word search* and
-  *Search your files* (full-text search with `indexFTS` and `searchFTS`),
-  *Two branches side by side* (a fork) and *Double in a loop* (a loop and
-  a variable). The recipes that use a model follow them, unchanged.
-- **Smaller fixes to asking and showing.**
-  - The Composer's Serve asks the parameters set to *Ask each run*, once
-    when it is pressed, and gives the server the answers; such a workflow
-    used to fail to start with an unknown configuration value.
-  - A Composer run that prints nothing because a question was cancelled
-    says so, rather than suggesting the workflow lacks a print step.
-  - From a command line, a gauge and a progress count in the same run are
-    drawn side by side on the one line they share; the last one drawn used
-    to hide the others.
-  - `askChoice` names its choices when an answer will not do, typed or
-    from its configuration key (`'Green' is not a choice: type one of red,
-    green, blue, or its number from 1 to 3`).
-  - An optional path or web-address parameter, such as `askFile`'s
-    `default`, reads `str | None` in `chatterlang_reference_browser` and
-    in `catalog.parameters_of`, not its typing internals; its `format` key
-    says which it is.
-  - The README and the documentation hub point to the steps that ask and
-    show; the `chatterlang_script` reference has a section on them; and
-    *Extending TalkPipe* names their module for the Pipe API
-    (`talkpipe.pipe.interactive`), says what a host's `ask` is given, and
-    tests a component with a host that answers from a list.
-    *Declared input and output types* lists every key `parameters_of`
-    returns.
-  - From a command line, output printed while a gauge or a progress count
-    is on the terminal goes above its line, which is drawn again below it;
-    the printed item used to land on the end of the line (`Done: 1 of 51`
-    for 1 of 5, then `1`).
-  - `chatterlang_serve` never asks a question at the server's terminal: a
-    step that asks takes its key or its default, as in a served Composer
-    workflow, instead of holding the request until someone typed at the
-    server.
-  - A question left unanswered by a component that does not catch
-    `InteractionCancelled` reports `The question 'Name' was not answered
-    (cancelled).` rather than the bare widget name (`Error: text`).
-  - `ask("choice", options=...)` takes the options as a comma-separated
-    string too, as `askChoice` does; such a string used to offer its
-    characters one by one.
-  - `@declare_interaction` refuses a word other than `"asks"` or `"shows"`
-    with a `ValueError`, rather than letting the component pass for one that
-    neither asks nor shows; a host without an `ask` method says what to add
-    (or to set `can_ask = False`) instead of a bare `NotImplementedError`.
-  - `showImage` says it takes an image that `loadImage` read where it said
-    "a loaded image", and `saveAs` says that each run, so each served
-    submission, writes its file anew.
-  - The documentation says what a served workflow does with steps that ask
-    and show (in the `chatterlang_serve` reference and the Composer's), how
-    to declare a display widget and a host with nobody to ask, which kind a
-    component that both asks and shows declares, where `interacts` is in
-    *Declared input and output types*, and the Pipe API import beside the
-    Composer's ask-and-show section. The ChatterLang reference points to
-    the Composer instead of the deprecated Workbench.
+### Declared types and the catalog
 
-- **Structured answers from Ollama's cloud models.** `llmScore`,
-  `llmBinaryAnswer`, `llmExtractTerms` and any `llmPrompt` with an
-  `output_format` failed with a validation error ("Input should be an
-  object") on models such as `gpt-oss:120b-cloud`, which ignore the JSON
-  schema Ollama sends with the request and answer in prose or with a bare
-  number. With an `output_format`, the Ollama adapter now also asks for the
-  JSON object in the system prompt, as the Anthropic adapter already did.
-  This fixes the *Score and keep the best* recipe with those models.
-
-- **Security: raised dependency floors** because advisories now cover the
-  old floors: `lxml_html_clean>=0.4.7` (<=0.4.6 has two advisories) and
-  `filelock>=4.3.0` (<4.3.0 has known advisories) in the `dev` and
-  `model2vec` extras. An environment that pins an older `lxml_html_clean`
-  has to move up to install this release.
-
-## 1.5.0a3 (2026-12-08)
-
-The third alpha of the ChatterLang Composer and declared input and output
-types: several workflows open at once in tabs, File ▸ Open Recent, and a
-way to test a step's outside service (a model) before running. Install it
-with `pip install --pre "talkpipe[all]"`.
-
-- **A step that relies on an outside service can be tested from the
-  Composer.** The model steps (`llmPrompt`, `llmScore`, `llmExtractTerms`,
-  `llmBinaryAnswer`, `llmVisionPrompt`, `llmEmbed`) carry a mark on their
-  corner: a yellow caution sign until the step is tested, a green tick when
-  the model answered, and the red exclamation mark, already shown for a
-  missing parameter, when the test failed (the reason is listed under
-  Problems). Clicking the mark tests that step, as does Run ▸ Test Selected
-  Step (F7); Run ▸ Test All Steps (Shift+F7) tests every one and is greyed
-  out when the workflow has none. Nothing is tested unless asked, since a
-  test sends the provider a small request, and an untested or failed step
-  can still be run. A result is kept until the model, the provider, the
-  settings or the extra modules change, and is not saved with the workflow.
-  A component of your own gets the mark by declaring a check:
-  `@declare_check(function, depends_on=(...))` from the new
-  `talkpipe.pipe.check`, where the function receives the step's parameters
-  and raises `CheckFailed` with the reason. `talkpipe.catalog` gains
-  `check_params`, `check_component` and `check_step` to list and run
-  checks from Python.
-
-- **The Composer's File menu has Open Recent.** It lists the last ten
-  workflows and tab groups opened or saved, the latest first, and opens
-  the one chosen in a tab like File ▸ Open. A tab group is listed once,
-  not each of its workflows; a file that has been moved or deleted is
-  reported and taken off the list, and Clear Menu empties it. The list is
-  kept with the Composer's other settings.
-
-- **The Composer holds several workflows at once, in tabs.** Each tab has
-  its own canvas, file, name, undo history, input and output. File ▸ New
-  starts a workflow in a new tab and File ▸ Open opens each chosen file in
-  one (several can be chosen; `chatterlang_composer a.tpflow b.tpflow` does
-  the same); they used to replace what was on the canvas. Double-clicking
-  a tab names its workflow, and the name is saved in the `.tpflow` file.
-  Each tab runs on its own, so one workflow can be served while another
-  runs: a running tab is marked ▶ (⇄ when served) with its name in green,
-  and the status bar lists what is running from any tab. File ▸ Save Tab
-  Group writes a `.tpgroup` file listing the open workflows, and opening it
-  opens them all. For plugins, `Composer` reads and edits the tab in front;
-  `MainWindow.new_workflow()` and `load()` still replace the workflow of
-  that tab, and `new_tab()` and `open_file()` are the new ones.
-
-## 1.5.0a2 (2026-12-07)
-
-The second alpha of the ChatterLang Composer and declared input and output
-types: a faster-feeling start, `prompt` under Run on Windows, and the
-common output steps listed first. Install it with
-`pip install --pre "talkpipe[all]"`.
-
-- **The Composer's Run works with `prompt` on Windows.** A workflow that
-  starts with the `prompt` source printed nothing there: prompt_toolkit on
-  Windows reads the console's keyboard whatever standard input is, so the
-  lines typed into the Composer never arrived. The process behind Run now
-  has `prompt` read plain lines from its standard input on every platform,
-  and reads and writes UTF-8.
-- **The Composer's splash screen shows how far starting has got.**
-  Reading every registered source and segment imports all of them, which
-  takes seconds and used to happen with nothing painted, so the application
-  looked blocked or greyed out. `chatterlang_composer` now reads them on a
-  background thread while the splash screen stays up with a progress bar
-  along its bottom and "Loading sources and segments: n of m"; the window
-  opens when they are all read. The time spent reading counts towards the
-  splash's minimum, and a click dismisses it only once reading is done.
-  With `--no-splash` the window appears when everything is read, as before.
-- **The Composer lists `print`, `diagPrint` and `firstN` with the best
-  fits.** They are useful after any step, but as segments that take
-  anything they were pale green and far down the component list. They are
-  now bold green after every step, including one whose output type is not
-  known.
-
-## 1.5.0a1 (2026-12-05)
-
-An alpha of the ChatterLang Composer and declared input and output types.
-Install it with `pip install --pre "talkpipe[all]"`.
-
-- **The release process tries the Composer with a model.** RELEASING.md
-  and the release checklist add a step: build a pipeline that calls an LLM
-  in `chatterlang_composer`, run it, export the script and run that with
-  `chatterlang_script`. `scripts/composer_llm_check.py` does the same
-  offscreen through the Composer's own window and API, for a release run
-  without a display. Alpha tags (`vX.Y.ZaN`) and pre-releases tagged on a
-  feature branch are documented.
-- **`chatterlang_serve` shows talkpipe's warnings.** It set up no logging,
-  so the type check's warnings about the served script, the warning for a
-  file pattern that matches nothing, and output asked for with
-  `logger_levels` (`TALKPIPE_logger_levels`) were all discarded. It now
-  configures logging as `chatterlang_script` does.
-- **The Composer's Serve says when the first step reads each whole
-  submission.** A workflow tested with Run gets plain lines; served, a first
-  step with no `field` set (an `llmPrompt`, say) is given the form's whole
-  dictionary. The Serve output now names the step and the `field` to set.
-  The Composer's problem for a component the install does not know suggests
-  the closest names.
-- **Defaults given in a component's decorator are shown.** A default set in
-  `@segment(...)` or `@source(...)` (`scale`'s `multiplier=2`, `range`'s
-  `lower=0` and `upper=10`, among others) was missing from
-  `chatterlang_reference_browser`, `catalog.parameters_of` and the
-  Composer's parameter form, so those parameters looked as if they had none.
-- **Closer hints for misspellings.** A parameter a component does not take
-  is answered with the valid name it is closest to (`modle` → "Did you mean
-  'model'?") before the list of valid parameters, and
-  `catalog.signature_of`, `catalog.parameters_of` and `catalog.can_precede`
-  name the closest registered components in the `KeyError` for an unknown
-  one.
-- **A component's `description` in `talkpipe.catalog` is its docstring's
-  whole first sentence**, so one that wraps onto a second line
-  (`llmScore`'s) is no longer cut off mid-sentence.
-- **An embedding error that is raised is no longer also logged**, so a
-  missing provider extra or an unreachable server is reported once;
-  `llmEmbed[fail_on_error=false]` still logs the items it skips.
-- **Documentation:** `llmScore`'s help calls `source` the model provider;
-  the model-configuration guide's `llmVisionPrompt` example passes a field
-  name as `image_field`; Tutorial 1 names its index file
-  `full_text_index.db` throughout; the Composer's help pages use the words
-  "type check", "error" and "remote server" where they explain them, so its
-  search finds them.
-
-- **The Composer's compose export uses the image for the installed
-  talkpipe**: the image tagged with its version for a release, `experimental`
-  for a pre-release, and `latest` only for a development build. It always
-  named `latest`, the newest final release, which lacks what a pre-release
-  added.
-- **`catalog.signature_of`, `catalog.sources()` and `catalog.segments()`
-  describe each component**: the first line of its docstring, as
-  `description` (also in `to_dict()`), so an agent choosing a source has
-  something to read. `can_follow` and `emitted_type` raise `CompileError`
-  for a script that does not parse, as they do for an unknown name, instead
-  of answering as if nothing were known.
-- **Compiling catches a required parameter left out of a function
-  component.** A source or segment written as a decorated function
-  (`splitText`, `regexReplace`, `echo`, and components of your own) that is
-  not given a
-  parameter it cannot run without now fails to compile with a
-  `CompileError` naming it, as class-based components already did, instead
-  of compiling and then failing with a `TypeError` when the pipeline runs.
-  A script that compiled and ran before is unaffected.
-- **`catalog.parameters_of(name)` lists a component's parameters** (name,
-  type, default, description, whether it is required, and the configuration
-  key that fills it in), what `chatterlang_reference_browser` shows, so a
-  program or a model can fill in a candidate's parameters. `can_follow` and
-  `emitted_type` now raise `CompileError`, with the closest names, for a
-  script that names an unregistered component, instead of treating it as
-  unknown and offering every segment after it. `CompileError` can be
-  imported from `talkpipe.chatterlang`.
-- **The types guide says more about building pipelines with an agent:**
-  what the type check confirms and what it does not, constraining a small
-  model's choice, keeping components with side effects (`deleteFile`,
-  `writeString`, `sendEmail`, …) away from it, and catching the
-  `CompileError`. The first lines of `llmPrompt`'s and `htmlToText`'s
-  descriptions now say what they do, and `llmPrompt`'s names the
-  `TALKPIPE_OLLAMA_SERVER_URL` variable.
-- **The search guide uses SQLite full-text search.** *Reading, chunking and
-  searching documents* now indexes and searches with `indexFTS` and
-  `searchFTS` (one SQLite file, nothing to install) instead of the
-  deprecated Whoosh segments, and says how to move a Whoosh script across.
-- **The Composer clears the output of a workflow it replaces.** New, Open,
-  Paste Script and Import Script with replace, and a recipe's *Replace
-  workflow* no longer leave the previous workflow's run output under the
-  new drawing. The Composer page also describes a variable's type after a
-  loop as the composer shows it.
-
-- **Catalog candidates say what else they need and what they do.** Each
-  candidate from `catalog.can_follow` and `catalog.can_precede` now carries
-  `required` (parameters it cannot be built without that its suggested
-  parameters do not set, such as `system_prompt` for `llmScore`) and
-  `description` (the first line of its docstring), both also in
-  `to_dict()`. `describe_candidates` adds `[also needs …]` to such a line,
-  and with `descriptions=True` ends each line with the description, so an
-  agent choosing the next step can write a script that compiles.
-- **Documentation leads with the Composer and the declared types.** The
-  README opens with what TalkPipe is for, a new Composer screenshot, a
-  section on pipelines that know their types (the check before running,
-  what fits next, and `talkpipe.catalog` for agents), one-line hello-world
-  examples that need no configuration, what the base install includes,
-  `talkpipe[all]`, a `uv tool install` route for trying it out, and the layer diagram, now an SVG
-  with the applications beside the three layers they draw on. The Composer
-  is described as where a pipeline is designed and exported, with Run and
-  Serve for testing. Getting started adds the type check, `can_follow` and
-  a drag-and-drop start; the types guide shows an agent growing a pipeline
-  one valid step at a time.
-- **The install instructions say the new features need the pre-release.**
-  The README, Getting started and the Composer page now say at each install
-  step that the Composer, the type check and `talkpipe.catalog` come only
-  with the pre-release until it is final (`pip install --pre`, `uv tool
-  install --prerelease allow`): a plain install gets the previous release,
-  which has none of them and no `composer` extra.
-- **The catalog's candidates are documented in full.** The types guide now
-  describes a candidate's `specific` (made for the upstream's items, the
-  composer's bold green; the quickest filter for a list handed to a model),
-  `note`, `aliases` and `kind`, the order candidates come in, and
-  `catalog.can_precede` for what can come before a step. It also says that
-  `chatterlang()` holds only the parameters that make a candidate fit, so a
-  segment with a required parameter of its own (`llmExtractTerms`'s
-  `system_prompt`) must be given it before the script compiles. Getting
-  started shows how to print a candidate's `emits` as text.
-- **Composer recipes say where their models come from.** *Ask a model*,
-  *Index documents for search* and *Ask your documents* now name the
-  Edit ▸ Settings keys (or the step parameters) that choose the language
-  and embedding models, instead of a default model that a new install does
-  not have.
-- **Declared types match what the components do.** An audit of every
-  source and segment found a few declarations that said less than the code:
-  `fillNull`, `regexReplace` on a field, `makeVectorDatabase`, and
-  `addToLanceDB` without `metadata_field_list` work only on dictionaries and now say so, so the type check and the
-  composer flag them after a step that emits text. `downloadImageURL` says
-  it can give `None` (with `fail_on_error=False`), `indexWhoosh` with
-  `yield_doc` says it yields a dictionary, and `reduceTSNE` declares the
-  array it emits. `print` and `log` no longer annotate their items as
-  integers, and the docstrings of `writeString`, `writePickle` and
-  `describe` now say what they emit.
-- **Fixed: `fileExistsFilter` works on objects.** It read the path with
-  `item.get`, so after `readFile` (whose items are `ExtractionResult`
-  objects) it failed with an `AttributeError` although its declaration said
-  it fits. It now reads the field as `deleteFile` does; dictionaries behave
-  as before.
-
-- **Deprecated, to become errors in TalkPipe 2.0:** a fractional `LOOP`
-  count (`LOOP 2.7 TIMES`, which runs twice) and an unknown option in an
-  inline `fork([...] ...)` now raise a `DeprecationWarning`, also logged,
-  naming the line and column or the option. Both still compile as before.
-  Also announced: in 2.0 a `TALKPIPE_*` environment value written as a plain
-  decimal number (`3`, `0.5`) becomes a number instead of text; code that
-  needs text should convert with `str()`.
-
-- **Fixed: signals reach every step of a longer pipeline.** A segment that
-  does not process signals is meant to pass them on, but in a chain of three
-  or more steps (`a | b | c`, and every ChatterLang script of that length)
-  the middle steps dropped them, so a `Flush` from `flushN` or `flushT`, or a
-  signal from your own source, never reached a signal-aware step behind an
-  ordinary one. Adding a step to a pipeline with `|` now links it to the
-  step before, as `segment | segment` always did. The last step still keeps
-  signals out of a pipeline's results.
-- **`super().__init__(process_signals=True)` works** in a class-based
-  segment or source, as the signals documentation shows; the base classes
-  rejected the keyword.
-- **Fixed: rows of one file no longer run together in `processDocuments`
-  and `makevectordatabase`.** The rows of a csv, tsv or jsonl file are
-  chunked one after another and joined without a separator, so the last word
-  of a row ran into the first word of the next (`2011name: Tomas`). Each row
-  now starts on a new line. Single-text files are stored exactly as before.
-- **`listFiles` warns when a pattern matches nothing**, naming the pattern
-  and, for a relative one, the directory it was resolved from. A misspelled
-  folder or a script run from another directory used to produce nothing
-  without a word.
-- **A missing file is reported once.** `readFile` logged a path that does
-  not exist both as an error and as a skipped-file warning; the warning
-  remains.
-- **Composer: a step that lacks a required parameter no longer reads
-  "default settings"** above its "! needs …" line; it reads "settings
-  needed".
-- **Composer: the Compose service export mounts a relative module file.**
-  A module named `mymod.py` was written as the volume `mymod.py:/app/…`,
-  which compose reads as the name of a volume; it is now `./mymod.py`.
-- **Composer: a Python (pipe API) export that falls back to compiling the
-  script no longer imports the classes it does not use.**
-- **`chatterlang_reference_browser` keeps parameter tables readable**: the
-  type column is capped in width, so one long annotation no longer widens
-  every line, and a blank default (a delimiter of `" "`) is shown quoted.
-- **`makevectordatabase --help` and `processDocuments` explain the sizes**:
-  a stored passage is `--shingle_size` chunks of `--chunk_size` characters,
-  about 900 characters with the defaults, overlapping by `--overlap` chunks.
-- **Docs:** a new guide, *Reading, chunking and searching documents*: listing
-  a folder (recursively with `**`), what `readFile` reads from each format
-  and the extras it needs, the fields it emits, cutting text into passages
-  and choosing the sizes, keyword search with Whoosh, building and querying
-  a LanceDB database from a script, and a RAG answer; linked from the README
-  and the documentation hub. The makevectordatabase guide lists
-  `--shingle_size`/`--overlap` and every supported file type, says a folder
-  works, shows the `prompt` field of the serverag API, says the search
-  segments need the embedding model named, and suggests a smaller `--limit`
-  for small models. `processDocuments` takes patterns itself and should not
-  follow `listFiles` (a folder would be read twice). The chatterlang_serve
-  reference has a Python client example and says what a script receives,
-  how the form encodes numbers and checkboxes, that form defaults are not
-  applied to API calls, that a script with its own source ignores what is
-  posted, and what a failing script returns (500). The signals page
-  describes what the code does; the pipe API page warns that the `fork()`
-  helper defaults to round-robin, says how branches run and fail, that a
-  bare source has no `as_function`, and its first end-to-end example takes
-  the file paths it is called with. The composer docs and help say that
-  relative paths are resolved from where the composer or the export runs,
-  and that the Compose service does not mount the data a step reads.
-  `readFile`'s docstring lists the formats it reads.
-
-- **Fixed: a file-only configuration read no longer hides the environment.**
-  `get_config(ignore_env=True)` stored its result as the cached
-  configuration, so every later `get_config()` in the process missed all
-  `TALKPIPE_*` variables. In the composer this happened on closing Edit ▸
-  Settings: a value set "for this session" showed as not set in the step
-  form. A file-only read is now made fresh each time and never cached.
-- **`--name=value` works on the command line** wherever `--name value` sets
-  a configuration value for `$name` (`chatterlang_script`,
-  `chatterlang_serve`). It used to become a flag called `name=value`, so the
-  value was silently ignored. `chatterlang_script --help` now mentions
-  these values.
-- **Fixed: Paste Script and Import Script keep a quoted-text source whole.**
-  `INPUT FROM "Hello, World!"` (and `INPUT FROM $key`) became
-  `echo[data=...]`, which split the text at its commas. It now becomes
-  `echo[data=..., delimiter=""]`, and a step's form shows that value as
-  `""` and keeps it (typing `""` sets an empty text value; an empty field
-  is still "not set").
-- **`echo[delimiter=""]` emits the string whole.** The documented way,
-  `delimiter=None`, cannot be written in ChatterLang; an empty delimiter
-  used to fail with "empty separator".
-- **A missing field is no longer silent in `llmPrompt` and `concat`.** A
-  misspelled `field` (`readFile | llmPrompt[field="contents"]`) sent the
-  model the text `None`, and `concat` wrote `None` into its result, without
-  a word. Both still do, for compatibility, but log a warning naming the
-  field and the item's type.
-- **Clearer ChatterLang errors.** A syntax error now gets a hint for a
-  backslash before a quote (strings have no escapes; double the quote), for
-  `LOOP` followed by a constant or `$key` (it takes a number written in the
-  script), and for keywords written in lower case. `INPUT FROM name` where
-  `name` is a `CONST` says it is a constant, and reading an unset
-  `@variable` suggests a stored one with a similar name.
-- **Clearer type-check messages.** A segment that needs a number and
-  receives text is told to `cast[cast_type="int"]` first; a plain string
-  where a path or web address is wanted is described as "may or may not
-  be that", with the `cast` that settles it, instead of reading like a
-  definite mismatch.
-- **Composer: `cast` is no longer called undeclared.** A component whose
-  types depend on a required parameter not yet set is shown as emitting
-  "depends on cast_type" instead of "does not declare its input or output
-  types"; `catalog.can_follow` gives the same note.
-- **Composer: Settings refuses a key that cannot be a `$name`** (one with a
-  space, say) with a message saying so, instead of blaming the file.
-- **Composer: the Python export forms say where each `$key` comes from**, as
-  the shell command already did.
-- **Docs:** ChatterLang's quoting rules (both quote kinds, a doubled quote
-  for a quote inside, no backslash escapes), that keywords are capitals,
-  that `LOOP` takes a literal number, and the `snippet` segment (whose
-  documentation now names its real parameter, `script_source`); that a
-  value from the environment is always text; the composer's Run feeds
-  plain text lines, and a key of your own is saved as text; the composer
-  help agrees with Settings about provider keys; `chatterlang_script`'s
-  standard-input example names a model; the pipe API decorator examples run
-  as written; a reference docstring example no longer uses `->` as an arrow.
-- **Fixed: a dictionary field named like a dict method is read as the
-  field.** `field`, `field_list` and the other field paths looked up an
-  attribute before the dictionary key, so a field called `items`, `keys` or
-  `values` gave the method's result instead of its value, and one called
-  `clear` emptied the item. A dictionary's own key now comes first;
-  attributes still serve objects, and dictionaries that lack the key.
-- **Fixed: `@segment` and `@source` without parentheses take the
-  function's parameters**, as the documentation says and as `@field_segment`
-  already did. `@segment def repeat(items, times=2)` used to accept only
-  `process_metadata`, so `repeat(times=3)` and `| repeat[times=3]` failed.
-  Functions with no parameters of their own are built as before.
-- **Composer: Export includes the module files from Settings.** A workflow
-  whose components come from a module named under Edit ▸ Settings ▸ Extra
-  modules ran in the composer but exported without it, so the shell command
-  and the Python files failed with "not found". Every export form now loads
-  the same modules Run and Serve use.
-- **Composer: a plain dictionary no longer marks `loadImage` as made for
-  it.** After a step that emits dictionaries of unknown values (CSV rows, a
-  source of your own) the component list showed `loadImage` in bold green,
-  because such a dictionary might be an `ImageResult`; it is now listed as
-  one of the segments that take the item. `catalog.can_follow` reports the
-  same.
-- **Reading a variable nothing was stored in says so.** `INPUT FROM @name`
-  before any pipeline ran `| @name` failed with `Error: 'name'`, blamed on
-  the next segment. It now names the variable and the fix, and is reported
-  as raised in the variable source. The error is still a `KeyError`.
-- **Clearer messages and help.** `as_function(single_out=True)` says what to
-  change when the pipeline emits other than one item;
-  `chatterlang_reference_browser --help` prints its usage instead of
-  starting the browser; `listFiles` documents that its patterns are its
-  input items, with ChatterLang and pipe API examples.
-- **Docs:** pointing `source="openai"` at a local OpenAI-compatible server
-  needs `OPENAI_API_KEY` set to a placeholder; the composer help no longer
-  lists `None` as a ChatterLang value; the composer page says exports carry
-  the module files; pointers to the deprecated workbench now lead to the
-  composer; a protocol example's output is corrected.
-- **Fixed: an embedding step with no provider or model configured now says
-  what to set.** `llmEmbed` (and the RAG and vector database segments built
-  on it) reported a missing provider as `Source 'None' is not supported`,
-  and a missing model only on the first item, as the Ollama client's own
-  validation error. Both are now a `ValueError` when the segment is built,
-  naming the parameter and the `default_embedding_model_source` /
-  `default_embedding_model_name` settings. model2vec, which has a default
-  model, is unchanged.
-- **The `rss` source warns when it cannot read the feed.** An HTTP error or
-  a document that is not a feed is logged as a warning instead of looking
-  like a feed with nothing new; `poll_interval_minutes=-1` (one poll, then
-  the run ends) is now described on the parameter.
-- **`ragToText`, `ragToBinaryAnswer` and `ragToScore` declare that they need
-  a dictionary or object item**, whatever `content_field` is, since they
-  keep what they retrieve on the item. Tools that read the declared types
-  (the composer, `catalog.can_follow`) now mark them as not fitting after a
-  step that emits plain text, which fails at run time.
-- **Composer fixes.** A step added by dragging it onto the canvas or by
-  double-clicking it in the component list brings the Selected step panel
-  to the front, as a click on a step does, so its form is showing (the
-  Recipes tab stayed in front). The *Ask your documents* recipe wraps the
-  typed question with `toDict` before `ragToText` (it failed on every
-  question), and the *News feed digest* recipe polls its feed once and
-  finishes instead of waiting ten minutes for the next poll.
-- **Docs:** the quickstart no longer says `serverag` needs the embedding
-  flags (it uses the ones the database records); the composer page says how
-  to install and start it at the top.
-- **Fixed: every request to `chatterlang_serve`, the workbench and the other
-  FastAPI apps failed in a fresh install** with `TypeError: get_logger()
-  takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI
-  installs, changed a call signature FastAPI still uses. talkpipe now
-  requires `opentelemetry-api<1.46` until a FastAPI release fixes the call.
-- **New: ChatterLang Composer, a desktop workflow builder**
-  (`chatterlang_composer`, code in `talkpipe.app.composer`). Sources and
-  segments are dragged onto a canvas and linked into pipelines; the
-  component list marks which segments fit after the selected step, from the
-  declared input and output types; a form edits parameters; forks, loops
-  and variables are drawn; Run and Serve work from the window; an existing
-  script can be pasted or imported. It needs PySide6, which only the new
-  **`composer` extra** installs: `pip install "talkpipe[composer]"`. It is
-  also part of `all`, so `pip install "talkpipe[all]"` now brings PySide6
-  (Qt, a few hundred megabytes); the container image lists the other extras
-  and stays without it.
-  Without it the command is present and says what to install. See
-  `docs/api-reference/chatterlang-composer.md`. It starts behind a splash
-  screen with the talkpipe logo (`--no-splash` skips it). The canvas has Tidy, zoom and
-  Fit buttons in its bottom right corner, and zooms from them, the View menu (Ctrl++, Ctrl+-, Ctrl+0), Ctrl with the wheel, or a
-  trackpad pinch. It is drawn in light colours
-  whatever the desktop's theme, so a dark desktop does not leave light text
-  on its light panels.
-- **Composer plugins.** A package can add to the composer through the
-  `talkpipe.composer.plugins` entry-point group: a callable that receives
-  the window's `Composer` (`talkpipe.app.composer.api`), which reads the
-  workflow (script, steps with their types and problems, what fits after a
-  step), edits it through the same checked, undoable paths as the window
-  (add, link, set parameters, remove, import a script), runs it and listens
-  for changes, and adds panels (`add_pane`, by default a tab beside the
-  Selected step panel, or a column of its own with `area="column"`) and
-  Plugins-menu entries. A plugin's panel is listed in the View menu and the
-  Plugins menu, to show again once closed. A failing plugin is listed under
-  Problems; `--no-plugins` or `TALKPIPE_COMPOSER_NO_PLUGINS=1` starts
-  without any.
-- **Strings that are file paths or web addresses can say so.** `PathStr`
-  and `UrlStr` (`talkpipe.pipe.signature`) are `Annotated[str, ...]`: the
-  values stay ordinary strings and no pipeline fails a check over them: a
-  plain string where a path or a web address is wanted is "possible", which
-  tools show as doubtful and the compiler does not report.
-  `cast[cast_type="path"]` (also `"url"`, `"link"`) says which kind a string
-  is. `listFiles`, the file readers,
-  `ExtractionResult.source`, `downloadURL` and an RSS entry's `link` use
-  them, so types read `path` and `url`, and `catalog.can_follow` points a
-  file reader at the field that is a path (`readcsv[field="source"]` after
-  `readFile`) instead of at the text. A segment that wants a path is no
-  longer pointed at prose when no field is one. `fileExistsFilter` and
-  `deleteFile` now declare the field they read.
-- **A parameter can name the configuration key that fills it in**:
-  `ConfiguredBy("default_model_name")` after the description in its
-  `Annotated[...]`. It shows as `configured_by` in `/api/reference` and in
-  the generated reference. A second argument gives the component's own
-  value for when the key is not set (`configured_default`). Every built-in
-  parameter that reads the configuration is marked: models and sources,
-  timeouts, e-mail, MongoDB, the RSS feed address, the download user agent.
-- **Segments declare the fields their parameters make them read**:
-  `print`, `log`, `hash`, `toDict`, `setAs`, `formatItem`, `concat`,
-  `longestStr`, `fillTemplate` (every `{field}` of the template),
-  `sendEmail`, `writeString`, `writePickle`, `mongoInsert`, `indexWhoosh`,
-  `addToLanceDB`, `makeVectorDatabase`, `llmVisionPrompt`, `debounce`,
-  `shingleText`, `lambdaFilter`, `makeLists`, `diagPrint`,
-  `distinctBloomFilter` and `appendRagSources`. A field that is not there
-  is a type mismatch where the segment would fail and only "possible"
-  where it carries on (`Requires(..., lenient=True)`). `also_reads` and
-  `need_each` (`talkpipe.pipe.signature`) declare such fields in one line.
-  As with every type mismatch, the default is a warning at compile time.
-- **`catalog.can_follow` tells a segment that asks for what arrives from
-  one that takes anything** (`Candidate.specific`), and lists the former
-  first.
-- **`catalog.can_precede(segment, **params)`** answers the other direction
-  of `can_follow`: the sources and segments whose items a segment can take.
-  A number or a record where a `Path` is wanted is now a definite mismatch
-  (it was "possible"); a `str` there is still only doubtful. A path or web
-  address found in a metadata field is no longer reported as doubtful.
-- **The composer's "Python function" export compiles the workflow's
-  ChatterLang script** (`pipeline = compile(SCRIPT)`) and makes `run` of it
-  with `as_function`, whatever the workflow's shape. "Python (pipe API)"
-  remains the form written with talkpipe's classes and `|`.
-- **A requirement can say the component converts its input**
-  (`need(..., converts=True)`, `field_io(..., converts=True)`): the type is
-  what the component is made for, and nothing else is a mismatch. The
-  `llmPrompt` family and `llmEmbed`, which call `str` on their item, now
-  declare `str` this way, so they count as made for text (bold green in the
-  composer after a step that emits text, and text-emitting components are
-  bold green before them) while still taking anything.
-- **The composer's component list can show what can come before a step**
-  ("What can come before" / "What can follow" above the list): select a
-  segment and the sources and segments that emit what it needs are marked,
-  and a double click puts one in front of it. With no step selected the
-  list is about the last step of the pipeline (the first, for what can
-  come before), and a double click adds there; it used to add an unlinked
-  step.
-- **The composer marks a step whose required parameters are not all set**:
-  a light red border, a red ! on its corner, and the names of the
-  parameters on the step. It was an amber outline, the same as a doubtful
-  type.
-- **The composer uses all of it.** The component list shows segments made
-  for the selected step's items in bold green, those that take anything in
-  pale green, and a file reader after a plain string in amber. A step's
-  form shows the configured value in
-  an empty field and says which parameters the settings already cover; the
-  parameters that point a step at its input are also filled in when a link
-  is made by hand.
-- **The composer has built-in help** (Help ▸ Composer Help, F1): fifteen
-  short pages, eight on the composer and seven on talkpipe itself (the
-  ideas, ChatterLang on one page, items and fields, the components worth
-  knowing, calling a workflow from Python, components of your own), with a
-  search box. Hovering over a parameter in the Selected step panel shows its
-  description, type and default, also for `field` and `set_as` where a
-  component does not document them. The Recipes tab is in front when the
-  composer opens (`Composer.add_pane(..., front=True)`).
-- **The composer comes with two plugins**, each a tab beside the Selected
-  step panel (`talkpipe.app.composer.builtin`, declared in the
-  `talkpipe.composer.plugins` entry points like any other plugin).
-  **Recipes** puts a starter workflow on the canvas in one undoable step.
-  **Export** shows the workflow as a ChatterLang script, pipe-API Python, a
-  Python function (the pipeline, then optionally `run`, made of it with
-  `as_function` with its `single_in` and `single_out` to choose, and an
-  example of calling it), a `chatterlang_script` command or a compose
-  service, to copy or save. `Composer.path()` gives the file the workflow
-  was opened from or saved to.
-- **The composer's Settings window shows and changes talkpipe's
-  configuration** (Edit ▸ Settings, the TalkPipe configuration page). It
-  lists `~/.talkpipe.toml`, the `TALKPIPE_*` environment variables and the
-  settings talkpipe documents, with what each is for and values to try, and
-  the `$key`s the open workflow reads. A value is saved to the file (only
-  that key's line is rewritten) or set as an environment variable for the
-  session, which the workflows the composer runs inherit.
-- **Deprecated: `chatterlang_workbench`.** It keeps working and is still
-  installed, but prints a deprecation notice on start (and raises a
-  `DeprecationWarning` from `main()`), gets no new features and will be
-  removed in a future release. Use `chatterlang_composer`.
-- **New: full-text search on SQLite FTS5.** `indexFTS` and `searchFTS`
-  (`talkpipe.search.sqlite_fts`) keep a full-text index in one SQLite file;
-  SQLite comes with Python, so nothing extra is installed. They take the
-  same parameters as `indexWhoosh` and `searchWhoosh`. Tutorial 1 now uses
-  them.
-- **Deprecated: `indexWhoosh` and `searchWhoosh`.** They stay supported and
-  maintained throughout the 1.x series; TalkPipe 2.0 removes them and the
-  `whoosh` dependency (Whoosh has had no release since 2016). They now give
-  a `FutureWarning` that says so and names the replacement. To move, rename
-  the segments, point `index_path` at a file (e.g. `./full_text_index.db`)
-  and index the documents again: a Whoosh index cannot be converted.
-- **Fixed: `--port` outside 0–65535 is rejected** by `chatterlang_serve`,
-  `serverag` and `chatterlang_workbench`, which now exit with
-  `invalid port 99999: must be between 0 and 65535`. The value used to wrap,
-  so the server printed one port and listened on another. `--port 0` still
-  lets the operating system pick a free port.
-- **Changed: a missing `--load-module` file stops `chatterlang_script` and
-  `chatterlang_workbench`** with `ERROR: Custom module file not found: …`
-  and exit status 1, as `chatterlang_serve` already did. It used to be a
-  warning, and the run then failed with a "segment not found" error that
-  hid it. `load_module_file()` itself is unchanged (missing files still
-  return `None` unless `fail_on_missing=True`), and so is a module listed
-  in the workbench's `TALKPIPE_workbench_load_modules` setting.
-- **Changed: a missing field names what is there.** `extract_property` (and
-  every segment that reads a `field`) now says
-  `Property 'format' not found in the input data of type 'dict'; available:
-  'name', 'text'` instead of printing a raw `<class 'dict'>`. The type is the
-  one the lookup failed in, so a dotted path reports the nested value, and
-  the message lists a dictionary's keys or a model's fields (up to 20) or a
-  list's index range. Code that matched the old text after `of type` needs
-  updating; the exception is still an `AttributeError` starting
-  `Property '<name>'`.
-- **Run-time errors name the segment that raised them.**
-  `chatterlang_script` now prints `Error: Stop argument for islice() must be
-  None or an integer: … (in segment 'firstN')`, and `chatterlang_serve` and
-  the workbench report the segment the same way. The pipeline runner
-  (pipelines, scripts, loops and fork branches) records the segment on the
-  exception: by its ChatterLang name in a compiled script, by its class name
-  in the pipe API. It is also added as an exception note, so tracebacks show
-  it. The exception's type and message are unchanged. New in
-  `talkpipe.pipe.core`: `raised_in(exc)` and `describe_error(exc)`, and the
-  `chatterlang_name` attribute the compiler sets on each source and segment.
-- **Fixed: every request to `chatterlang_serve`, the workbench and the other
-  FastAPI apps failed in a fresh install** with `TypeError: get_logger()
-  takes 1 positional argument`. opentelemetry-api 1.46.0, which FastAPI
-  installs, changed a call signature FastAPI still uses. talkpipe now
-  requires `opentelemetry-api<1.46` until a FastAPI release fixes the call.
-- **Fixed: the options of an inline `fork(...)` were parsed and then
-  ignored.** `fork([mode="round_robin"] a, b)` broadcast every item to every
-  branch whatever was written. `mode`, `max_queue_size` and `num_threads`
-  are now passed to the fork. A fork with no options broadcasts as before.
-  A script that wrote `mode="round_robin"` now gets round-robin, which is
-  what it asked for but not what it was getting; an invalid mode or size is
-  a compile error, and an unknown option name is ignored with a warning.
-  The options are now documented in the ChatterLang guide.
-
-### Added
-
-- **Declared input and output types.** Every source and segment can say what
-  it emits and what it requires, and every built-in now does. A signature is
-  computed from a component's class and parameters without constructing it
-  (`describe_io()` on a component, pipeline or compiled script;
-  `talkpipe.pipe.signature` for the type model). Decorated functions are
-  declared by their own item annotations; `@declare_io` covers classes and
-  outputs that depend on parameters such as `set_as`. A component that
-  declares nothing is unknown and behaves exactly as before. See
-  [Declared input and output types](docs/architecture/types.md).
-- **`field="<content>"`: the previous step's primary content, by name.** A
-  parameter that names a field of the incoming item can be given the marker
-  `"<content>"` (`CONTENT` in `talkpipe.pipe.signature`):
-  `readFile | llmPrompt[field="<content>"]` in ChatterLang,
-  `llmPrompt(field=CONTENT)` in the pipe API. It is replaced when the
-  pipeline is put together, never per item: by the primary content field of
-  the record the previous step is declared to emit, or by the whole item
-  after a step that emits plain values. When that cannot be decided (no
-  primary content field, a union that disagrees, an undeclared previous
-  step) the pipeline is not built: a `CompileError` of kind `"type"` or a
-  `PipeTypeError` that says why and asks for the field by name, in every
-  `type_check` mode. A segment still holding the marker when it is run on
-  its own fails the same way. `infer_script` types such a stage as if the
-  path had been written and reports it in `StageType.resolved`. Opt-in: a
-  segment with no `field` still receives the whole item. Only a parameter
-  the segment declares as a path is affected: anywhere else (a template, a
-  pattern, a segment that declares nothing, a source) the text `<content>`
-  is the plain value it always was, and the type check notes it with a
-  warning. A dictionary key spelled exactly `<content>` is read with
-  `field="_.<content>"`. See
-  [the content marker](docs/architecture/types.md#the-content-marker).
-- **Field roles.** Fields of the items TalkPipe emits are marked content or
-  metadata, with one primary content field (`Content()`, `Meta()`,
-  `Internal()` inside `Annotated`). The dictionaries emitted by `rss`,
-  `readEmail`, `shingleText` and `processDocuments` are described by
-  TypedDicts (`RssItem`, `EmailItem`, `ShingleDetail`, `DocumentChunk`); the
-  items themselves are unchanged.
-- **Type checking when a pipeline is put together.** The ChatterLang compiler
-  infers types through a whole script before constructing anything, and `|`
-  checks each link. A definite mismatch between declared components, such as
-  `set_as` on a plain string, is a `PipeTypeWarning` by default and the
-  pipeline is still built. The new `type_check` configuration value makes it
-  an error (`CompileError` of kind `"type"` with line and column;
-  `PipeTypeError` from `|`) or turns it off. The message says how to correct
-  a wrong declaration and how to turn the check off, from ChatterLang as
-  from `|`, and a `type_check` value that is not `warn`, `error` or `off` is
-  logged once instead of being ignored silently. The guide covers setting
-  the mode from Python, filtering the warning, and replacing the declaration
-  of a component you do not own.
-- **Parameter literals are checked too.** A quoted value that cannot be the
-  number or boolean its parameter is annotated as, such as `firstN[n="two"]`
-  or `llmPrompt[temperature="hot"]`, is reported by the same check at the
-  component's line and column (`firstN: parameter n expects int, but got
-  "two".`) instead of failing at run time with an unrelated message. It
-  follows `type_check` like any other mismatch and is deliberately narrow:
-  text that reads as a number, constants, `@variables`, `$keys`, lists and
-  parameters with any other annotation are left alone.
-- **`talkpipe.catalog`**: `signature_of`, `sources`, `segments` and
-  `can_follow`, which lists the segments that can be piped after an upstream
-  with the parameters that make each fit and what the pipeline would then
-  emit; `emitted_type` and `describe_candidates` give an upstream's type and
-  a candidate list as text.
-- The workbench `/api/reference` entries carry `input`, `output`,
-  `shape_params` and `declared`; `/api/lint` reports type mismatches at their
-  line and column; next-component suggestions are limited to segments that
-  can take the items at the cursor. The generated reference shows what each
-  component requires and emits.
-- `Signal`, `is_signal`, `create_signal` and `process_signals=` as the
-  documented names for in-stream control objects, beside `Metadata`,
-  `is_metadata`, `create_metadata` and `process_metadata=`, which are
-  unchanged. `process_signals=` is accepted by constructors, in ChatterLang
-  and as an argument to `@segment`, `@source` and `@field_segment`.
+- **Every source and segment can say what it emits and requires**, and every
+  built-in does. Decorated functions are declared by their annotations,
+  `@declare_io` covers the rest, and a component that declares nothing behaves
+  as before. `describe_io()` works on a component, a pipeline or a compiled
+  script. See [Declared input and output types](docs/architecture/types.md).
+- **`talkpipe.catalog`** answers what there is and what fits: `sources`,
+  `segments`, `signature_of`, `parameters_of`, `category_of`, `can_follow`,
+  `can_precede` and `describe_candidates`, for programs and agents that build
+  pipelines.
+- **`field="<content>"`** names the previous step's primary content, whatever
+  that field is called: `readFile | llmPrompt[field="<content>"]`.
+- **A component can declare more about itself:** `@declare_category` what it is
+  for, `@declare_check` how to test the service it relies on,
+  `@declare_interaction` that it asks or shows, `ConfiguredBy` the setting that
+  fills in a parameter, and `PathStr` and `UrlStr` a parameter that is a path
+  or an address.
+- **`Signal` and `process_signals=`** are the documented names for in-stream
+  control objects, beside `Metadata` and `process_metadata=`, which are
+  unchanged.
 - `TALKPIPE_CHECK_SIGNATURES=1` checks every emitted item against its
-  component's declaration, for test runs.
-- `talkpipe.chatterlang.parsers.parse_for_analysis` parses a script that is
-  going to be examined rather than run: a `$key` that is not configured on
-  this machine is kept as a `ConfigRef` placeholder instead of raising, and
-  type inference treats it as an unknown value. `talkpipe.catalog`
-  (`emitted_type`, `can_follow` on a script) uses it, and the workbench lint
-  now checks the rest of such a script as well as reporting the key.
-  `script_parser.parse` and compiling are unchanged and still raise.
-- Component parameters say whether they are required: `ParamSpec.required`
-  and a `required` key on each `/api/reference` parameter, true when the
-  parameter has no default and no decorator supplies one. The generated
-  reference marks such parameters `(required)`. An empty default alone never
-  said so, because a default of `""` and the `field` / `set_as` of a field
-  segment look the same.
+  component's declaration, for test runs. The reference browser, the generated
+  reference and `/api/reference` show what components require and emit, which
+  parameters are required, and defaults given in a decorator.
+
+### Deprecated
+
+- **`chatterlang_workbench`**, which `chatterlang_composer` replaces. It keeps
+  working, prints a notice on start and gets no new features.
+- **The `run_doc_examples` command**, removed in 2.0. Use
+  `python -m talkpipe.app.doc_examples`, which does the same.
+- **To become errors in 2.0:** a fractional `LOOP` count (`LOOP 2.7 TIMES`)
+  and an unknown option in an inline `fork([...] ...)`. In 2.0 a `TALKPIPE_*`
+  value written as a plain decimal number becomes a number instead of text.
 
 ### Fixed
 
-- The generated reference and `/api/reference` no longer list a segment's
-  input stream as one of its configuration parameters.
-- The component reference no longer lists `**kwargs` or `*args` as a
-  parameter (`fillNull`, `reduceTSNE`); a component that takes extra keyword
-  arguments says so with `accepts_extra` (`ComponentInfo`, `/api/reference`).
-  A parameter annotated `Annotated[T, "..."]` in a module with postponed
-  annotations is shown as `T` with its description instead of the raw
-  annotation text (`llmVisionPrompt`, `downloadImageURL`).
-- The `prompt` source logs a downstream error as one line (`Error while
-  processing prompt input: <message>`) instead of a full traceback after
-  every failed input. The traceback is still logged, at DEBUG
-  (`--logger_levels talkpipe.pipe.io:DEBUG`), and prompting continues as
-  before.
-- Importing the Whoosh search components under Python 3.12 or later no
-  longer prints `SyntaxWarning: invalid escape sequence` lines from the
-  whoosh package the first time it is loaded.
-- A ChatterLang syntax error names what was expected in words (`a segment
-  name`, `a quoted string`, `whitespace`) instead of by regular expression
-  (`[a-zA-Z][a-zA-Z0-9_]*`, `\s+`). The workbench's log line for a failed
-  lint gives the same located message, counted from one, rather than the
-  parser's zero-based position.
-- `chatterlang_script`, `chatterlang_serve` and `chatterlang_workbench` show
-  a type mismatch once, as the log line, instead of also printing the
-  `PipeTypeWarning` with a file path and source line. Library code still
-  gets both; `talkpipe.chatterlang.compiler.log_type_warnings_only()` does
-  the same for an application of your own.
-- **A fork now has a line and column in type inference**, like a source or
-  a segment, so a tool that maps types to script lines can place it.
+- **`LanceDBDocumentStore.update_document` no longer loses the document.**
+  Called without a vector, or with one of the wrong dimension, it deleted the
+  row and could not write it back. Leaving the vector out now keeps the stored
+  one, and a rejected update leaves the document as it was.
+- **`readEmail` gets past a message with an unknown character set**, which
+  ended the fetch and lost the messages after it.
+- `debounce` and `threaded` raise an error of the steps before them instead of
+  ending the stream early without a word.
+- `llmScore`, `llmBinaryAnswer`, `llmExtractTerms` and `llmPrompt` with an
+  `output_format` work with Ollama's cloud models, which ignore the schema
+  sent with the request.
+- `item` and dictionary keys are visible inside comprehensions, generator
+  expressions and nested lambdas in `lambda` and `lambdaFilter`.
+- `@segment` and `@source` without parentheses take the function's parameters,
+  and `super().__init__(process_signals=True)` works in a class.
+- `get_config(ignore_env=True)` no longer hides the environment from every
+  later `get_config()` in the process.
+- `--name=value` sets a configuration value as `--name value` does; it used to
+  be ignored.
+- `echo[delimiter=""]` emits the string whole; `fileExistsFilter` works on
+  objects such as those of `readFile`.
+- **What used to fail silently now says so:** `listFiles` when a pattern
+  matches nothing, `rss` when it cannot read the feed, `llmPrompt` and
+  `concat` when the field is missing, `distinctBloomFilter` when more different
+  items arrive than its `capacity`.
+- **Clearer messages:** the closest name for a misspelled component or
+  parameter, hints for common ChatterLang syntax errors, the variable or
+  constant a script reads wrongly, the way round a refused `lambda`
+  expression, and the extra that `talkpipe_precache_model2vec` needs.
+
+### Documentation and releases
+
+- New pages: [Why TalkPipe](docs/why-talkpipe.md), *From data to code* with
+  the Composer, *Reading, chunking and searching documents*, and *Declared
+  input and output types*. The search guide and Tutorial 1 use SQLite
+  full-text search.
+- RELEASING.md separates what is prepared before a tag exists from what a
+  person publishes, says where each kind of release may be tagged, and tries
+  the Composer with a model.
 
 ## 1.4.1 (2026-12-09)
 
