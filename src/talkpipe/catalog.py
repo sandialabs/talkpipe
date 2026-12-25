@@ -105,7 +105,12 @@ class ComponentSignature:
     words: str = ""
 
     def requires_text(self) -> str:
-        """What the component needs of its input, in words."""
+        """What the component needs of its input, in words.
+
+        ``"nothing"`` for a source, which takes no input.
+        """
+        if self.kind == "source":
+            return "nothing"
         parts = []
         for requirement in self.io.requires:
             if isinstance(requirement, Assigns):

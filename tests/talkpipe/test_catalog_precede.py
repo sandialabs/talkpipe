@@ -64,6 +64,12 @@ def test_only_a_registered_segment_has_something_before_it():
         catalog.can_precede("echo")  # a source
 
 
+def test_a_source_requires_nothing():
+    # a source takes no input; a segment with no requirement takes anything
+    assert catalog.signature_of("echo", "source").requires_text() == "nothing"
+    assert catalog.signature_of("print").requires_text() == "anything"
+
+
 def test_a_segment_that_converts_its_input_is_made_for_what_it_converts_to():
     # llmPrompt calls str() on its item: text is what it is for
     prompt = catalog.signature_of("llmPrompt")

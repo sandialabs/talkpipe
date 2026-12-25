@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A source's signature says it requires nothing.**
+  `catalog.signature_of(<source>).requires_text()` returned `anything`, the
+  text for a segment that takes any item. A source takes no input, and the
+  text is now `nothing`. Segments are unchanged.
 - **`makevectordatabase` takes several paths.** The command read one path or
   pattern and, since 1.5.0a7, warned about any further ones; given an
   unquoted pattern, which the shell turns into one argument per file, it
