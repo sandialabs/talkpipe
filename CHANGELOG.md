@@ -18,6 +18,14 @@
   application and server that asks for `all`. It is what it was in 1.4.1
   again; install `talkpipe[composer]`, or `talkpipe[all,composer]`, for
   `chatterlang_composer`.
+- **The parameter check also covers `int | float`.** A quoted value that
+  cannot be a number, such as `scale[multiplier="ten"]`, was not reported for
+  a parameter annotated `int | float`, and `scale` repeated the text instead
+  of multiplying. It is now reported like `firstN[n="two"]` (`scale:
+  parameter multiplier expects int or float, but got "ten".`). **Behavior
+  change:** such a script, which ran before, now logs a warning, and fails to
+  compile under `type_check=error`. Text that reads as a number is still left
+  alone.
 - **Fixed: the lines typed at `prompt` are one stream.** Each line used to go
   through the later steps as a run of its own, so `INPUT FROM prompt | firstN`
   never stopped, and counting, sorting or grouping saw one line at a time. Now

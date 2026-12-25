@@ -252,21 +252,24 @@ def _content_paths(
 
 
 @functools.cache
-def _simple_param_types(cls: Any) -> dict[str, type]:
+def _simple_param_types(cls: Any) -> dict[str, tuple[type, ...]]:
     """The parameters of ``cls`` annotated ``int``, ``float``, ``bool`` or
-    ``str``, alone or with ``| None``. Anything else is left out."""
+    ``str``, alone or with ``| None``, and those annotated as a number,
+    ``int | float``. Anything else is left out."""
     target = getattr(cls, "_original_func", None) or getattr(cls, "__init__", None)
     try:
         hints = typing.get_type_hints(target)
     except Exception:  # an annotation that cannot be evaluated here
         return {}
-    simple: dict[str, type] = {}
+    simple: dict[str, tuple[type, ...]] = {}
     for name, hint in hints.items():
         members = [hint]
         if typing.get_origin(hint) in (typing.Union, types.UnionType):
             members = [m for m in typing.get_args(hint) if m is not type(None)]
-        if len(members) == 1 and members[0] in (int, float, bool, str):
-            simple[name] = members[0]
+        if (len(members) == 1 and members[0] in (int, float, bool, str)) or set(
+            members
+        ) == {int, float}:
+            simple[name] = tuple(members)
     return simple
 
 
@@ -309,12 +312,13 @@ def _param_issues(
     found = []
     for key, value in raw.items():
         expected = declared.get(str(key))
-        if expected is None or _literal_fits(value, expected):
+        if expected is None or _literal_fits(value, expected[0]):
             continue
         found.append(
             TypeIssue(
                 "mismatch",
-                f"{name}: parameter {key} expects {expected.__name__}, "
+                f"{name}: parameter {key} expects "
+                f"{' or '.join(t.__name__ for t in expected)}, "
                 f'but got "{value}".',
                 name,
                 str(key),
