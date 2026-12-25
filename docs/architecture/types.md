@@ -317,7 +317,8 @@ Only a **definite** mismatch between two declared components is reported:
 - in ChatterLang, a quoted value that cannot be the number or boolean its
   parameter is declared as (`firstN[n="two"]`, `llmPrompt[temperature="hot"]`).
   Only parameters annotated `int`, `float`, `bool` or `str` (alone or with
-  `| None`) are looked at, and only literals written in the script: text that
+  `| None`), or as a number, `int | float`, are looked at
+  (`scale[multiplier="ten"]`), and only literals written in the script: text that
   reads as a number, a constant, a `@variable` and a `$key` are left alone.
 
 Anything uncertain is left alone: an unknown component on either side, a

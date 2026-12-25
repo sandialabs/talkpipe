@@ -60,6 +60,8 @@ def tc_typed(
     label: str = "",
     anything: Any = None,
     either: int | str = 0,
+    number: int | float = 1,
+    maybe_number: float | int | None = None,
 ) -> Iterable[Any]:
     yield from items
 
@@ -234,6 +236,14 @@ class TestParameterLiterals:
             ('count="two"', 'tcTyped: parameter count expects int, but got "two".'),
             ('ratio="hot"', 'tcTyped: parameter ratio expects float, but got "hot".'),
             ('flag="maybe"', 'tcTyped: parameter flag expects bool, but got "maybe".'),
+            (
+                'number="ten"',
+                'tcTyped: parameter number expects int or float, but got "ten".',
+            ),
+            (
+                'maybe_number="ten"',
+                'tcTyped: parameter maybe_number expects float or int, but got "ten".',
+            ),
         ],
     )
     def test_reported_in_each_mode(self, mode, params, said):
@@ -267,6 +277,9 @@ class TestParameterLiterals:
             "count=2.5, flag=1, label=5, label=true",
             # not simple annotations
             'anything="x", either="x"',
+            # a number, written as one or as text that reads as one
+            "number=2, maybe_number=0.5",
+            'number="2", maybe_number="0.5"',
             # not literals: a constant, a variable, a list, a configured value
             "count=N, ratio=@v, count=[1], count=$tc_count, ratio=$tc_ratio",
             # not a parameter at all is somebody else's finding
