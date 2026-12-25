@@ -187,7 +187,8 @@ class Composer(QObject):
 
         ``{"count", "items", "failed", "warned", "stale"}``: ``count`` is how
         many items left the step, ``items`` the first ``limit`` of them as
-        dictionaries (long texts are cut), ``failed`` the error that stopped
+        dictionaries (an item without fields as ``{"value": item}``; long texts
+        are cut), ``failed`` the error that stopped
         it ("" when none did), ``warned`` what it warned about, and ``stale``
         whether the workflow has changed up to this step since.
 
@@ -358,7 +359,8 @@ class Composer(QObject):
         :meth:`step_request` describes; talk around it, as in a model's
         answer, is left out. The user is shown the code and who wrote it
         (``author``), and decides. Raises ``WorkflowError`` saying why the
-        step was not added: the user declined, the name is taken, or the code
+        step was not added: the user declined, talkpipe has a step of that name
+        (one of the user's own can be replaced, if they agree), or the code
         does not load. It is not put on the canvas: use :meth:`add_step`.
         """
         return self.window.workbench.add_code(code, author, unseen=True)
@@ -368,12 +370,15 @@ class Composer(QObject):
         self.window.scene.set_workflow(Workflow(settings=self.window.workflow.settings))
 
     def tidy(self) -> None:
+        """Lay the steps out neatly."""
         self.window.scene.tidy()
 
     def undo(self) -> None:
+        """Take back the last change to the workflow."""
         self.window.undo()
 
     def redo(self) -> None:
+        """Make the change last taken back again."""
         self.window.redo()
 
     # -- running -----------------------------------------------------------
@@ -383,9 +388,11 @@ class Composer(QObject):
         self.window.run()
 
     def stop(self) -> None:
+        """End the run or the server of the tab in front."""
         self.window.stop()
 
     def is_running(self) -> bool:
+        """The workflow in front is being run or served."""
         return self.window.runner.is_running()
 
     def was_stopped(self) -> bool:
@@ -478,6 +485,7 @@ class Composer(QObject):
             dock.deleteLater()
 
     def panes(self) -> list[QDockWidget]:
+        """The panels plugins have added."""
         return list(self._panes)
 
     def add_action(

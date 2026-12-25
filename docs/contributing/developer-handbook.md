@@ -61,7 +61,7 @@ TalkPipe follows [semantic versioning](https://semver.org/). Releases are
 `vMAJOR.MINOR.PATCH` git tags (pre-releases `v1.2.0b1`, `v1.2.0rc1`); the
 package version is derived from the tag by `setuptools_scm`, so there is no
 version string to edit.
-How a release is cut — tagging, publishing, and fast-forwarding `main` — is
+How a release is cut — tagging, publishing, and advancing `stable` — is
 described in [`RELEASING.md`](../../RELEASING.md).
 
 - **PATCH** — bug fixes only; no new public names, no behavior changes a
@@ -92,7 +92,9 @@ they keep working, and anything that will go away is announced first:
   `talkpipe.pipe.core`, `talkpipe.pipe.basic` (a facade re-exporting
   `talkpipe.pipe.debug`, `.flow`, `.fields`, `.filters`, `.collect`,
   `.hashing`, and `.shell`, which are public too), `talkpipe.pipe.io`,
-  `talkpipe.search.*`, `talkpipe.pipelines.*`.
+  `talkpipe.search.*`, `talkpipe.pipelines.*`, `talkpipe.catalog`,
+  `talkpipe.pipe.signature`, `talkpipe.pipe.category`, `talkpipe.pipe.check`,
+  `talkpipe.pipe.interact`.
 - The extension-point base classes and their documented abstract methods:
   `AbstractSegment`, `AbstractSource`, `AbstractFieldSegment`,
   `AbstractLLMPromptAdapter`, `AbstractEmbeddingAdapter`, the
@@ -103,13 +105,15 @@ they keep working, and anything that will go away is announced first:
   names, and the shape of what it yields, as documented in the generated
   reference (`chatterlang_reference_generator`).
 - The `talkpipe.plugins`, `talkpipe.sources`, and `talkpipe.segments`
-  entry-point groups and the `initialize_plugin()` protocol.
+  entry-point groups and the `initialize_plugin()` protocol; for the Composer,
+  the `talkpipe.composer.plugins` and `talkpipe.composer.recipes` groups and
+  the documented members of `talkpipe.app.composer.api.Composer`.
 - The console scripts and their documented flags.
 - Configuration key names documented in this handbook and in
   [Configuration](../architecture/configuration.md).
 
-**Not covered.** Anything under `talkpipe.app.*` other than the console-script
-behavior (the FastAPI apps' internals, HTML, and helper functions), any name
+**Not covered.** Anything else under `talkpipe.app.*` than the console-script
+behavior and the Composer API (the FastAPI apps' internals, HTML, and helper functions), any name
 starting with `_`, test utilities, and the exact wording of log messages and
 exceptions. These may change in any release.
 
@@ -118,7 +122,9 @@ exceptions. These may change in any release.
 stays for at least one MINOR release; it is removed no earlier than the next
 MAJOR release. Currently deprecated: the misspelled aliases `addToLancDB` /
 `searchLancDB` (use `addToLanceDB` / `searchLanceDB`), the alias `fileToText`
-(use `readFile`), `AbstractEmbeddingAdapter.execute()` (use `execute_one()` /
+(use `readFile`), `indexWhoosh` / `searchWhoosh` (use `indexFTS` /
+`searchFTS`), the commands `chatterlang_workbench` (use `chatterlang_composer`)
+and `run_doc_examples` (use `python -m talkpipe.app.doc_examples`), `AbstractEmbeddingAdapter.execute()` (use `execute_one()` /
 `execute_batch()`), and the ChatterLang spelling that omits the `|` between an
 input source and the first segment (`INPUT FROM echo[data="1"] print`; write
 `INPUT FROM echo[data="1"] | print`) — all scheduled for removal in 2.0.

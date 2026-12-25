@@ -636,7 +636,8 @@ def FileExistsFilter(
     """
     Segment that filters out items where the file path doesn't exist.
 
-    Expects input items (dicts or objects) with a field containing a file path.
+    Expects input items (dicts or objects) with a field containing a file path;
+    for items that are paths themselves, set ``path_field="_"``.
     Only yields items where the file exists on the filesystem.
 
     This is useful for handling race conditions where files are deleted
@@ -647,7 +648,7 @@ def FileExistsFilter(
     """
     for item in items:
         path = data_manipulation.extract_property(
-            item, path_field, fail_on_missing=False
+            item, path_field, fail_on_missing=isinstance(item, str)
         )
         if path and os.path.exists(path):
             yield item

@@ -404,8 +404,7 @@ class Workbench:
         step = read_step(text)
         if not step.name:
             raise NotTaken(
-                f"{'The code' if unseen else called} does not define a step: "
-                f"{step.not_drawn}. If it is an "
+                f"{'The code' if unseen else called} does not define a step. If it is an "
                 "analysis someone made with Export…, it runs on its own: "
                 "double-click the file named after it in its folder.",
                 "Not a step",
@@ -431,16 +430,23 @@ class Workbench:
                 raise NotTaken("The user kept the step of that name they have.")
         if not window._may_load("step", [called], text if unseen else ""):
             raise NotTaken("The user chose not to add the step.")
+        before = file.read_bytes() if file.exists() else None
         if not self._write(step.name, text):
             raise NotTaken("The step's file could not be written.")
         window.reload_library()
         module = module_for(str(file))
         if module is not None and module.error:
+            error = module.error
+            if before is None:  # leave the folder as it was
+                file.unlink(missing_ok=True)
+            else:
+                file.write_bytes(before)
+            window.reload_library()
             raise NotTaken(
-                f"{title_of(step.name)} could not be loaded: {module.error}",
+                f"{title_of(step.name)} could not be loaded: {error}",
                 "It does not work yet",
                 "Give this message to whoever wrote it, or to your AI assistant, and "
-                "open the corrected version here: it takes this one's place.",
+                "open the corrected version here.",
             )
         return step.name
 
@@ -1684,38 +1690,55 @@ def request_text(wanted: str, columns: list[str], rows: list[dict[str, Any]]) ->
         ),
         "",
         "from collections.abc import Iterable, Iterator",
+        "from copy import copy",
         "from typing import Annotated, Any",
         "",
         "from talkpipe import register_segment, segment",
+        (
+            "from talkpipe.util.data_manipulation import "
+            "assign_property, extract_property"
+        ),
         "",
         "",
         f'@register_segment("{name}")',
         "@segment()",
         f"def {name}(",
         "    items: Iterable[Any],",
-        '    field: Annotated[str, "What this setting means"] = "",',
+        '    field: Annotated[str, "The field to read"],',
+        '    set_as: Annotated[str, "The field to put the result in"] = "result",',
         ") -> Iterator[Any]:",
         '    """One sentence saying what it does."""',
         "    for item in items:",
-        "        yield item",
+        "        value = extract_property(item, field, fail_on_missing=True)",
+        "        new = copy(item)",
+        "        assign_property(new, set_as, value)  # what you worked out from it",
+        "        yield new",
         "",
         "Rules:",
         (
-            "- Each item is a dict from field name to value. An empty value is "
-            "None. Do not change the item you are given; yield a new dict."
+            "- An item is a dict or an object with fields. Read and set fields with "
+            "extract_property and assign_property, as above, which work on both; "
+            "item[field] does not. An empty value is None. Do not change the item "
+            "you are given: yield a copy, or a new dict."
         ),
         (
             "- Everything that could differ next time is a parameter with a type, a "
             "default and a description. No file names or field names in the code."
         ),
         (
-            "- If a field is missing or holds the wrong kind of value, raise "
-            "ValueError saying which field and which value. Do not skip items silently."
+            "- extract_property raises an error for a missing field. If a field holds "
+            "the wrong kind of value, raise ValueError saying which field and which "
+            "value. Do not skip items silently."
         ),
         "- One step does one thing. If it needs two, write two segments.",
     ]
     if columns:
         said += ["", f"The items have these fields: {', '.join(columns)}"]
+    if columns == ["value"]:
+        said.append(
+            "If they are plain values, such as text, and not dicts, the item itself "
+            'is the value: yield {"value": item, set_as: ...}.'
+        )
     if numbers := numbers_as_text(rows):
         said.append(f"Numbers written as text: {', '.join(numbers)}")
     if rows:

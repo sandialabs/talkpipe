@@ -1105,6 +1105,14 @@ class AbstractSource(ABC, HasRuntimeComponent, Generic[U]):
         return _conforming(self, ans)
 
 
+def _keep_declarations(func: Callable[..., Any], component: type) -> None:
+    """Take over what was declared below ``@segment`` / ``@source``, on the
+    function, so that the order of the decorators does not matter."""
+    for name in ("__io__", "__category__", "__check__", "__interaction__"):
+        if name in vars(func):
+            setattr(component, name, vars(func)[name])
+
+
 @overload
 def source(func: Callable[[], Iterable[U]], /) -> type[AbstractSource[U]]: ...
 
@@ -1177,6 +1185,7 @@ def source(
         # Preserve original function's docstring and metadata
         FunctionSource.__doc__ = func.__doc__
         FunctionSource._original_func = func
+        _keep_declarations(func, FunctionSource)
         FunctionSource._data_param = None
         FunctionSource._decorator_kwargs = {}
         return FunctionSource
@@ -1224,6 +1233,7 @@ def source(
         # Preserve original function's docstring and metadata
         ParameterizedSource.__doc__ = func.__doc__
         ParameterizedSource._original_func = func
+        _keep_declarations(func, ParameterizedSource)
         ParameterizedSource._data_param = None
         ParameterizedSource._decorator_kwargs = dict(decorator_kwargs)
         return ParameterizedSource
@@ -1310,6 +1320,7 @@ def segment(
         # Preserve original function's docstring and metadata
         FunctionSegment.__doc__ = func.__doc__
         FunctionSegment._original_func = func
+        _keep_declarations(func, FunctionSegment)
         FunctionSegment._data_param = _first_parameter(func)
         FunctionSegment._decorator_kwargs = {}
         return FunctionSegment
@@ -1359,6 +1370,7 @@ def segment(
         # Preserve original function's docstring and metadata
         ParameterizedSegment.__doc__ = func.__doc__
         ParameterizedSegment._original_func = func
+        _keep_declarations(func, ParameterizedSegment)
         ParameterizedSegment._data_param = _first_parameter(func)
         ParameterizedSegment._decorator_kwargs = dict(decorator_kwargs)
         return ParameterizedSegment
@@ -1469,6 +1481,7 @@ def field_segment(
         # Preserve original function's docstring and metadata
         FieldSegment.__doc__ = func.__doc__
         FieldSegment._original_func = func
+        _keep_declarations(func, FieldSegment)
         FieldSegment._data_param = _first_parameter(func)
         FieldSegment._decorator_kwargs = dict(decorator_kwargs)
         FieldSegment._wrapper_defaults = {

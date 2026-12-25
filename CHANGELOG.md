@@ -52,6 +52,12 @@ documents and model answers come with it. Scripts and programs written for
   no replacement is given.
 - **`chatterlang_serve` shows talkpipe's warnings.** It set up no logging, so
   they were discarded.
+- **Ollama models are asked for JSON in the prompt too** when an answer has a
+  form: `llmScore`, `llmBinaryAnswer`, `llmExtractTerms` and `llmPrompt` with
+  an `output_format` add a paragraph with the schema to the system prompt.
+  Ollama's cloud models, which ignore the schema sent with the request, need
+  it. Other Ollama models see it as well, so scores and answers can differ
+  from 1.4.1; check any threshold you set.
 - **Field segments report `field` and `set_as` as `str | None`, default
   `None`**, in the reference and `/api/reference`, as class-based segments
   always did.
@@ -164,11 +170,9 @@ documents and model answers come with it. Scripts and programs written for
   one, and a rejected update leaves the document as it was.
 - **`readEmail` gets past a message with an unknown character set**, which
   ended the fetch and lost the messages after it.
-- `debounce` and `threaded` raise an error of the steps before them instead of
-  ending the stream early without a word.
-- `llmScore`, `llmBinaryAnswer`, `llmExtractTerms` and `llmPrompt` with an
-  `output_format` work with Ollama's cloud models, which ignore the schema
-  sent with the request.
+- `debounce` and `threaded` pass items on in a ChatterLang script, where they
+  gave none, and raise an error of the steps before them instead of ending the
+  stream early without a word.
 - `item` and dictionary keys are visible inside comprehensions, generator
   expressions and nested lambdas in `lambda` and `lambdaFilter`.
 - `@segment` and `@source` without parentheses take the function's parameters,

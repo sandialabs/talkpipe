@@ -49,7 +49,7 @@ TalkPipe is a Python toolkit for creating, testing, and deploying workflows that
 - When writing or updating pipeline examples in documentation, write examples with stand-alone code and 
     test the examples by running them. Prefer unindented \`\`\`python fences for easier extraction; see 
     [docs/architecture/documentation-formatting.md](docs/architecture/documentation-formatting.md).
-- When creating a new source or segment, add it to the talkpipe.sources or talkpipe.segments entry points in [pyproject.toml](pyproject.toml). Use the update-entry-points skill to generate and apply entry points automatically: `.venv/bin/python .cursor/skills/update-entry-points/scripts/update_entry_points.py`. See [docs/architecture/protocol.md](docs/architecture/protocol.md) for protocol conventions.
+- When creating a new source or segment, add it to the talkpipe.sources or talkpipe.segments entry points in [pyproject.toml](pyproject.toml). Use the update-entry-points skill to generate and apply entry points automatically: `.venv/bin/python .cursor/skills/update-entry-points/scripts/update_entry_points.py`, then `uv sync --all-extras`: a new name is not found until the package is installed again. See [docs/architecture/protocol.md](docs/architecture/protocol.md) for protocol conventions.
 - When writing documentation for segments or sources, do not document the parameters.
 - When writing new sources or segments, use Annotated in the parameter lists to explain the type and purpose of each parameter.
 - Every source and segment declares what it is for: `@declare_category("text", title="...", words="...")` under its `@register_...` line, with one of the categories in `talkpipe.pipe.category`. A test fails for a built-in without one.

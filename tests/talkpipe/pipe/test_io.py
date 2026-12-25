@@ -1069,3 +1069,11 @@ def test_echo_with_an_empty_delimiter_emits_the_whole_string():
     script = compiler.compile('INPUT FROM echo[data="a, b", delimiter=""]')
     assert list(script()) == ["a, b"]
     assert list(io.echo(data="a, b", delimiter=None)()) == ["a, b"]
+
+
+def test_file_exists_filter_on_plain_paths(tmp_path):
+    """A path has no field "path": an error, not an empty result."""
+    here = str(tmp_path)
+    assert list(io.FileExistsFilter(path_field="_")([here, "/no/such"])) == [here]
+    with pytest.raises(AttributeError, match="path"):
+        list(io.FileExistsFilter()([here]))

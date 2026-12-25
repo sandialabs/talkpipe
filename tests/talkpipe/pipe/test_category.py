@@ -15,6 +15,7 @@ from talkpipe.pipe.category import (
     heading_of,
 )
 from talkpipe.pipe.core import AbstractSegment, segment
+from talkpipe.pipe.signature import as_type, declare_io
 
 
 def _builtins():
@@ -100,3 +101,14 @@ def test_the_catalog_reports_it():
         "summarizeBy",
         "scale",
     }
+
+
+def test_declarations_below_the_decorator_count_too():
+    @segment()
+    @declare_category("text", title="Below")
+    @declare_io(emits=int)
+    def below(items):
+        yield from items
+
+    assert category_of(below).title == "Below"
+    assert str(below().describe_io().emits) == str(as_type(int))

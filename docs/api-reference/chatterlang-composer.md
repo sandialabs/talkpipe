@@ -792,10 +792,9 @@ Two plugins ship with the composer. Each is an ordinary plugin, declared
 in talkpipe's own entry points and reaching the window only through the
 `Composer` object (`talkpipe.app.composer.builtin`), so they are also worked
 examples.
-They are tabs beside the Selected step panel. **Recipes** is the one in
-front when the composer opens, as a place to begin; the Selected step panel
-comes to the front when you click a step on the canvas. Close one and it stays listed in the View menu and
-the Plugins menu.
+They are tabs beside the Selected step panel, which is in front when the
+composer opens and when you click a step on the canvas. Close one and it stays
+listed in the View menu and the Plugins menu.
 
 **Recipes** lists starter workflows. The first thirteen need no model, no
 service and no network, so they run as they are: filter and format numbers,

@@ -352,7 +352,7 @@ def greetings(count: int = 3) -> Iterator[str]:
 [project]
 name = "mytp"
 version = "0.1.0"
-dependencies = ["talkpipe"]
+dependencies = ["talkpipe>=1.5"]  # declare_category and declare_io need 1.5
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -379,6 +379,7 @@ When working inside the TalkPipe source checkout, after adding or renaming `@reg
 
 `python .cursor/skills/update-entry-points/scripts/update_entry_points.py`
 
+and then `uv sync --all-extras`, so that the installed package knows the new names
 (from the project root; see [protocol.md](protocol.md)). That keeps **`talkpipe.segments`** and **`talkpipe.sources`** aligned with decorators so installs and lazy loading resolve the right modules.
 
 ### `talkpipe.plugins` (optional)

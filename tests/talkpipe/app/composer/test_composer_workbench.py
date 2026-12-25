@@ -1230,6 +1230,15 @@ def test_a_plugin_adds_a_step_the_user_agreed_to(window, monkeypatch):
             SHOUT.replace("shout_it", "broken").replace("```python", "```python\n1/0"),
             "The agent",
         )
+    # a step that does not load leaves nothing behind
+    folder = settings.my_steps_folder()
+    assert [p.name for p in folder.glob("*.py")] == ["shout_it.py"]
+    with pytest.raises(WorkflowError, match="could not be loaded"):
+        composer.add_my_step(
+            SHOUT.replace("```python", "```python\nimport nosuchmod"), "The agent"
+        )
+    assert "nosuchmod" not in (folder / "shout_it.py").read_text()
+    assert composer.my_steps() == ["shout_it"]
 
     # the user is shown the code, and may say no
     shown = []
@@ -1268,3 +1277,19 @@ def test_a_request_goes_to_an_assistant_a_plugin_offers(strong):
     assert "Three of them" not in request  # not ticked
     after = by_name(strong, "keepWhere").id
     assert request == strong.composer.step_request("Convert ksi to MPa", after)
+
+
+def test_the_form_a_request_gives_runs_on_dicts_and_on_records(window, tmp_path):
+    """A step written to the letter of the request works on what steps emit."""
+    from talkpipe import compile
+
+    code = request_text("Zzz double it", ["a"], [])
+    code = code[code.index("from collections") : code.index("Rules:")]
+    assert window.composer.add_my_step(code, "The agent") == "zzz_double_it"
+    (tmp_path / "t.csv").write_text("a\nx\n")
+    step = 'zzz_double_it[field="a", set_as="b"]'
+    given = {"a": "x"}
+    assert list(compile(f"| {step}")([given])) == [{"a": "x", "b": "x"}]
+    assert given == {"a": "x"}
+    [record] = compile(f"| readcsv | {step}")([str(tmp_path / "t.csv")])
+    assert record.b == "x"

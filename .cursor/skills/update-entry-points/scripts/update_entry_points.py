@@ -116,6 +116,7 @@ def update_pyproject(
         print(
             f"Updated {pyproject_path} with {len(results['sources'])} sources and {len(results['segments'])} segments."
         )
+        print("Run `uv sync --all-extras` (or `pip install -e .`) so they are found.")
     else:
         print(
             "No changes needed; pyproject.toml already matches generated entry points."

@@ -769,7 +769,7 @@ TalkPipe is under active development. Current priorities:
 - **Developer Tools**: Better debugging, testing utilities, IDE plugins
 - **RAG & Search**: Advanced retrieval strategies, hybrid search, multi-modal embeddings
 
-We welcome contributions! Whether it's new components, bug fixes, documentation, or examples, please check our [GitHub repository](https://github.com/sandialabs/talkpipe) for contribution guidelines.
+We welcome contributions! Whether it's new components, bug fixes, documentation, or examples, start with the development environment below and the [developer handbook](docs/contributing/developer-handbook.md).
 
 ### Development environment
 
@@ -789,6 +789,8 @@ Local development uses [uv](https://docs.astral.sh/uv/) against the committed
 
 ```bash
 uv sync --all-extras
+uv run pytest                      # tests that need a model or a server are skipped
+uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
 **CI does not use the lockfile.** It installs with pip (`pip install -e

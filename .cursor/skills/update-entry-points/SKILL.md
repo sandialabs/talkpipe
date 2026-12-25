@@ -46,4 +46,4 @@ The script:
 If the script fails, you can:
 
 1. Run `chatterlang_generate_entry_points src/talkpipe --output /tmp/entry_points.toml`
-2. Open pyproject.toml and replace the entry point sections (from `[project.entry-points."talkpipe.sources"]` to end of file) with the contents of /tmp/entry_points.toml
+2. Open pyproject.toml and replace the entry point sections (from `[project.entry-points."talkpipe.sources"]` up to `[tool.bandit]`, which must stay) with the contents of /tmp/entry_points.toml
