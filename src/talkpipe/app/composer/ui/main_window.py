@@ -61,7 +61,7 @@ from talkpipe.app.composer.components import (
     FitStatus,
 )
 from talkpipe.app.composer.importer import add_script, script_in
-from talkpipe.app.composer.keep import python_name
+from talkpipe.app.composer.keep import step_name
 from talkpipe.app.composer.model import Kind, Loop, Node, Workflow, WorkflowError
 from talkpipe.app.composer.plugins import PluginInfo
 from talkpipe.app.composer.purposes import title_of
@@ -80,6 +80,7 @@ from talkpipe.app.composer.ui.dialogs import (
     RunConfigDialog,
     ServeSettingsDialog,
     SettingsDialog,
+    with_ending,
 )
 from talkpipe.app.composer.ui.environment import used_keys
 from talkpipe.app.composer.ui.help import HelpWindow
@@ -2205,9 +2206,7 @@ class MainWindow(QMainWindow):
         """Where the user chooses to save; a name typed without an extension
         gets ``default``'s. Empty when they cancel."""
         chosen, _ = QFileDialog.getSaveFileName(self, title, default, file_filter)
-        if chosen and "." not in Path(chosen).name:
-            chosen += Path(default).suffix
-        return chosen
+        return with_ending(self, chosen, Path(default).suffix)
 
     def save_as_dialog(self) -> None:
         chosen = self._save_path("Save workflow", "workflow.tpflow", FILE_FILTER)
@@ -2495,7 +2494,7 @@ class MainWindow(QMainWindow):
 
     def new_step_for(self, wanted: str) -> None:
         """Start the file of a step for what was searched for and not found."""
-        name = python_name(wanted) or "my_step"
+        name = step_name(wanted) or "my_step"
         folder = settings.my_steps_folder()
         target = folder / f"{name}.py"
         if name in self.workbench.taken_names():
@@ -2675,12 +2674,21 @@ class MainWindow(QMainWindow):
         if mode == "run" and not tab.runner.stopped:
             self.workbench.finished(tab, code)
         if tab.runner.stopped:  # asked for: its exit code is not a failure
+            if mode == "run":
+                self.workbench.was_stopped(tab)
             self._told("Server stopped" if mode == "serve" else "Run stopped", tab)
             if mode == "run":
                 self._append_output("\n[stopped]\n", tab)
             return
         what = "Server stopped" if mode == "serve" else "Run finished"
-        self._told(what if code == 0 else f"{what} with exit code {code}", tab)
+        if code != 0:
+            what = (
+                f"{what} with exit code"
+                if mode == "serve"
+                else "The run failed: exit code"
+            )
+            what = f"{what} {code}"
+        self._told(what, tab)
         if code != 0 and mode == "run":
             self._append_output(f"\n[exit code {code}]\n", tab)
         elif mode == "run" and not tab.printed and tab.cancelled:

@@ -126,6 +126,7 @@ class OllamaPromptAdapter(AbstractLLMPromptAdapter):
         options: Any = None,
     ) -> Any:
         ollama = self._require_dependency("ollama", "Ollama", "ollama")
+        import httpx  # the ollama package brings it
 
         server_url = resolve_ollama_server_url(self._server_url)
         # Always go through a Client (never the module-level default) so the
@@ -135,6 +136,12 @@ class OllamaPromptAdapter(AbstractLLMPromptAdapter):
             return client.chat(
                 model, messages=messages, format=format_schema, options=options
             )
+        except httpx.TimeoutException as exc:
+            # its own words are "timed out"
+            raise type(exc)(
+                f"The model '{model}' did not answer within {self._timeout:g} seconds. "
+                "The setting llm_timeout says how long to wait."
+            ) from exc
         except ConnectionError as exc:
             raise ollama_connection_error(server_url, exc) from exc
         except ollama.ResponseError as exc:

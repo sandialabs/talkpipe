@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from importlib.util import find_spec
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -21,6 +22,19 @@ from talkpipe.app.composer.ui.model_choices import MODEL_LISTS
 
 _ROLE = Qt.ItemDataRole.UserRole
 _KIND = "completion"
+#: The packages by which talkpipe reaches a provider; its extras are called the same.
+_PROVIDERS = {"ollama": "Ollama", "openai": "OpenAI", "anthropic": "Anthropic"}
+
+
+def lacking() -> str:
+    """Which providers this installation cannot reach, whatever the settings say."""
+    names = [name for name in _PROVIDERS if find_spec(name) is None]
+    if not names:
+        return ""
+    return (
+        f" This talkpipe lacks the package for {', '.join(_PROVIDERS[n] for n in names)}"
+        f': pip install "talkpipe[{",".join(names)}]" adds it.'
+    )
 
 
 class ChooseModel(QDialog):
@@ -88,7 +102,7 @@ class ChooseModel(QDialog):
                 "No model answered. To run one on this computer, install Ollama from "
                 "ollama.com and get a model with it (ollama pull llama3.2), then look "
                 "again. For a model on another computer or from a company, give its "
-                f"address or key in Edit ▸ Settings.{why}"
+                f"address or key in Edit ▸ Settings.{lacking()}{why}"
             )
             return
         for source, model in found:

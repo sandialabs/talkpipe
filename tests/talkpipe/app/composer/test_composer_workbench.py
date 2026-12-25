@@ -28,6 +28,7 @@ from talkpipe.app.composer.ui import workbench
 from talkpipe.app.composer.ui.main_window import MainWindow
 from talkpipe.app.composer.ui.start import OpenTable
 from talkpipe.app.composer.ui.workbench import request_text
+from talkpipe.util.config import reset_config
 
 FILE = "Machine 7\n\nheat,y\nA,872\nB,1105\nB,\nB,998\n"
 
@@ -72,6 +73,10 @@ def shown(window):
 
 def by_name(window, name):
     return next(n for n in window.workflow.nodes.values() if n.name == name)
+
+
+def card(window, name):
+    return window.scene.items_by_id[by_name(window, name).id]
 
 
 def rows_at(window, name):
@@ -1293,3 +1298,84 @@ def test_the_form_a_request_gives_runs_on_dicts_and_on_records(window, tmp_path)
     assert given == {"a": "x"}
     [record] = compile(f"| readcsv | {step}")([str(tmp_path / "t.csv")])
     assert record.b == "x"
+
+
+def test_a_name_with_letters_scripts_do_not_know(window):
+    from talkpipe.app.composer.keep import python_name, step_name
+
+    assert python_name("Streckgrenze Übersicht (MPa)") == "streckgrenze_uebersicht_mpa"
+    assert python_name("Größe") == "groesse"
+    assert python_name("résumé") == "resume"
+    assert python_name("名前") == ""
+    assert step_name("Statistics") == "statistics_step"
+    with pytest.raises(WorkflowError, match="Python has a module"):
+        window.composer.add_my_step(SHOUT.replace("shout_it", "statistics"), "me")
+
+
+def test_a_name_typed_without_ending_does_not_replace_a_file(
+    window, tmp_path, monkeypatch
+):
+    from talkpipe.app.composer.ui.dialogs import with_ending
+
+    (tmp_path / "a.csv").write_text("mine")
+    answers = [QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes]
+    monkeypatch.setattr(QMessageBox, "question", lambda *_a: answers.pop(0))
+    typed = str(tmp_path / "a")
+    assert with_ending(window, typed, ".csv") == ""
+    assert with_ending(window, typed, ".csv") == f"{typed}.csv"
+    assert with_ending(window, f"{typed}.csv", ".csv") == f"{typed}.csv"  # asked there
+    assert with_ending(window, str(tmp_path / "new"), ".csv").endswith("new.csv")
+    assert not answers
+
+
+def test_a_table_on_another_sheet_is_found(window, tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    book.active.title = "Info"
+    book.active.append(["Lab 3"])
+    page = book.create_sheet("HV10")
+    for line in (["heat", "HV"], ["A", 210], ["B", 220]):
+        page.append(line)
+    book.save(tmp_path / "h.xlsx")
+    dialog = OpenTable(str(tmp_path / "h.xlsx"), window)
+    assert dialog.settings() == {"sheet": "HV10"}
+    assert [r["HV"] for r in dialog.rows] == [210, 220]
+    dialog.sheets.setCurrentIndex(0)
+    assert not dialog.use.isEnabled()
+    assert dialog.settings() == {}
+
+
+def test_units_above_numbers_with_a_decimal_comma(window, tmp_path):
+    (tmp_path / "g.csv").write_text("heat;Rm\n;MPa\nA;512,4\nB;530,1\n")
+    dialog = OpenTable(str(tmp_path / "g.csv"), window)
+    assert dialog.settings() == {"skip": 1}
+    assert len(dialog.rows) == 2
+
+
+def test_a_stopped_run_does_not_look_finished(strong):
+    bench = strong.workbench.bench()
+    assert "then stopped" not in card(strong, "keepWhere").rows
+    strong.workbench.was_stopped(strong.tab)
+    assert card(strong, "keepWhere").rows.endswith("then stopped")
+    assert "the run was stopped" in strong.workbench.pane.step.text()
+    last = by_name(strong, "keepWhere").id
+    assert bench.rows[last].partial
+    assert not strong.workbench.banner.isVisibleTo(strong)
+
+
+def test_exported_code_names_the_model_the_settings_give(window, monkeypatch):
+    monkeypatch.setenv("TALKPIPE_default_model_name", "llama3.2")
+    monkeypatch.setenv("TALKPIPE_default_model_source", "ollama")
+    reset_config()
+    try:
+        window.import_script('| classify[field="text", labels="a,b"]')
+        pane = export.ExportPane(window.composer)
+        pane.refresh()
+        assert 'model="llama3.2"' in pane.code
+        assert 'source="ollama"' in pane.code
+        assert "llama3.2" in pane.what_for.text()
+        [node] = window.workflow.nodes.values()
+        assert "model" not in node.params  # only what is exported
+    finally:
+        monkeypatch.undo()
+        reset_config()

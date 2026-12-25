@@ -49,7 +49,7 @@ glob and the command fails with "no matches found" before pip runs.
 | `pypdf` | `pypdf` for PDF text extraction |
 | `excel` | `openpyxl` for reading Excel files |
 | `all` | All of the above, plus `Pillow` for images |
-| `composer` | `PySide6` for the drag-and-drop ChatterLang Composer; not part of `all`, as it is a few hundred megabytes |
+| `composer` | `PySide6` for the drag-and-drop ChatterLang Composer, with `ollama`, `pypdf` and `excel`; not part of `all`, as it is a few hundred megabytes |
 
 ### Just trying it out? Install the commands with uv
 

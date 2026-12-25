@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 
 from talkpipe.app.composer import __version__, settings
 from talkpipe.app.composer.items import Row
-from talkpipe.app.composer.keep import python_name
+from talkpipe.app.composer.keep import python_name, step_name
 from talkpipe.app.composer.model import Workflow
 from talkpipe.app.composer.pipe_form import files_beside
 from talkpipe.app.composer.purposes import title_of
@@ -384,7 +384,7 @@ class UseDialog(QDialog):
         )
         path = (self.folder or self._folder()) / f"{name}.py"
         given = f" your_{what} -o result.csv" if self.analysis.start == "file" else ""
-        command = f'python "{path}"{given}'
+        command = f'"{sys.executable}" "{path}"{given}'
         if self.analysis.start == "own":  # it may name its data from here
             command = f'cd "{Path.cwd()}" && {command}'
         return code, command
@@ -392,7 +392,7 @@ class UseDialog(QDialog):
     # -- what is asked for -------------------------------------------------
 
     def step_name(self) -> str:
-        return python_name(self.name.text())
+        return step_name(self.name.text())
 
     def _folder(self) -> Path:
         return new_folder(self._parent, self.step_name() or "my_analysis")

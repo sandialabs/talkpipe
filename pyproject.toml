@@ -131,8 +131,8 @@ excel = [
 composer = [
     "PySide6>=6.8,<6.12; python_version < '3.12'",
     "PySide6>=6.8; python_version >= '3.12'",
-    # opening an Excel file is one of the first things it offers
-    "talkpipe[excel]",
+    # what its start page offers: Excel files, PDFs, a model on this computer
+    "talkpipe[excel,pypdf,ollama]",
 ]
 all = [
     'talkpipe[openai,ollama,anthropic,pypdf,pillow,model2vec,excel]'

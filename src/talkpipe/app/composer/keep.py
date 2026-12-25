@@ -26,7 +26,9 @@ import ast
 import json
 import keyword
 import re
+import sys
 import tokenize
+import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from importlib import import_module
@@ -76,9 +78,25 @@ class KeptStep:
     not_drawn: str = ""
 
 
+_LETTERS = str.maketrans(
+    {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "æ": "ae", "ø": "oe", "ł": "l"}
+)
+
+
+def step_name(text: str) -> str:
+    """``text`` as the name of a step and its file. A file called like one of
+    Python's own modules would be loaded in its place."""
+    name = python_name(text)
+    return f"{name}_step" if name in sys.stdlib_module_names else name
+
+
 def python_name(text: str) -> str:
-    """``text`` as a Python name: "Strong specimens" → ``strong_specimens``."""
-    name = re.sub(r"\W+", "_", text.strip()).strip("_").lower()
+    """``text`` as a Python name: "Strong specimens" → ``strong_specimens``.
+    ChatterLang names have the letters a to z only: "Übersicht" → ``uebersicht``."""
+    plain = unicodedata.normalize("NFC", text).lower().translate(_LETTERS)
+    plain = unicodedata.normalize("NFKD", plain)
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    name = re.sub(r"[^a-z0-9_]+", "_", plain).strip("_")
     if not name:
         return ""
     if name[0].isdigit() or keyword.iskeyword(name):

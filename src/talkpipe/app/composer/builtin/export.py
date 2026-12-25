@@ -49,7 +49,7 @@ from talkpipe.app.composer.pipe_form import (
 )
 from talkpipe.app.composer.script import Reference, _writable, workflow_script
 from talkpipe.app.composer.ui.using import UseDialog
-from talkpipe.app.composer.use import FILE_SOURCES
+from talkpipe.app.composer.use import FILE_SOURCES, with_models
 
 SCRIPT = "ChatterLang script"
 PYTHON = "Python (pipe API)"
@@ -678,8 +678,22 @@ class ExportPane(QWidget):
         modules = self.composer.window.workbench.modules_to_run()
         if modules:
             workflow.settings["modules"] = modules
+        # the settings of this computer stay behind, so the model is written in
+        asks = self.composer.window.workbench.model_steps()
+        for node in with_models(workflow.nodes.values(), asks):
+            workflow.nodes[node.id] = node
+        models = list(
+            dict.fromkeys(
+                str(workflow.nodes[i].params.get("model") or "") for i in asks
+            )
+        )
         form = self.form()
         about = ABOUT[form]
+        if form != FOLDER and any(models):
+            about += (
+                f" It asks <b>{html.escape(', '.join(filter(None, models)))}</b>, "
+                "which it must be able to reach where it runs."
+            )
         if form == FUNCTION and (reads := _file_read(workflow)):
             about += (
                 f" It always reads {Path(reads).name}; for one that takes other files "
@@ -730,7 +744,8 @@ class ExportPane(QWidget):
             "The function takes one item instead of a list of items "
             "(as_function's single_in)"
             if takes_input(workflow)
-            else "This workflow opens its own data, so the function is given nothing."
+            else "This workflow opens its own data, so the function is given nothing. "
+            "For a function that is given items, delete the first step."
         )
         there = bool(workflow.nodes or workflow.loops)
         self.copy_button.setEnabled(there)

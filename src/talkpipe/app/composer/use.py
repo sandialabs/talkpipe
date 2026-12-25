@@ -456,6 +456,12 @@ def page_text(
                 ),
                 "",
             ]
+    # the composer extra brings Ollama's package, but not the others'
+    providers = [
+        name
+        for name in ("openai", "anthropic")
+        if any(model.endswith(f"({name})") for model in analysis.models)
+    ]
     said += [
         "## How to use it",
         "",
@@ -465,7 +471,7 @@ def page_text(
         ),
         "",
         "```",
-        f'pip install {early}"talkpipe[composer]"',
+        f'pip install {early}"talkpipe[{",".join(["composer", *providers])}]"',
         "```",
         "",
     ]

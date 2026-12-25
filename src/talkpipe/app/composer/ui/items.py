@@ -34,6 +34,7 @@ from talkpipe.app.composer.items import (
     numbers_as_text,
     some_not_numbers,
 )
+from talkpipe.app.composer.ui.dialogs import with_ending
 from talkpipe.app.composer.ui.items_table import ItemsTable
 from talkpipe.app.items_app import write_rows
 from talkpipe.pipe.values import is_blank, is_number
@@ -153,9 +154,9 @@ class ItemsPane(QWidget):
         path, _ = QFileDialog.getSaveFileName(
             self, "Save the items", "items.csv", "CSV (*.csv)"
         )
-        if path:
+        if path := with_ending(self, path, ".csv"):
             try:
-                self.save_to(path if Path(path).suffix else f"{path}.csv")
+                self.save_to(path)
             except OSError as e:
                 QMessageBox.warning(self, "Could not save", str(e))
 
@@ -167,6 +168,8 @@ class ItemsPane(QWidget):
         with open(path, "w", newline="", encoding="utf-8") as f:
             write_rows(rows, f)
         said = f"Saved {how_many(len(rows))} in {Path(path).name}."
+        if self._on_show.partial:
+            said += " The run was stopped, so they may not be all there are."
         if len(rows) < self._on_show.count:
             said += (
                 f" There are {self._on_show.count:,}, and only the first are kept to "
@@ -227,6 +230,11 @@ class ItemsPane(QWidget):
             text += f' <span style="color:#6b7280">· {sample}</span>'
         if came_out is not None and came_out.stale:
             text += ' <span style="color:#6b7280">· from before your last change</span>'
+        elif came_out is not None and came_out.partial:
+            text += (
+                ' <span style="color:#b91c1c">· the run was stopped: there may be '
+                "more</span>"
+            )
         self.step.setText(text)
         old = came_in.columns if came_in is not None else None
         now = came_out.columns if came_out is not None else []
@@ -262,7 +270,8 @@ class ItemsPane(QWidget):
         self.pages.setCurrentWidget(table)
         self._on_show = shown
         self.save.setVisible(True)
-        if came_out is None or not came_out.failed:
+        # of a part of the items, "every" and "none" would be wrong
+        if came_out is None or not (came_out.failed or came_out.partial):
             self._look_for_trouble(shown, came_in)
             self._add_to_note(shown, came_in)
 
@@ -405,7 +414,7 @@ class ItemsPane(QWidget):
                     return
                 self._warn(
                     f"'{name}' is nearly all numbers, but {how_many(len(odd))} "
-                    f"hold something else, such as '{odd[0][:40]}', so the whole "
+                    f"{'holds' if len(odd) == 1 else 'hold'} something else, such as '{odd[0][:40]}', so the whole "
                     "field stayed text."
                 )
                 return

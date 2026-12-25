@@ -11,7 +11,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from talkpipe.pipe.values import is_blank, is_number, result_columns, to_number
+from talkpipe.pipe.values import (
+    has_comma,
+    is_blank,
+    is_number,
+    result_columns,
+    to_number,
+)
 
 Row = dict[str, Any]
 
@@ -31,6 +37,8 @@ class StepItems:
     warned: list[str] = field(default_factory=list)
     #: The workflow has changed before this step since.
     stale: bool = False
+    #: The run was stopped, so more items may have been to come.
+    partial: bool = False
     _read: tuple[int, list[Row]] = field(default=(-1, []), repr=False)
 
     def take(self, report: dict[str, Any]) -> None:
@@ -80,7 +88,7 @@ def some_not_numbers(rows: Sequence[Row], column: str) -> list[str]:
     texts = [v for v in full if isinstance(v, str)]
     if not all(isinstance(v, str) or is_number(v) for v in full):
         return []
-    odd = [v for v in texts if to_number(v) is None]
+    odd = [v for v in texts if to_number(v) is None and not has_comma(v)]
     return odd if texts and len(odd) * 2 < len(full) else []
 
 

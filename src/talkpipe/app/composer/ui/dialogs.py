@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QTableWidget,
@@ -68,6 +69,24 @@ def _button(text: str, slot: Callable[[], object]) -> QPushButton:
 def _non_empty(values: dict[str, Any]) -> dict[str, Any]:
     """``values`` without the empty ones."""
     return {key: value for key, value in values.items() if value}
+
+
+def with_ending(parent: QWidget, chosen: str, ending: str) -> str:
+    """The path chosen in a Save window, with ``ending`` when the name typed
+    has none. The window asked about the name as typed, so this asks before a
+    file of the whole name is replaced. Empty when the user cancels."""
+    if not chosen or "." in Path(chosen).name:
+        return chosen
+    whole = chosen + ending
+    if Path(whole).exists():
+        answer = QMessageBox.question(
+            parent,
+            "Replace it?",
+            f"{Path(whole).name} already exists. Do you want to replace it?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return ""
+    return whole
 
 
 class ModuleList(QWidget):

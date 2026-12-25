@@ -13,6 +13,7 @@ import html
 import json
 import pickle  # nosec B403 - items written for this window's own runs
 import shutil
+import sys
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -52,9 +53,9 @@ from talkpipe.app.composer.keep import (
     CannotKeep,
     KeptStep,
     Setting,
-    python_name,
     read_step,
     settings_offered,
+    step_name,
     steps_to_keep,
     uses_of,
     whole_line,
@@ -409,6 +410,13 @@ class Workbench:
                 "double-click the file named after it in its folder.",
                 "Not a step",
             )
+        if step.name in sys.stdlib_module_names:
+            raise NotTaken(
+                f"A step cannot be called {step.name}: Python has a module of that "
+                "name, which its file would hide. Rename it, in its register_segment "
+                "line and after def.",
+                "Not a name for a step",
+            )
         folder = settings.my_steps_folder()
         file = folder / f"{step.name}.py"
         if step.name in self.taken_names() - {p.stem for p in folder.glob("*.py")}:
@@ -676,6 +684,8 @@ class Workbench:
         before = self.bench().rows.get(workflow.feeder_of(node_id) or "")
         if before is None or before.failed or before.stale:
             return "The steps before it have not run as they are now."
+        if before.partial:
+            return "The steps before it were stopped before the end."
         return before.not_kept
 
     def run_from_selected(self) -> None:
@@ -715,6 +725,15 @@ class Workbench:
             window.scene.select(end if end in bench.rows else list(bench.rows)[-1])
         window.refresh()
 
+    def was_stopped(self, tab: Tab) -> None:
+        """The user stopped a run: what came out may not be all."""
+        bench = self.bench(tab)
+        for node_id in bench.ran:
+            if node_id in bench.rows:
+                bench.rows[node_id].partial = True
+        if tab is self.window.tab:
+            self.refresh()
+
     def answered(self, node_id: str) -> bool:
         """The step passed something on in the last run, as it is now: what it
         relies on is there."""
@@ -740,6 +759,8 @@ class Workbench:
                 if rows is None
                 else "stopped"
                 if rows.failed
+                else f"{how_many(rows.count)}, then stopped"
+                if rows.partial
                 else how_many(rows.count),
                 rows is not None and rows.stale,
                 item.node.name in window.my_steps,
@@ -1371,12 +1392,14 @@ class Workbench:
         ]
         ids = [n.id for n in steps]
         done = [bench.rows[i] for i in ids if i in bench.rows]
-        fresh = len(done) == len(ids) and not any(r.stale or r.failed for r in done)
+        fresh = len(done) == len(ids) and not any(
+            r.stale or r.failed or r.partial for r in done
+        )
         exported = window.workflow.settings.get("export") or {}
         last = bench.rows.get(window.workflow.chains()[0][-1].id) if ids else None
         same = exported.get("mark") == self.mark()
         if (
-            not ids
+            len(ids) < 2  # data that is only opened is no analysis yet
             or not fresh
             or (last is not None and not last.count)
             or window.tab.mode
@@ -1680,7 +1703,7 @@ def one_each_name(settings_: list[Setting]) -> list[Setting]:
 
 def request_text(wanted: str, columns: list[str], rows: list[dict[str, Any]]) -> str:
     """What to ask an AI assistant, so that what comes back fits talkpipe."""
-    name = python_name(wanted)[:40].strip("_") or "my_step"
+    name = step_name(wanted[:40]) or "my_step"
     said = [
         f"Write a talkpipe segment that does this: {wanted.strip() or '…'}",
         "",

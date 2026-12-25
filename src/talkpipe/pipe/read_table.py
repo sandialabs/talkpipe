@@ -22,7 +22,7 @@ from talkpipe.chatterlang.registry import register_source
 from talkpipe.pipe.category import declare_category
 from talkpipe.pipe.core import source
 from talkpipe.pipe.signature import PathStr
-from talkpipe.pipe.values import Row, is_blank, to_number
+from talkpipe.pipe.values import Row, has_comma, is_blank, to_number
 
 logger = logging.getLogger(__name__)
 
@@ -41,17 +41,33 @@ def _decoded(path: Path) -> str:
         return data.decode("cp1252", "replace")  # what Windows programs write
 
 
+def _workbook(path: Path) -> Any:
+    try:
+        from openpyxl import load_workbook
+    except ImportError:
+        raise ImportError(
+            f"Reading {path.name} needs the openpyxl package: pip install "
+            '"talkpipe[excel]". Or save the sheet as CSV.'
+        ) from None
+    return load_workbook(path, read_only=True, data_only=True)
+
+
+def sheets_in(path: str | Path) -> list[str]:
+    """The names of an Excel file's sheets; none for any other file."""
+    file = Path(path).expanduser()
+    if file.suffix.lower() != ".xlsx":
+        return []
+    book = _workbook(file)
+    try:
+        return [page.title for page in book.worksheets]
+    finally:
+        book.close()
+
+
 def _grid(path: Path, sheet: str = "") -> list[list[Any]]:
     """The cells of a CSV, TSV or Excel file, line by line."""
     if path.suffix.lower() == ".xlsx":
-        try:
-            from openpyxl import load_workbook
-        except ImportError:
-            raise ImportError(
-                f"Reading {path.name} needs the openpyxl package: pip install "
-                '"talkpipe[excel]". Or save the sheet as CSV.'
-            ) from None
-        book = load_workbook(path, read_only=True, data_only=True)
+        book = _workbook(path)
         try:
             if sheet and sheet not in book.sheetnames:
                 raise ValueError(
@@ -183,9 +199,15 @@ def units_under(path: str | Path, header_row: int | str = 1, sheet: str = "") ->
         return False
     first, second = grid[at], grid[at + 1]
     texts = [i for i, c in enumerate(first) if not is_blank(c)]
-    if not texts or any(to_number(first[i]) is not None for i in texts):
+    if not texts or any(
+        to_number(first[i]) is not None or has_comma(first[i]) for i in texts
+    ):
         return False
-    return any(i < len(second) and to_number(second[i]) is not None for i in texts)
+    # a number with a decimal comma is one too here
+    return any(
+        i < len(second) and (to_number(second[i]) is not None or has_comma(second[i]))
+        for i in texts
+    )
 
 
 def _header(cells: Sequence[Any], width: int) -> list[str]:

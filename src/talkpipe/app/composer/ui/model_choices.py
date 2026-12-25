@@ -84,6 +84,13 @@ class ModelLists(QObject):
             # one source: say why it failed. Every source: list those that answer
             models = list_models(source or None, kind, fail_on_error=bool(source))
             found = sorted((m["source"], m["model"]) for m in models)
+            if (
+                not source
+                and kind == "completion"
+                and {s for s, _ in found} <= {"eliza"}
+            ):
+                # none answered: say what the usual one on this computer said
+                list_models("ollama", kind, fail_on_error=True)
         except Exception as e:
             found = str(e) or type(e).__name__
         self._found[(source, kind)] = found

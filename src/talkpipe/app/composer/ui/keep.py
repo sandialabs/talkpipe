@@ -23,7 +23,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from talkpipe.app.composer.keep import CannotKeep, KeptStep, Setting, python_name
+from talkpipe.app.composer.keep import (
+    CannotKeep,
+    KeptStep,
+    Setting,
+    python_name,
+    step_name,
+)
 from talkpipe.app.composer.model import Node
 from talkpipe.app.composer.purposes import title_of
 
@@ -219,7 +225,7 @@ class KeepDialog(QDialog):
         self.save.setText("Save the step")
 
     def step_name(self) -> str:
-        return python_name(self.name.text())
+        return step_name(self.name.text())
 
     def _show_code(self, on: bool) -> None:
         """The window grows for the code, so it does not squeeze the rest."""
@@ -233,7 +239,9 @@ class KeepDialog(QDialog):
         name, chosen = self.step_name(), self.settings.chosen()
         names = [s.name for s in chosen]
         problem = ""
-        if name in self._taken:
+        if self.name.text().strip() and not name:
+            problem = "The name needs letters from a to z: scripts use it."
+        elif name in self._taken:
             problem = (
                 f"You have a step called {title_of(name)} already. Double-click its "
                 "card on the canvas to change it, or choose another name."

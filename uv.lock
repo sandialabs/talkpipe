@@ -3202,7 +3202,9 @@ anthropic = [
     { name = "anthropic" },
 ]
 composer = [
+    { name = "ollama" },
     { name = "openpyxl" },
+    { name = "pypdf" },
     { name = "pyside6", version = "6.11.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "pyside6", version = "6.12.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
@@ -3281,7 +3283,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.5.0" },
     { name = "starlette", specifier = ">=1.3.1" },
     { name = "talkpipe", extras = ["anthropic", "excel", "model2vec", "ollama", "openai", "pillow", "pypdf"], marker = "extra == 'all'" },
-    { name = "talkpipe", extras = ["excel"], marker = "extra == 'composer'" },
+    { name = "talkpipe", extras = ["excel", "ollama", "pypdf"], marker = "extra == 'composer'" },
     { name = "uvicorn", specifier = ">=0.12.3" },
     { name = "virtualenv", marker = "extra == 'dev'", specifier = ">=21.14.13" },
     { name = "websockets", specifier = ">=17.4" },

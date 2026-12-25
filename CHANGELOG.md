@@ -70,8 +70,8 @@ documents and model answers come with it. Scripts and programs written for
   searched in everyday words, marked by whether they fit after the selected
   one, and set through forms that offer the fields there are. Forks, loops and
   variables are drawn. It needs PySide6, which only the **`composer` extra**
-  installs: `pip install "talkpipe[composer]"`. The `all` extra does not
-  include it. See
+  installs, with what reads Excel files and PDFs and reaches Ollama:
+  `pip install "talkpipe[composer]"`. The `all` extra does not include it. See
   [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) and the
   guide [From data to code](docs/guides/composer-from-data-to-code.md).
 - **It shows the items at every step.** After a run, *Items* shows what the

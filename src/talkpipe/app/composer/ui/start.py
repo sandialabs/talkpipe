@@ -15,6 +15,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFrame,
@@ -38,6 +39,7 @@ from talkpipe.pipe.read_table import (
     header_name,
     raw_lines,
     read_table,
+    sheets_in,
     table_files,
     units_under,
 )
@@ -168,11 +170,20 @@ class OpenTable(QDialog):
         self.rows: list[Row] = []
         self.header = QSpinBox()
         self.header.setRange(1, 200)
+        #: The sheets of an Excel file with more than one.
+        self.sheets = QComboBox()
         self.lines = QTableWidget()
         self.lines.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.lines.verticalHeader().setDefaultSectionSize(20)
         self.lines.horizontalHeader().hide()
         self.lines.cellClicked.connect(lambda row, _c: self.header.setValue(row + 1))
+        which = QHBoxLayout()
+        which.addWidget(QLabel("The table is on the sheet"))
+        which.addWidget(self.sheets)
+        which.addStretch(1)
+        self.which = QWidget()
+        self.which.setLayout(which)
+        self.which.hide()
         ask = QHBoxLayout()
         ask.addWidget(QLabel("The column names are on line"))
         ask.addWidget(self.header)
@@ -195,6 +206,7 @@ class OpenTable(QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
+        layout.addWidget(self.which)
         layout.addWidget(self.ask)
         layout.addWidget(self.lines, 2)
         layout.addWidget(self.units)
@@ -209,15 +221,39 @@ class OpenTable(QDialog):
         layout.addWidget(self.buttons)
         self.resize(820, 640)
         try:
+            self._list_sheets()
             self._show_lines()
-            self.header.setValue(guess_header_row(self.path))
+            self.header.setValue(guess_header_row(self.path, self._sheet()))
         except (OSError, ValueError, ImportError) as e:
             self.problem = str(e)
         self.header.valueChanged.connect(lambda _: self._read())
+        self.sheets.currentIndexChanged.connect(lambda _: self._other_sheet())
+        self._read()
+
+    def _list_sheets(self) -> None:
+        """Offer the sheets, beginning at the first that holds a table."""
+        names = sheets_in(self.path)
+        self.sheets.addItems(names)
+        self.which.setVisible(len(names) > 1)
+        for at, name in enumerate(names):
+            lines = raw_lines(self.path, name)
+            if sum(sum(not is_blank(c) for c in line) > 1 for line in lines) > 1:
+                self.sheets.setCurrentIndex(at)
+                return
+
+    def _sheet(self) -> str:
+        """The sheet chosen; empty for the first, which is read unasked."""
+        return self.sheets.currentText() if self.sheets.currentIndex() > 0 else ""
+
+    def _other_sheet(self) -> None:
+        self._show_lines()
+        self.header.blockSignals(True)
+        self.header.setValue(guess_header_row(self.path, self._sheet()))
+        self.header.blockSignals(False)
         self._read()
 
     def _show_lines(self) -> None:
-        lines = raw_lines(self.path)[:30]
+        lines = raw_lines(self.path, self._sheet())[:30]
         self.ask.setVisible(bool(lines))
         self.lines.setVisible(bool(lines))
         self.lines.setRowCount(len(lines))
@@ -232,6 +268,8 @@ class OpenTable(QDialog):
         names below the first line are found by one of them, so that another
         file with a line more above them is read as well."""
         at, found = self.header.value(), dict[str, Any]()
+        if self._sheet():
+            found["sheet"] = self._sheet()
         if at > 1:
             found["header_row"] = self._names_at(at)
         if self._skip():
@@ -239,7 +277,7 @@ class OpenTable(QDialog):
         return found
 
     def _names_at(self, at: int) -> int | str:
-        return (header_name(self.path, at) or at) if at > 1 else at
+        return (header_name(self.path, at, self._sheet()) or at) if at > 1 else at
 
     def _skip(self) -> int:
         return int(self.units.isVisibleTo(self) and self.units.isChecked())
@@ -248,14 +286,17 @@ class OpenTable(QDialog):
         self.rows = []
         at = self.header.value()
         try:
-            self.units.setVisible(units_under(self.path, at))
+            self.units.setVisible(units_under(self.path, at, self._sheet()))
             self.units.setText(
                 f"Line {at + 1} looks like units, not data: leave it out"
             )
-            self.rows = read_table(self.all, self._names_at(at), skip=self._skip())
+            self.rows = read_table(
+                self.all, self._names_at(at), self._sheet(), self._skip()
+            )
             self.problem = ""
         except (OSError, ValueError, ImportError) as e:
             self.problem = str(e)
+            self.units.setVisible(bool(self.units.text()))
         for at in range(self.lines.rowCount()):
             for column in range(self.lines.columnCount()):
                 cell = self.lines.item(at, column)
