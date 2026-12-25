@@ -278,7 +278,7 @@ curl -s -c jar.txt -b jar.txt 'http://localhost:2025/history?limit=5'
 
 ### curl Examples
 
-**Basic POST request** (the JSON keys are your form's field names — `prompt` for the default form; a script that reads a field the request does not contain receives `None` for it):
+**Basic POST request** (the JSON keys are your form's field names — `prompt` for the default form; a field the script reads and the request does not contain is an error, or `None` with a warning in the log, depending on the segment):
 ```bash
 curl -X POST http://localhost:2025/process \
   -H "Content-Type: application/json" \

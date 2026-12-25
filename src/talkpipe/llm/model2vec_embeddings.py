@@ -90,15 +90,23 @@ def _load_static_model(
         model = _static_model_cache.get(key)
         if model is None:
             local_path = _resolve_local_path(model_name)
-            if local_path is not None:
-                # A previously downloaded model on disk: load it directly and
-                # skip any Hugging Face Hub resolution.
-                path = local_path
-            elif revision is not None or cache_folder is not None:
-                path = _resolve_snapshot(model_name, revision, cache_folder)
-            else:
-                path = model_name
-            model = StaticModel.from_pretrained(path)
+            try:
+                if local_path is not None:
+                    # A previously downloaded model on disk: load it directly and
+                    # skip any Hugging Face Hub resolution.
+                    path = local_path
+                elif revision is not None or cache_folder is not None:
+                    path = _resolve_snapshot(model_name, revision, cache_folder)
+                else:
+                    path = model_name
+                model = StaticModel.from_pretrained(path)
+            except Exception as e:
+                why = (str(e).strip().splitlines() or [type(e).__name__])[0]
+                raise OSError(
+                    f"model2vec could not load the model '{model_name}'. It is not "
+                    "a model2vec model on Hugging Face, or it is not downloaded yet "
+                    f"and cannot be reached from here ({why})"
+                ) from e
             _static_model_cache[key] = model
         return model
 

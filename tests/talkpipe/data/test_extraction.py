@@ -1201,5 +1201,5 @@ def test_read_documents_reads_a_folder_and_leaves_tables_out(tmp_path):
     assert [d.content for d in found] == ["one", "two"]
     assert found[0].source.endswith("a.md")
     assert len(list(readDocuments(path=str(tmp_path), recursive=True)())) == 3
-    with pytest.raises(FileNotFoundError, match="no files"):
+    with pytest.raises(FileNotFoundError, match="no file or folder"):
         list(readDocuments(path=str(tmp_path / "none"))())

@@ -273,12 +273,13 @@ def _simple_param_types(cls: Any) -> dict[str, tuple[type, ...]]:
     return simple
 
 
-_BOOL_WORDS = frozenset({"true", "false", "yes", "no", "on", "off", "1", "0"})
+_BOOL_WORDS = frozenset({"true", "yes", "on", "1"})
+_FALSE_WORDS = frozenset({"false", "no", "off", "0"})
 
 
 def _literal_fits(value: Any, expected: type) -> bool:
     """False only for a quoted string that cannot be the number or boolean
-    its parameter is declared as.
+    its parameter is declared as. ``"false"`` is one: any text counts as true.
 
     Everything else passes. A number where text is declared, or text that
     reads as a number, may well be converted by the component, and a
@@ -314,12 +315,15 @@ def _param_issues(
         expected = declared.get(str(key))
         if expected is None or _literal_fits(value, expected[0]):
             continue
+        hint = ""
+        if expected == (bool,) and value.strip().lower() in _FALSE_WORDS:
+            hint = " Text in quotes counts as true: write false."
         found.append(
             TypeIssue(
                 "mismatch",
                 f"{name}: parameter {key} expects "
                 f"{' or '.join(t.__name__ for t in expected)}, "
-                f'but got "{value}".',
+                f'but got "{value}".{hint}',
                 name,
                 str(key),
                 line,

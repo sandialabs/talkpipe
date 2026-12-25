@@ -267,9 +267,6 @@ class EvalExpression(AbstractFieldSegment[Any, Any]):
         try:
             return self.lambda_function(value)
         except Exception as e:
-            logger.error(
-                f"Error evaluating expression '{self.expression}' on value '{value}': {e}"
-            )
             if value is None and self.field not in (None, "_"):
                 e.args = (
                     f"{e}. The item has no field '{self.field}', or it is empty.",

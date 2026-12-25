@@ -272,8 +272,15 @@ class FormattedItem(AbstractSegment[Any, Any]):
 
     def transform(self, input_iter: Iterable[Any]) -> Iterator[Any]:
         """Transform each input item into a single formatted string"""
+        told = False
         for item in input_iter:
             d = toDict(item, self.field_list, self.fail_on_missing)
+            if not told and None in d.values() and not self.fail_on_missing:
+                try:
+                    toDict(item, self.field_list)
+                except AttributeError as e:
+                    told = True
+                    logger.warning(f"formatItem writes None for a missing field: {e}")
             # Use the standalone function to format the item
             formatted_string = dict_to_text(
                 d,

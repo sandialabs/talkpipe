@@ -28,7 +28,7 @@ in [Why TalkPipe](../why-talkpipe.md), and the reasons behind the design are in
 
 1. **Open data.** *Open data* on the toolbar, or a button on the empty
    canvas, takes a table (CSV, TSV, JSON, JSON lines, and Excel when
-   `openpyxl` is installed), a folder of documents, text you paste, lines
+   the `excel` extra is installed, which `composer` brings), a folder of documents, text you paste, lines
    you type while it runs (the `prompt` source), a step someone sent, a
    script, or an example. A table is shown first as it was read: the row that holds the column names (lines above it are common in
    files from instruments), a line of units under them, which can be left out,

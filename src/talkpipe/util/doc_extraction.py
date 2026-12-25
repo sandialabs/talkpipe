@@ -12,7 +12,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import UnionType
-from typing import Annotated, Any, Union, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Literal, Union, get_args, get_origin, get_type_hints
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +74,8 @@ def _format_annotation(annotation: Any) -> str:
     """
     if isinstance(annotation, str):
         return annotation
+    if get_origin(annotation) is Literal:
+        return " | ".join(map(repr, get_args(annotation)))
     return inspect.formatannotation(annotation)
 
 
@@ -173,7 +175,9 @@ def _annotation_and_description(param: inspect.Parameter) -> tuple[str, str]:
                     # a union has a __name__ ("Union") from Python 3.14 on
                     is_union = get_origin(type_arg) in (Union, UnionType)
                     annotation_str = (
-                        type_arg.__name__
+                        _format_annotation(type_arg)
+                        if get_origin(type_arg) is Literal
+                        else type_arg.__name__
                         if hasattr(type_arg, "__name__") and not is_union
                         else _union_text(type_arg)
                         if is_union

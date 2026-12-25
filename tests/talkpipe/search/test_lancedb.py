@@ -1123,3 +1123,10 @@ class TestDocumentStoreFailuresAreLogged:
             assert store.list_ids() == []
             assert store.delete_document("x") is False
         assert caplog.text.count("lance is down") == 4
+
+
+def test_searching_a_database_that_is_not_there_says_so(tmp_path, caplog):
+    path = tmp_path / "typo"
+    assert LanceDBDocumentStore(str(path), "docs").vector_search([1.0, 2.0]) == []
+    assert "vector database not found at" in caplog.text
+    assert not path.exists()  # looking must not create it

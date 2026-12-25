@@ -6,6 +6,7 @@ Multi-user support with session isolation
 
 import argparse
 import asyncio
+import contextlib
 import functools
 import html
 import io
@@ -50,7 +51,9 @@ from talkpipe.util.config import (
     configure_logger,
     get_config,
     load_script,
+    read_config_or_exit,
     script_not_found_hint,
+    warn_of_ignored_args,
 )
 from talkpipe.util.constants import ALLOWED_ORIGINS, API_KEY
 
@@ -821,7 +824,9 @@ class ChatterlangServer:
             self.server_thread.start()
             logger.info(f"Port {self.port}: Server started in background thread")
         else:
-            self._uvicorn_server.run()
+            # uvicorn shuts down in order on Ctrl+C, then raises it again
+            with contextlib.suppress(KeyboardInterrupt):
+                self._uvicorn_server.run()
 
     def stop(self, timeout: float = 10.0) -> None:
         """Stop a server started with ``start(background=True)``.
@@ -1009,8 +1014,10 @@ def go() -> None:
     )
 
     args, unknown_args = parser.parse_known_args()
+    read_config_or_exit()
 
     # Leftover --key value arguments become configuration values ($key in scripts)
+    warn_of_ignored_args(parser, unknown_args)
     apply_cli_constants(unknown_args)
     # talkpipe's library logger has a NullHandler, so without this the
     # compiler's type warnings, a pattern that matches no files and the
@@ -1058,11 +1065,18 @@ def go() -> None:
     if args.form_config:
         try:
             form_config = resolve_form_config(args.form_config)
+            FormConfig(**(form_config or {}))
         except FileNotFoundError as exc:
             print(
                 f"ERROR: {exc}. Relative paths are resolved against the current "
                 f"directory; run the command from the directory containing the "
                 f"form config or pass an absolute path.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        except (yaml.YAMLError, ValueError) as exc:
+            print(
+                f"ERROR: the form config {args.form_config} cannot be read: {exc}",
                 file=sys.stderr,
             )
             sys.exit(1)

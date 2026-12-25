@@ -2,6 +2,7 @@ import logging
 import uuid
 from collections.abc import Iterable, Iterator
 from datetime import timedelta
+from pathlib import Path
 from typing import Annotated, Any
 
 import lancedb
@@ -409,6 +410,17 @@ class LanceDBDocumentStore(DocumentStore, VectorAddable, VectorSearchable):
         """Get or create table with provided schema."""
         created_and_updated = False
         if self._table is None:
+            if (
+                schema_if_missing is None
+                and self._db is None
+                and "://" not in self.path
+                and not Path(self.path).exists()
+            ):
+                # connecting would create the directory
+                raise ValueError(
+                    f"vector database not found at '{self.path}'. Check the path, or "
+                    "build it first (makeVectorDatabase, addToLanceDB)."
+                )
             db = self._get_db()
             try:
                 self._table = db.open_table(self.table_name)
@@ -419,7 +431,7 @@ class LanceDBDocumentStore(DocumentStore, VectorAddable, VectorSearchable):
                     created_and_updated = True
                 else:
                     raise ValueError(
-                        f"Table '{self.table_name}' not found and no schema provided. Please provide a LanceDB compatible schema."
+                        f"Table '{self.table_name}' not found in '{self.path}'. Add documents to it first."
                     ) from None
         return self._table, created_and_updated
 
@@ -640,7 +652,10 @@ class LanceDBDocumentStore(DocumentStore, VectorAddable, VectorSearchable):
 
             return search_results
         except Exception as e:
-            logger.warning(f"vector_search failed on table '{self.table_name}': {e}")
+            logger.warning(
+                f"Nothing was found: vector_search failed on table "
+                f"'{self.table_name}' of '{self.path}': {e}"
+            )
             return []
 
     def delete_document(self, doc_id: DocID) -> bool:

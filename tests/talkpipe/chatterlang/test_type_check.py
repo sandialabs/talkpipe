@@ -335,3 +335,10 @@ class TestPipeApi:
 @core.segment()
 def _needs_text(items: Iterable[str]) -> Iterable[str]:
     yield from items
+
+
+def test_a_quoted_false_is_reported():
+    """Any text counts as true, so a quoted "false" does the opposite."""
+    script = 'INPUT FROM echo[data="a"] | sortBy[field="_", descending="false"]'
+    [issue] = infer_script(parse_for_analysis(script)).issues
+    assert "Text in quotes counts as true: write false" in issue.message

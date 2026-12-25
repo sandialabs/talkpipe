@@ -254,7 +254,7 @@ def test_malformed_config_file_error_names_the_file(tmp_path):
     try:
         with pytest.raises(tomllib.TOMLDecodeError) as excinfo:
             get_config(reload=True, path=str(bad))
-        assert str(bad) in "".join(excinfo.value.__notes__)
+        assert str(bad) in str(excinfo.value)
     finally:
         reset_config()
 

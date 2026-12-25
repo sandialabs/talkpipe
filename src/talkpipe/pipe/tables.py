@@ -110,6 +110,29 @@ def _not_a_number(field: str, value: Any, doing: str) -> ValueError:
     )
 
 
+#: A number with at most a unit or a currency sign: "12 kg", "1,200.00", "$9".
+_AMOUNT = re.compile(r"\s*[-+$€£]?\s*(\d[\d,]*(?:\.\d+)?)\s*[^\d\s:/.,-]*\s*")
+
+
+def _warn_of_numbers_as_text(field: str, values: list[Any]) -> None:
+    """Say so when most of the texts are amounts that sort in another order
+    as numbers than as text."""
+    texts = [value for value in values if isinstance(value, str)]
+    amounts = sorted(
+        (text, float(m[1].replace(",", "")))
+        for text in texts
+        if (m := _AMOUNT.fullmatch(text))
+    )
+    sizes = [size for _, size in amounts]
+    if len(amounts) * 2 > len(values) and sizes != sorted(sizes):
+        logger.warning(
+            f"sortBy: '{field}' holds text, so it is sorted letter by letter: "
+            f"{amounts[0][0]!r} comes before {amounts[-1][0]!r}. To sort by size, make "
+            f'it numbers first: asNumbers[fields="{field}"], after regexReplace takes '
+            "a unit off."
+        )
+
+
 def _alike(one: Any, other: Any) -> bool:
     """The same number, or the same text whatever its case and spacing."""
     first, second = to_number(one), to_number(other)
@@ -458,6 +481,12 @@ def lookUp(
     column = column or field
     table: dict[Any, Row] = {}
     rows = read_table(path, header_row)
+    if rows and column not in result_columns(rows):
+        raise ValueError(
+            f"{Path(path).name} has no column '{column}'. It has "
+            f"{', '.join(result_columns(rows))}. Set column to the one that holds "
+            f"what is in '{field}'."
+        )
     for row in rows:
         found = cell(row, column)
         if is_blank(found):
@@ -511,7 +540,8 @@ def sortBy(
     """Sort the items by a field, once all of them have arrived.
 
     Items with an empty value come last, either way. Raises ``ValueError`` when
-    the field holds both numbers and text.
+    the field holds both numbers and text, and logs a warning when it holds
+    numbers written as text, such as ``12 kg``, which sort letter by letter.
     """
     full: list[tuple[Any, Any]] = []
     empty = []
@@ -526,6 +556,8 @@ def sortBy(
         raise _not_a_number(
             field, next(f for f, _ in full if not is_number(f)), "sorted"
         )
+    if not numbers:
+        _warn_of_numbers_as_text(field, [found for found, _ in full])
     full.sort(key=lambda pair: pair[0], reverse=descending)
     yield from (item for _, item in full)
     yield from empty

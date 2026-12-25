@@ -233,7 +233,16 @@ class LLMEmbed(AbstractFieldSegment[Any, Any]):
 
     def _input_value(self, item: Any) -> Any:
         """Extract the value to embed (same rule as AbstractFieldSegment)."""
-        return extract_property(item, self.field) if self.field else item
+        if not self.field:
+            return item
+        value = extract_property(item, self.field)
+        if value is None:
+            # kept for compatibility, but never silently
+            logger.warning(
+                f"llmEmbed: the item has no field '{self.field}', or it is empty, so "
+                "the text 'None' is embedded. Check field=."
+            )
+        return value
 
     @staticmethod
     def _ensure_scalar_item(item: Any) -> None:

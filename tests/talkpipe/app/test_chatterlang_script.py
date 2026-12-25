@@ -318,3 +318,25 @@ def test_help_says_how_to_pass_a_configuration_value(capsys, monkeypatch):
     with pytest.raises(SystemExit):
         main()
     assert "$name" in capsys.readouterr().out
+
+
+def _main(*args):
+    with patch("sys.argv", ["chatterlang_script", *args]):
+        main()
+
+
+def test_an_empty_script_is_one_line_of_error(capsys):
+    with pytest.raises(SystemExit) as ended:
+        _main("--script", "")
+    assert ended.value.code == 1
+    assert capsys.readouterr().err == "Error: the script is empty\n"
+
+
+def test_a_misspelled_option_and_a_stray_word_are_pointed_out(capsys):
+    script = 'INPUT FROM echo[data="1"] | print'
+    _main("--script", script, "--load_module", "x.py", "--greeting", "hi")
+    said = capsys.readouterr().err
+    assert "Did you mean --load-module?" in said
+    assert "greeting" not in said
+    _main("stray", "--script", script)
+    assert "'stray' belongs to no option" in capsys.readouterr().err

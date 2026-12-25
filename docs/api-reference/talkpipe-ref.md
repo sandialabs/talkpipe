@@ -372,7 +372,7 @@ browser to check anything that surprised you.
 
 ---
 
-*For ChatterLang script development, see [ChatterLang Script](chatterlang-script.md). For interactive script development, see [ChatterLang Workbench](chatterlang-workbench.md).*
+*For ChatterLang script development, see [ChatterLang Script](chatterlang-script.md). For interactive development, see [ChatterLang Composer](chatterlang-composer.md).*
 
 ---
 Last Reviewed: 20260710

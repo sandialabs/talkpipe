@@ -45,9 +45,11 @@ def _plain(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def doubts(answer: str, sentence: str, text: str) -> str:
+def doubts(answer: str, sentence: str, text: str, wanted: str = "") -> str:
     """What is wrong with an answer said to come from ``text``: a figure that
     is not in it, words of which none is, or a sentence that is not. Empty when nothing is."""
+    if wanted and _plain(answer) == _plain(wanted):
+        return "the answer only repeats what was asked for"
     figures = {f.replace(",", "") for f in _FIGURE.findall(text)}
     invented = [f for f in _FIGURE.findall(answer) if f.replace(",", "") not in figures]
     if invented:
@@ -167,7 +169,7 @@ class FindInText(LLMPrompt):
             row[name] = answer or None
             # a sentence without an answer would look like one that supports it
             row[f"{name}: sentence"] = (sentence or None) if answer else None
-            if answer and (doubt := doubts(answer, sentence, text)):
+            if answer and (doubt := doubts(answer, sentence, text, name)):
                 check.append(f"{name}: {doubt}")
         row["check"] = "; ".join(check)
         return row
@@ -182,7 +184,7 @@ class FindInText(LLMPrompt):
                         "find": name,
                         "answer": answer,
                         "sentence": sentence or None,
-                        "check": doubts(answer, sentence, text),
+                        "check": doubts(answer, sentence, text, name),
                     }
 
     def transform(self, input_iter: Iterable[Any]) -> Iterator[Any]:

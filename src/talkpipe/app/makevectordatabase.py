@@ -10,6 +10,7 @@ from talkpipe.util.config import (
     configure_logger,
     get_config,
     parse_unknown_args,
+    read_config_or_exit,
 )
 from talkpipe.util.constants import (
     TALKPIPE_EMBEDDING_MODEL_NAME,
@@ -138,6 +139,7 @@ def main() -> None:
     )
 
     args, unknown_args = parser.parse_known_args()
+    read_config_or_exit()
 
     # Every positional argument is a data source: an unquoted pattern is
     # expanded by the shell into one argument per file. Those that follow an

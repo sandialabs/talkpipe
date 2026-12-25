@@ -25,7 +25,8 @@ documents and model answers come with it. Scripts and programs written for
 - **Steps that do not fit together are reported before a script runs.** A
   definite mismatch, such as `set_as` on a plain string, and a quoted value
   that cannot be the number or boolean its parameter takes, such as
-  `firstN[n="two"]` or `scale[multiplier="ten"]`, now give a warning
+  `firstN[n="two"]`, `scale[multiplier="ten"]` or `sortBy[descending="false"]`
+  (text in quotes counts as true), now give a warning
   (`PipeTypeWarning`). The pipeline is still built. The `type_check`
   configuration value makes it an error or turns it off.
 - **A required parameter left out of a function component is a compile
@@ -102,7 +103,8 @@ documents and model answers come with it. Scripts and programs written for
   the columns of a second table), `dropRepeats` and `sameSpelling` work on the
   fields of any items. They stop at a field that is not there or a word among
   numbers instead of guessing, and say what they leave out. `writeCsv` is the
-  counterpart of `readcsv`.
+  counterpart of `readcsv`. Excel files need the new **`excel` extra**, which
+  `composer` and `all` include.
 - **Documents:** `readDocuments` reads a folder of documents; `fileInfo` gives
   a file's size and date without reading it; `listFiles[recursive=True]` lists
   every file beneath a folder.
@@ -179,12 +181,19 @@ documents and model answers come with it. Scripts and programs written for
   objects such as those of `readFile`.
 - **What used to fail silently now says so:** `listFiles` when a pattern
   matches nothing, `rss` when it cannot read the feed, `llmPrompt` and
-  `concat` when the field is missing, `distinctBloomFilter` when more different
-  items arrive than its `capacity`.
+  `concat`, `formatItem` and `llmEmbed` when the field is missing,
+  `distinctBloomFilter` when more different items arrive than its `capacity`,
+  `readFile` when a path does not exist or its kind of file is not read, and a
+  vector search when there is no database at its path, which it no longer
+  creates. The commands point out options and words they do not know.
 - **Clearer messages:** the closest name for a misspelled component or
   parameter, hints for common ChatterLang syntax errors, the variable or
   constant a script reads wrongly, the way round a refused `lambda`
-  expression, and the extra that `talkpipe_precache_model2vec` needs.
+  expression, a missing field in a `lambda`, a model2vec model that cannot be
+  loaded, a configuration or form file that cannot be read, an empty script,
+  and the extra that `talkpipe_precache_model2vec` needs.
+- `chatterlang_serve` is readable with `theme: light`, says "No results." when
+  nothing comes back, and stops on Ctrl+C without a traceback.
 
 ### Documentation and releases
 

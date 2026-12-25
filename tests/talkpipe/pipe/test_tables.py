@@ -554,3 +554,36 @@ def test_a_list_of_files_is_one_table(tmp_path):
         file.write_text("y\n1\n")
     rows = list(tables.as_rows([str(f) for f in files]))
     assert rows == [{"file": "a.csv", "y": 1}, {"file": "b.csv", "y": 1}]
+
+
+def test_sort_by_says_when_amounts_are_sorted_as_text(caplog):
+    rows = [{"w": "12 kg"}, {"w": "9 kg"}, {"w": "100 kg"}]
+    list(tables.sortBy(field="w")(rows))
+    assert "sorted letter by letter" in caplog.text
+    caplog.clear()
+    for texts in (["pear", "apple"], ["2026-10-02", "2025-11-01"], ["1 kg", "2 kg"]):
+        list(tables.sortBy(field="w")([{"w": t} for t in texts]))
+    assert "letter by letter" not in caplog.text
+
+
+def test_look_up_says_when_the_second_table_lacks_the_column(tmp_path):
+    (tmp_path / "products.csv").write_text("product\nx\n")
+    with pytest.raises(ValueError, match=r"products.csv has no column 'region'"):
+        list(
+            tables.lookUp(field="region", path=str(tmp_path / "products.csv"))(
+                [{"region": "North"}]
+            )
+        )
+
+
+def test_a_file_that_is_no_table_is_refused(tmp_path, caplog):
+    picture = tmp_path / "a.csv"
+    picture.write_bytes(b"\x89PNG\x00\x01\n\x00")
+    with pytest.raises(ValueError, match="not a table"):
+        read_table(picture)
+    with pytest.raises(ValueError, match="Set path"):
+        read_table("")
+    broken = tmp_path / "a.json"
+    broken.write_text('[{"a": 1}')
+    with pytest.raises(ValueError, match=r"a.json is not valid JSON"):
+        read_table(broken)

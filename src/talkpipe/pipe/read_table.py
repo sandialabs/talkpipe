@@ -11,6 +11,7 @@ import csv
 import glob
 import io
 import json
+import logging
 import os
 from collections import Counter
 from collections.abc import Iterator, Sequence
@@ -23,6 +24,8 @@ from talkpipe.pipe.core import source
 from talkpipe.pipe.signature import PathStr
 from talkpipe.pipe.values import Row, is_blank, to_number
 
+logger = logging.getLogger(__name__)
+
 _JSON = (".jsonl", ".ndjson", ".json")
 #: File name endings ``read_table`` reads; anything else is taken for CSV.
 TABLE_SUFFIXES = (".csv", ".tsv", ".tab", *_JSON, ".xlsx")
@@ -30,6 +33,8 @@ TABLE_SUFFIXES = (".csv", ".tsv", ".tab", *_JSON, ".xlsx")
 
 def _decoded(path: Path) -> str:
     data = path.read_bytes()
+    if b"\0" in data[:4096] and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        raise ValueError(f"{path.name} is not a table: it is not a text file.")
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -43,8 +48,8 @@ def _grid(path: Path, sheet: str = "") -> list[list[Any]]:
             from openpyxl import load_workbook
         except ImportError:
             raise ImportError(
-                f"Reading {path.name} needs the openpyxl package. Install it, or "
-                "save the sheet as CSV."
+                f"Reading {path.name} needs the openpyxl package: pip install "
+                '"talkpipe[excel]". Or save the sheet as CSV.'
             ) from None
         book = load_workbook(path, read_only=True, data_only=True)
         try:
@@ -70,6 +75,8 @@ def table_files(path: str | Path) -> list[Path]:
     """The tables a path stands for: one file, those in a folder, or those that
     fit a pattern such as ``data/*.csv``, by name. Raises ``FileNotFoundError``
     when there are none."""
+    if not str(path).strip():
+        raise ValueError("Set path to the table to read.")
     file = Path(path).expanduser()
     if file.is_file():
         return [file]
@@ -250,11 +257,14 @@ def _rows_of(file: Path, header_row: int | str, sheet: str, skip: int) -> list[R
     suffix = file.suffix.lower()
     if suffix in _JSON:
         text = _decoded(file)
-        found = (
-            json.loads(text)
-            if suffix == ".json"
-            else [json.loads(line) for line in text.splitlines() if line.strip()]
-        )
+        try:
+            found = (
+                json.loads(text)
+                if suffix == ".json"
+                else [json.loads(line) for line in text.splitlines() if line.strip()]
+            )
+        except json.JSONDecodeError as e:
+            raise ValueError(f"{file.name} is not valid JSON: {e}") from e
         listed = found if isinstance(found, list) else [found]
         return [dict(r) if isinstance(r, dict) else {"value": r} for r in listed]
     grid = _grid(file, sheet)
@@ -305,8 +315,8 @@ def readTable(
     ``None``. A column with even one entry that is not a number (a unit, a
     note) stays text, so nothing is changed or lost without a word; identifiers
     such as ``007`` stay text as well. The separator of a CSV file (comma,
-    semicolon, tab or bar) is worked out. Excel files need the ``openpyxl``
-    package.
+    semicolon, tab or bar) is worked out. Excel files need
+    ``talkpipe[excel]``.
 
     Several files, from a folder or a pattern, are read as one table, in the
     order of their names; the field ``file`` says which one a row is from.
@@ -316,4 +326,7 @@ def readTable(
 
     Example: ``INPUT FROM readTable[path="tensile.csv"] | print``
     """
-    yield from read_table(path, header_row, sheet, skip)
+    rows = read_table(path, header_row, sheet, skip)
+    if not rows:
+        logger.warning(f"readTable: '{path}' has no rows under its column names.")
+    yield from rows

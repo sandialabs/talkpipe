@@ -198,6 +198,9 @@
           const content = typeof item === 'object' ? JSON.stringify(item, null, 2) : String(item);
           addMessage(content, 'response', timestamp);
         }
+        if (result.data.output.length === 0) {
+          addMessage('No results.', 'response', timestamp);
+        }
       }
       sseBuffer = []; // Discard buffered SSE - we displayed from response
 

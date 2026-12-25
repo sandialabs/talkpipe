@@ -19,6 +19,7 @@ from talkpipe.util.config import (
     configure_logger,
     get_config,
     parse_unknown_args,
+    read_config_or_exit,
 )
 from talkpipe.util.constants import (
     API_KEY,
@@ -154,6 +155,7 @@ def main() -> None:
     )
 
     args, unknown_args = parser.parse_known_args()
+    read_config_or_exit()
 
     # Process logger settings. Always configure, as makevectordatabase and
     # chatterlang_script do: the talkpipe package attaches a NullHandler to its

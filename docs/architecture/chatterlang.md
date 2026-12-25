@@ -43,7 +43,7 @@ hello
 | **`\| segment[param=value, ...]`** | Each `\|` hands the items to the next segment. Parameters go in `[...]`; leave the brackets off when there are none (`\| print`). String values are quoted, numbers and `true`/`false` are not. |
 | **Quoting** | A string goes in double or single quotes. To put the quote character itself inside, double it (`"say ""hi"""`) or use the other kind (`'say "hi"'`). There are no backslash escapes (`"\n"` is a backslash and an `n`), a string may span lines, and `#`, `;`, `$name` and `@name` inside quotes are plain text. |
 | **Keywords** | `INPUT FROM`, `NEW FROM`, `CONST`, `SET`, `LOOP` and `TIMES` are written in capitals. Names (segments, variables, constants, configuration keys) are case-sensitive, except that a `$key` is matched case-insensitively. |
-| **A pipeline that starts with `\|`** | Has no source: its input is supplied by whoever runs it — the argument of the Python function, a `chatterlang_serve` request, or the workbench's input box. |
+| **A pipeline that starts with `\|`** | Has no source: its input is supplied by whoever runs it — the argument of the Python function, a `chatterlang_serve` request, or the Composer's input box. |
 | **`@name`** | A variable. As a segment (`\| @numbers`) it stores every item that passes; as a source (`INPUT FROM @numbers`) it replays them. |
 | **`CONST name = value`** | A constant, used as a bare word in a parameter (`multiplier=factor`). `SET` is a synonym. Constants come first in a script. |
 | **`$name`** | A configuration value: `--name value` on the command line, a `TALKPIPE_`-prefixed environment variable, or `name = ...` in `~/.talkpipe.toml` (see [Configuration](configuration.md)). An unset `$name` is an error that names the key. |

@@ -900,6 +900,8 @@ class ReadFile(AbstractFieldSegment[Any, Any]):
         logger.debug("Initializing ReadFile")
         self._skip_unsupported = skip_unsupported
         self._skip_errors = skip_errors
+        #: The unsupported extensions that were reported already.
+        self._told: set[str] = set()
 
         if registry is not None:
             self._registry = registry
@@ -938,6 +940,15 @@ class ReadFile(AbstractFieldSegment[Any, Any]):
             if not self._skip_unsupported:
                 logger.error(f"Unsupported file extension: {extension}")
                 raise Exception(f"File extension {extension} not supported")
+            if not path.exists():
+                logger.warning(f"Skipping file that does not exist: {file_path}")
+                return
+            if extension not in self._told and not path.is_dir():
+                self._told.add(extension)
+                logger.warning(
+                    f"readFile does not read {f'.{extension}' if extension else 'such'} "
+                    f"files: skipping {file_path}, and any others."
+                )
             # Use default extractor (skip_file) if skip_unsupported is True
             extractor = self._registry.get_extractor(file_path)
             if extractor is None:
@@ -985,5 +996,12 @@ def readDocuments(
         listFiles(files_only=True, recursive=recursive)([os.path.expanduser(path)])
     )
     if not files:
-        raise FileNotFoundError(f"There are no files in '{path}'.")
-    yield from ReadFile()(f for f in files if not f.lower().endswith(_TABLES))
+        raise FileNotFoundError(
+            f"There are no files in '{path}'."
+            if Path(path).expanduser().is_dir()
+            else f"There is no file or folder '{path}'."
+        )
+    documents = [f for f in files if not f.lower().endswith((*_TABLES, ".xlsx"))]
+    if not documents:
+        raise ValueError(f"'{path}' holds tables only. Read them with readTable.")
+    yield from ReadFile()(documents)

@@ -5,6 +5,8 @@ custom module loading, CLI argument parsing, and script resolution
 from files, config keys, or inline content.
 """
 
+import argparse
+import difflib
 import importlib
 import importlib.util
 import logging
@@ -161,8 +163,10 @@ def _read_config_file(path: str) -> _CaseInsensitiveDict:
         try:
             loaded = _CaseInsensitiveDict(tomllib.load(f))
         except tomllib.TOMLDecodeError as e:
-            e.add_note(f"while reading the TalkPipe config {config_path}")
-            raise
+            raise tomllib.TOMLDecodeError(
+                f"{config_path} cannot be read: {e}. Text values need quotes, as in "
+                'default_model_name = "llama3.2".'
+            ) from None
     logger.debug(f"Loaded config: {redact(loaded)}")
     return loaded
 
@@ -470,6 +474,44 @@ def parse_unknown_args(unknown_args: list[str]) -> dict[str, Any]:
         else:
             i += 1
     return constants
+
+
+def read_config_or_exit() -> None:
+    """Read the configuration, or end the program with the reason it cannot
+    be: a line of a command's output, not a traceback."""
+    try:
+        get_config()
+    except tomllib.TOMLDecodeError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+def warn_of_ignored_args(
+    parser: argparse.ArgumentParser, unknown_args: list[str]
+) -> None:
+    """Say on standard error which leftover arguments look like a mistake.
+
+    A leftover ``--key value`` sets a configuration value, so a misspelled
+    option (``--load_module`` for ``--load-module``) is taken for one, and a
+    word that belongs to no option is dropped.
+    """
+    options = {name.replace("_", "-"): name for name in parser._option_string_actions}
+    before = ""
+    for arg in unknown_args:
+        if arg.startswith("--"):
+            name = arg.split("=", 1)[0]
+            close = difflib.get_close_matches(
+                name.replace("_", "-"), options, n=1, cutoff=0.9
+            )
+            if close:
+                print(
+                    f"Warning: {name} is not an option and only sets ${name[2:]}. "
+                    f"Did you mean {options[close[0]]}?",
+                    file=sys.stderr,
+                )
+        elif not before.startswith("--") or "=" in before:
+            print(f"Warning: '{arg}' belongs to no option, ignored.", file=sys.stderr)
+        before = arg
 
 
 def load_script(script_input: str) -> str:

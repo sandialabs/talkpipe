@@ -26,6 +26,23 @@ The examples are ChatterLang scripts. Save one to a file and run it with
 | search | `searchFTS` / `searchVectorDatabase` | `SearchResult` items |
 | answer | `ragToText`, `ragToBinaryAnswer`, `ragToScore` | the model's answer |
 
+For a first look there are shorter ways: `readDocuments[path="mydocs"]` lists
+and reads a folder in one step, and `readTable[path="data.csv"]` makes each row
+of a table an item. To get facts out of documents without an index, ask a model
+about each one and check what it says:
+
+```chatterlang
+INPUT FROM readDocuments[path="mydocs"]
+| findInText[find="company, amount", field="content"]
+| print
+```
+
+Each answer comes with the sentence it was read in, and `check` says when the
+answer or the sentence is not in the text. `classify[field="content",
+labels="invoice,letter,other"]` puts each document under a label, and
+`compareAnswers` counts how many labels agree with known ones. An empty `check`
+does not mean the model understood the text.
+
 ---
 
 ## 1. Listing the files

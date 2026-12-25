@@ -135,6 +135,19 @@ pipeline = compiler.compile(script).as_function(single_out=False)
 pipeline()  # Skips "hello", prints 1, 2, 3, 4
 ```
 
+Tables have steps of their own. Each row becomes an item, and each column a field:
+
+```bash
+printf 'region,units,price\nNorth,12,2.5\nSouth,3,4\nNorth,30,2\n' > sales.csv
+chatterlang_script --script 'INPUT FROM readTable[path="sales.csv"]
+  | keepWhere[field="units", compare=">", value=5]
+  | summarizeBy[by="region", value="units", stats="count,sum"]
+  | print'
+# {'region': 'North', 'count': 2, 'sum units': 42, 'blanks': 0}
+```
+
+`sortBy`, `asNumbers`, `lookUp`, `dropRepeats` and `writeCsv` go on from there; `chatterlang_reference_browser` describes them all.
+
 ### Mistakes caught before running
 
 `scale` multiplies numbers. Pipe text into it and TalkPipe says so when the script is compiled, before a single item flows:

@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import os
 import sys
 from typing import Any
 
@@ -19,7 +20,9 @@ from talkpipe.util.config import (
     load_module_files_or_exit,
     load_script,
     parse_unknown_args,
+    read_config_or_exit,
     script_not_found_hint,
+    warn_of_ignored_args,
 )
 
 logger = logging.getLogger(__name__)
@@ -107,8 +110,10 @@ def main() -> None:
 
     # Parse known arguments and capture unknown ones as potential constants
     args, unknown_args = parser.parse_known_args()
+    read_config_or_exit()
 
     # Parse unknown arguments as configuration values using abstracted function
+    warn_of_ignored_args(parser, unknown_args)
     constants = parse_unknown_args(unknown_args)
 
     # Add command-line constants to the configuration so they're accessible via $key syntax
@@ -124,7 +129,14 @@ def main() -> None:
 
     script_input = args.script
 
-    script = load_script(script_input)
+    try:
+        script = load_script(script_input)
+    except (ValueError, OSError) as e:
+        if args.verbose:
+            raise
+        said = "the script is empty" if not script_input.strip() else e
+        print(f"Error: {said}", file=sys.stderr)
+        sys.exit(1)
 
     # Compile script - configuration values are now accessible via $key syntax
     try:
@@ -152,6 +164,11 @@ def main() -> None:
             compiled(line.rstrip("\n") for line in sys.stdin)
         else:
             compiled()
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # whoever read the output (head, a pager) has enough of it
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)
     except Exception as e:
         if args.verbose:
             raise

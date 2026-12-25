@@ -120,6 +120,9 @@ model2vec = [
     # no floor that clears its advisories (<4.3.0 has known advisories).
     'filelock>=4.3.0',
 ]
+excel = [
+    'openpyxl>=3.1.5'
+]
 # The desktop workflow builder (chatterlang_composer). Not part of `all`, which
 # applications and servers install that have no use for a few hundred megabytes
 # of Qt. PySide6 6.12.0 on Python 3.11 drops a reference to None on every
@@ -128,9 +131,11 @@ model2vec = [
 composer = [
     "PySide6>=6.8,<6.12; python_version < '3.12'",
     "PySide6>=6.8; python_version >= '3.12'",
+    # opening an Excel file is one of the first things it offers
+    "talkpipe[excel]",
 ]
 all = [
-    'talkpipe[openai,ollama,anthropic,pypdf,pillow,model2vec]'
+    'talkpipe[openai,ollama,anthropic,pypdf,pillow,model2vec,excel]'
 ]
 
 [project.scripts]
