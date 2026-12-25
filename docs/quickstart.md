@@ -47,6 +47,7 @@ glob and the command fails with "no matches found" before pip runs.
 | `anthropic` | `anthropic` package for Claude (chat) |
 | `model2vec` | `model2vec` package for in-process static embeddings |
 | `pypdf` | `pypdf` for PDF text extraction |
+| `excel` | `openpyxl` for reading Excel files |
 | `all` | All of the above, plus `Pillow` for images |
 | `composer` | `PySide6` for the drag-and-drop ChatterLang Composer; not part of `all`, as it is a few hundred megabytes |
 
