@@ -22,6 +22,7 @@ from talkpipe.app.composer.builtin import export
 from talkpipe.app.composer.examples import EXAMPLES
 from talkpipe.app.composer.importer import script_in, workflow_from_script
 from talkpipe.app.composer.items import emptied
+from talkpipe.app.composer.model import WorkflowError
 from talkpipe.app.composer.ui import items as items_ui
 from talkpipe.app.composer.ui import workbench
 from talkpipe.app.composer.ui.main_window import MainWindow
@@ -1182,3 +1183,88 @@ def test_after_averaging_the_new_fields_are_offered(strong):
     strong.composer.set_params(average.id, {"stats": "count,max"})
     offered = strong.workbench.columns_before(by_name(strong, "sortBy").id)
     assert offered == ["heat", "count", "max y"]
+
+
+SHOUT = """Sure! Here it is:
+
+```python
+from talkpipe import register_segment, segment
+
+
+@register_segment("shout_it")
+@segment()
+def shout_it(items):
+    \"\"\"Shout.\"\"\"
+    for item in items:
+        yield str(item).upper()
+```
+"""
+
+
+def test_a_plugin_reads_the_items_at_a_step(strong):
+    composer = strong.composer
+    node = by_name(strong, "keepWhere")
+    seen = composer.items(node.id, limit=1)
+    assert seen["count"] == len(rows_at(strong, "keepWhere"))
+    assert seen["items"] == rows_at(strong, "keepWhere")[:1]
+    assert (seen["failed"], seen["stale"]) == ("", False)
+    assert not composer.was_stopped()
+    composer.set_param(node.id, "value", 1)
+    assert composer.items(node.id)["stale"]
+    new = composer.add_step("print")
+    assert composer.items(new) is None  # it has not run
+    with pytest.raises(WorkflowError, match="no step"):
+        composer.items("n999")
+
+
+def test_a_plugin_adds_a_step_the_user_agreed_to(window, monkeypatch):
+    composer = window.composer
+    assert composer.add_my_step(SHOUT, "The agent") == "shout_it"
+    assert composer.my_steps() == ["shout_it"]
+    assert composer.component("shout_it") is not None
+
+    with pytest.raises(WorkflowError, match="does not define a step"):
+        composer.add_my_step("print('no step')", "The agent")
+    with pytest.raises(WorkflowError, match="could not be loaded"):
+        composer.add_my_step(
+            SHOUT.replace("shout_it", "broken").replace("```python", "```python\n1/0"),
+            "The agent",
+        )
+
+    # the user is shown the code, and may say no
+    shown = []
+
+    def no(box):
+        shown.append((box.text(), box.detailedText()))
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(QMessageBox, "exec", no)
+    window.confirm_discard = True
+    try:
+        with pytest.raises(WorkflowError, match="chose not to add"):
+            composer.add_my_step(SHOUT.replace("shout_it", "other"), "The agent")
+    finally:
+        window.confirm_discard = False
+    [(text, code)] = shown
+    assert "The agent wrote a step" in text
+    assert "def other(items)" in code
+    assert "Here it is" not in code
+    assert "other" not in composer.my_steps()
+
+
+def test_a_request_goes_to_an_assistant_a_plugin_offers(strong):
+    asked = []
+    strong.composer.add_assistant("Helper", asked.append)
+    strong.scene.select(by_name(strong, "keepWhere").id)
+    strong.workbench.request_step("Convert ksi to MPa")
+    dialog = strong.workbench.dialog
+    send = next(
+        b for b in dialog.findChildren(QPushButton) if b.text() == "Send to Helper"
+    )
+    send.click()
+    assert not dialog.isVisible()
+    [request] = asked
+    assert "Convert ksi to MPa" in request
+    assert "Three of them" not in request  # not ticked
+    after = by_name(strong, "keepWhere").id
+    assert request == strong.composer.step_request("Convert ksi to MPa", after)

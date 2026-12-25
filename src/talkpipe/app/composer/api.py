@@ -22,6 +22,7 @@ another thread hands results back with a signal or ``QTimer.singleShot``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -86,6 +87,8 @@ class Composer(QObject):
         #: (read when first asked for), then those plugins added.
         self._recipes: list[Recipe] = []
         self._offered_read = False
+        #: What :meth:`add_assistant` added: names, and what to call.
+        self.assistants: list[tuple[str, Callable[[str], Any]]] = []
 
     # -- reading -----------------------------------------------------------
 
@@ -177,6 +180,35 @@ class Composer(QObject):
             }
             for name, fit in fits.items()
         }
+
+    def items(self, step_id: str, limit: int = 20) -> dict[str, Any] | None:
+        """What a step passed on in the last run, as the Items tab shows it;
+        None when it has not run.
+
+        ``{"count", "items", "failed", "warned", "stale"}``: ``count`` is how
+        many items left the step, ``items`` the first ``limit`` of them as
+        dictionaries (long texts are cut), ``failed`` the error that stopped
+        it ("" when none did), ``warned`` what it warned about, and ``stale``
+        whether the workflow has changed up to this step since.
+
+        These are the user's data. A plugin that sends them anywhere, to a
+        model for one, should say so.
+        """
+        self._need(step_id)
+        seen = self.window.workbench.bench().rows.get(step_id)
+        if seen is None:
+            return None
+        return {
+            "count": seen.count,
+            "items": [dict(row) for row in seen.rows[: max(limit, 0)]],
+            "failed": seen.failed,
+            "warned": list(seen.warned),
+            "stale": seen.stale,
+        }
+
+    def my_steps(self) -> list[str]:
+        """The names of the steps the user has kept or taken in (My steps)."""
+        return sorted(self.window.my_steps)
 
     def recipes(self) -> list[dict[str, Any]]:
         """Every recipe of the Recipes tab: the built-in ones, then those
@@ -319,6 +351,18 @@ class Composer(QObject):
         """
         self.window.import_script(text, replace=replace)
 
+    def add_my_step(self, code: str, author: str) -> str:
+        """Add a step of its own Python code to My steps; return its name.
+
+        ``code`` is one file with a registered segment or source, in the form
+        :meth:`step_request` describes; talk around it, as in a model's
+        answer, is left out. The user is shown the code and who wrote it
+        (``author``), and decides. Raises ``WorkflowError`` saying why the
+        step was not added: the user declined, the name is taken, or the code
+        does not load. It is not put on the canvas: use :meth:`add_step`.
+        """
+        return self.window.workbench.add_code(code, author, unseen=True)
+
     def clear(self) -> None:
         """Remove every step. The user can undo it."""
         self.window.scene.set_workflow(Workflow(settings=self.window.workflow.settings))
@@ -343,6 +387,11 @@ class Composer(QObject):
 
     def is_running(self) -> bool:
         return self.window.runner.is_running()
+
+    def was_stopped(self) -> bool:
+        """The last run or server was ended with Stop, so the exit code
+        :attr:`run_finished` gave is not a failure."""
+        return self.window.runner.stopped
 
     def output(self) -> str:
         """Everything in the Output tab."""
@@ -488,6 +537,32 @@ class Composer(QObject):
         added = self._add_recipe(recipe, built_in=RECIPES)
         self.recipes_changed.emit()
         return added
+
+    def step_request(self, wanted: str, after: str | None = None) -> str:
+        """What to tell a language model so that it writes a step talkpipe
+        can use: the form of the file, the rules, and the fields of the items
+        that leave the step ``after``, once it has run. No item is included.
+        """
+        from talkpipe.app.composer.ui.workbench import request_text
+
+        if after is not None:
+            self._need(after)
+        seen = self.window.workbench.bench().rows.get(after or "")
+        return request_text(wanted, seen.columns if seen else [], [])
+
+    def add_assistant(self, name: str, ask: Callable[[str], Any]) -> None:
+        """Offer an assistant that can write steps.
+
+        *Ask your AI assistant for a step* then has a **Send to** ``name``
+        button beside Copy. ``ask(request)`` is called with the request the
+        user sees there, which holds some of their items only if they ticked
+        that; :meth:`add_my_step` takes the answer.
+        """
+        self.assistants.append((name, ask))
+
+    def open_settings(self) -> None:
+        """Open the window's Settings, as Edit ▸ Settings does."""
+        self.window.settings_dialog()
 
     def _plugins_menu(self) -> tuple[QMenu, QAction]:
         """The Plugins menu, created when first needed, and the separator in

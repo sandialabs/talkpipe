@@ -121,6 +121,16 @@ class Bench:
     blank: bool = False
 
 
+class NotTaken(WorkflowError):
+    """A step's code that was not taken in: why, under which title to say so
+    (none when the user said no), and what the user can do about it."""
+
+    def __init__(self, text: str, title: str = "", advice: str = "") -> None:
+        super().__init__(text)
+        self.title = title
+        self.advice = advice
+
+
 class Banner(QFrame):
     """One line above the canvas with what there is to do about it."""
 
@@ -373,30 +383,41 @@ class Workbench:
         self.take_text(path.read_text(encoding="utf-8"), path.name)
 
     def take_text(self, text: str, called: str = "The text") -> None:
-        """Take in a step from its Python code, also when there is talk around
-        it, as in an AI assistant's answer."""
+        """Take in a step from its Python code, and say how that went."""
+        try:
+            name = self.add_code(text, called)
+        except NotTaken as e:
+            if e.advice:
+                QMessageBox.warning(self.window, e.title, f"{e}\n\n{e.advice}")
+            elif e.title:
+                QMessageBox.information(self.window, e.title, str(e))
+            return
+        self.window._say(f"{title_of(name)} is now under My steps, on the left.")
+
+    def add_code(self, text: str, called: str, unseen: bool = False) -> str:
+        """Put a step among the user's own from its Python code, also when
+        there is talk around it, as in an AI assistant's answer. Asks the user
+        first, showing the code when it is ``unseen``. Returns the step's name,
+        or raises ``NotTaken``."""
         window = self.window
         text = python_in(text)
         step = read_step(text)
         if not step.name:
-            QMessageBox.information(
-                window,
-                "Not a step",
-                f"{called} does not define a step: {step.not_drawn}. If it is an "
+            raise NotTaken(
+                f"{'The code' if unseen else called} does not define a step: "
+                f"{step.not_drawn}. If it is an "
                 "analysis someone made with Export…, it runs on its own: "
                 "double-click the file named after it in its folder.",
+                "Not a step",
             )
-            return
         folder = settings.my_steps_folder()
         file = folder / f"{step.name}.py"
         if step.name in self.taken_names() - {p.stem for p in folder.glob("*.py")}:
-            QMessageBox.information(
-                window,
-                "There is one already",
+            raise NotTaken(
                 f"talkpipe already has a step called {step.name}. Rename this one: "
                 "the name is in its register_segment line and after def.",
+                "There is one already",
             )
-            return
         works = step.name in window.my_steps  # one that failed can be mended
         if file.exists() and works and file.read_text(encoding="utf-8") != text:
             users = self.users_of(step.name)
@@ -407,21 +428,21 @@ class Workbench:
                 + ". Replace it with this one?",
                 "Replace it",
             ):
-                return
-        if not window._may_load("step", [called]) or not self._write(step.name, text):
-            return
+                raise NotTaken("The user kept the step of that name they have.")
+        if not window._may_load("step", [called], text if unseen else ""):
+            raise NotTaken("The user chose not to add the step.")
+        if not self._write(step.name, text):
+            raise NotTaken("The step's file could not be written.")
         window.reload_library()
         module = module_for(str(file))
         if module is not None and module.error:
-            QMessageBox.warning(
-                window,
+            raise NotTaken(
+                f"{title_of(step.name)} could not be loaded: {module.error}",
                 "It does not work yet",
-                f"{title_of(step.name)} could not be loaded: {module.error}\n\nGive "
-                "this message to whoever wrote it, or to your AI assistant, and open "
-                "the corrected version here: it takes this one's place.",
+                "Give this message to whoever wrote it, or to your AI assistant, and "
+                "open the corrected version here: it takes this one's place.",
             )
-            return
-        window._say(f"{title_of(step.name)} is now under My steps, on the left.")
+        return step.name
 
     def _agreed(
         self, title: str, question: str, yes: str, careful: bool = False
@@ -1570,6 +1591,16 @@ class Workbench:
         asking = QHBoxLayout()
         asking.addWidget(examples, 1)
         asking.addWidget(copy)
+        for name, ask in window.composer.assistants:
+            send = QPushButton(f"Send to {name}")
+
+            def sent(_checked: bool = False, ask: Callable[[str], Any] = ask) -> None:
+                request = text.toPlainText()
+                dialog.accept()
+                ask(request)
+
+            send.clicked.connect(sent)
+            asking.addWidget(send)
         layout = QVBoxLayout(dialog)
         layout.addWidget(about)
         layout.addWidget(want)

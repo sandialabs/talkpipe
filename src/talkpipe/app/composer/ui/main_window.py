@@ -1228,11 +1228,24 @@ class MainWindow(QMainWindow):
         self._run_config_dialog = dialog
         dialog.open()
 
-    def _may_load(self, what: str, names: list[str]) -> bool:
+    def _may_load(self, what: str, names: list[str], code: str = "") -> bool:
         """Module files are code, so ask before loading the ones a file
-        opened names."""
+        opened names. ``code`` is shown: the user has not seen it."""
         if not self.confirm_discard:
             return True
+        if code:
+            box = QMessageBox(
+                QMessageBox.Icon.Question,
+                "Add this step?",
+                f"{names[0]} wrote a step to add to My steps. It is a program, and it "
+                "will run on this computer whenever the step is used.\n\nRead it "
+                "with Show Details. Add it?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                self,
+            )
+            box.setDefaultButton(QMessageBox.StandardButton.No)
+            box.setDetailedText(code)
+            return box.exec() == QMessageBox.StandardButton.Yes
         if names == ["The answer"]:  # what was pasted, not a file
             asked = (
                 "What you pasted is a program, and it will run on this computer whenever "

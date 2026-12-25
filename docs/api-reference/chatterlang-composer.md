@@ -934,10 +934,10 @@ raises `WorkflowError` with the reason and changes nothing.
 
 | | |
 |---|---|
-| **Read** | `script()`, `path()`, `steps()`, `step(id)`, `workflow()`, `modules()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)`, `recipes()` |
-| **Edit** | `add_step(name, kind, after, params)`, `set_param(id, name, value)`, `set_params(id, {...})`, `remove_step(id)`, `link(up, down)`, `unlink(up, down)`, `select(id)`, `import_script(text, replace)`, `clear()`, `tidy()`, `undo()`, `redo()` |
-| **Run** | `run()`, `stop()`, `is_running()`, `output()` |
-| **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `add_widget(name, factory, kind)`, `add_recipe(name, summary, script)`, `say(text)` |
+| **Read** | `script()`, `path()`, `steps()`, `step(id)`, `workflow()`, `modules()`, `selected()`, `problems()`, `components()`, `component(name, kind)`, `fits_after(id)`, `items(id, limit)`, `my_steps()`, `recipes()` |
+| **Edit** | `add_step(name, kind, after, params)`, `set_param(id, name, value)`, `set_params(id, {...})`, `remove_step(id)`, `link(up, down)`, `unlink(up, down)`, `select(id)`, `import_script(text, replace)`, `add_my_step(code, author)`, `clear()`, `tidy()`, `undo()`, `redo()` |
+| **Run** | `run()`, `stop()`, `is_running()`, `was_stopped()`, `output()` |
+| **Window** | `add_pane(title, widget, area)`, `remove_pane(dock)`, `panes()`, `add_action(text, callback, shortcut, tip)`, `add_widget(name, factory, kind)`, `add_recipe(name, summary, script)`, `step_request(wanted, after)`, `add_assistant(name, ask)`, `open_settings()`, `say(text)` |
 | **Signals** | `changed`, `selection_changed(id)`, `run_started(mode)`, `run_output(text)`, `run_finished(mode, code)`, `recipes_changed` |
 
 - `steps()` lists each step with its parameters, the ids of its inputs and
@@ -947,9 +947,19 @@ raises `WorkflowError` with the reason and changes nothing.
 - `steps()`, `workflow()`, `fits_after()` and `recipes()` return plain
   dictionaries (`step["name"]`). `components()` and `component(name, kind)`
   return `Component` objects, read by attribute: `name`, `kind`, `summary`,
-  `doc`, `params`, `requires`, `emits` and `module` (the module file one of
+  `doc`, `params`, `requires`, `emits`, `category`, `title` and `words` (what
+  it is for and is called in the list) and `module` (the module file one of
   your own comes from). Each method's docstring in
   `talkpipe.app.composer.api` lists what it returns.
+- `items(id, limit=20)` gives what a step passed on in the last run: the
+  `count`, the first `items`, the error that stopped it (`failed`), what it
+  `warned` about, and whether the workflow has changed since (`stale`). They
+  are the user's data: a plugin that sends them to a model should say so.
+- A plugin that writes steps, as one with a language model can, gives
+  `add_my_step(code, author)` the Python code. The user is shown it and
+  decides; then it is one of *My steps*. `step_request(wanted, after)` is what
+  to tell the model, and `add_assistant(name, ask)` puts a **Send to** button
+  in *Ask your AI assistant for a step*, which calls `ask(request)`.
 - `add_step(..., after=id)` links the step in exactly as double-clicking a
   component does with that step selected, including the automatic `field`
   suggestion. `kind` may also be `"variable"`, `"fork"` or `"loop"`.
@@ -1042,7 +1052,7 @@ The code is `talkpipe.app.composer`; nothing else in talkpipe imports it.
 Its tests are in `tests/talkpipe/app/composer` and build real Qt widgets
 with `QT_QPA_PLATFORM=offscreen`, so they need no display. They are not
 collected when PySide6 is not installed: use `uv sync --all-extras`, or
-`pip install -e ".[dev,all]"`.
+`pip install -e ".[dev,all,composer]"`.
 
 Regenerate the pictures with
 `python docs/guides/images/make_composer_pictures.py`.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Composer plugins see what the redesign added.** `Composer.items(id)` gives
+  what a step passed on in the last run, `my_steps()` the user's own steps, and
+  `was_stopped()` whether Stop ended the run. A plugin with a language model can
+  write steps: `step_request()` is what to tell the model, `add_my_step()` adds
+  the answer once the user has read the code and agreed, and `add_assistant()`
+  puts a **Send to** button in *Ask your AI assistant for a step*.
+  `open_settings()` opens Settings. All are additions.
 - **A source's signature says it requires nothing.**
   `catalog.signature_of(<source>).requires_text()` returned `anything`, the
   text for a segment that takes any item. A source takes no input, and the
