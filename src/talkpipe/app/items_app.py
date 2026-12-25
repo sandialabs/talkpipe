@@ -112,7 +112,10 @@ def items_command(
     files, output = options.pop("file", []), options.pop("output")
     as_one = options.pop("as_one_table", False)
     if options.pop("window", False):
-        from talkpipe.app.items_window import open_window
+        try:
+            from talkpipe.app.items_window import open_window
+        except ImportError as e:
+            sys.exit(str(e))
 
         sys.exit(open_window(function, files, folder))
     if data and not files:

@@ -587,3 +587,16 @@ def test_a_file_that_is_no_table_is_refused(tmp_path, caplog):
     broken.write_text('[{"a": 1}')
     with pytest.raises(ValueError, match=r"a.json is not valid JSON"):
         read_table(broken)
+
+
+def test_the_window_without_qt_is_an_import_error():
+    """Tools that import every module of the package must get past it."""
+    code = (
+        "import sys; sys.modules['PySide6'] = None\n"
+        "try:\n    import talkpipe.app.items_window\n"
+        "except ImportError as e:\n    print(e)"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert "composer extra" in done.stdout

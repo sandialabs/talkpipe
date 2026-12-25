@@ -37,7 +37,7 @@ try:
         QWidget,
     )
 except ImportError:
-    raise SystemExit(
+    raise ImportError(
         "The window needs PySide6, which comes with talkpipe's composer extra. "
         "Without it, name the file to work on instead of --window."
     ) from None
