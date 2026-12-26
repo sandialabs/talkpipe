@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.4.2 (2026-12-26)
+
+- **Security: raised the `pypdf` floor** in the `pypdf` extra (and so in
+  `all`) to `pypdf>=7.2.0`, clearing an advisory against earlier releases
+  in which crafted CMap entries in a PDF cause excessive memory use. The
+  fix exists only on the 7.x line, so installs that still have pypdf 6.x
+  move to 7.x; TalkPipe uses only `PdfReader`, `pages` and `extract_text()`,
+  which 7.0 kept. `uv.lock` moves `pypdf` to 7.4.2.
+
 ## 1.4.1 (2026-12-09)
 
 This patch release is an exception to the versioning policy: besides fixes
