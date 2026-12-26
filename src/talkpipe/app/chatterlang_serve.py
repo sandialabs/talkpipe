@@ -185,6 +185,16 @@ class FormConfig(BaseModel):
     height: str = "150px"  # CSS height for the form panel
     theme: str = "dark"  # dark, light
 
+    def model_post_init(self, _context: Any) -> None:
+        for name, known in (
+            ("position", ("bottom", "top", "left", "right")),
+            ("theme", ("dark", "light")),
+        ):
+            if (value := getattr(self, name)) not in known:
+                logger.warning(
+                    f"Form: {name} is '{value}', which is none of {', '.join(known)}."
+                )
+
 
 class ChatterlangServer:
     """ChatterLang Server Class with configurable form UI and multi-user support"""

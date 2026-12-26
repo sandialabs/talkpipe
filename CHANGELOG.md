@@ -33,9 +33,9 @@ documents and model answers come with it. Scripts and programs written for
   error.** `splitText`, `regexReplace` and other components written as
   decorated functions used to compile without it and fail with a `TypeError`
   when the pipeline ran.
-- **An embedding step with no provider or model configured fails when it is
-  built**, with a `ValueError` naming the setting, instead of on the first
-  item with an unrelated message.
+- **An embedding step with no model configured fails when it is built**, as one
+  with no provider did, with a `ValueError` naming the setting, instead of on
+  the first item with an unrelated message.
 - **A dictionary field named like a dict method is read as the field.** A
   field called `items`, `keys` or `values` used to give the method, and one
   called `clear` emptied the item.
@@ -108,8 +108,9 @@ documents and model answers come with it. Scripts and programs written for
   columns. `keepWhere`, `sortBy`, `summarizeBy`, `asNumbers`, `lookUp` (adds
   the columns of a second table), `dropRepeats` and `sameSpelling` work on the
   fields of any items. They stop at a field that is not there or a word among
-  numbers instead of guessing, and say what they leave out. `writeCsv` is the
-  counterpart of `readcsv`. Excel files need the new **`excel` extra**, which
+  numbers instead of guessing, and say what they leave out. In a file separated
+  by semicolons, a column such as 1.234 stays text, with a warning that says how
+  to read it. `writeCsv` is the counterpart of `readcsv`. Excel files need the new **`excel` extra**, which
   `composer` and `all` include.
 - **Documents:** `readDocuments` reads a folder of documents; `fileInfo` gives
   a file's size and date without reading it; `listFiles[recursive=True]` lists
@@ -168,11 +169,16 @@ documents and model answers come with it. Scripts and programs written for
   Called without a vector, or with one of the wrong dimension, it deleted the
   row and could not write it back. Leaving the vector out now keeps the stored
   one, and a rejected update leaves the document as it was.
+- `makevectordatabase` reports an unsupported provider or an unusable `--path`
+  in one line instead of a traceback, and says when a build was added to a
+  table that already held chunks. A `~/.talkpipe.toml` that is not UTF-8 text
+  is reported the same way.
 - **`readEmail` gets past a message with an unknown character set**, which
   ended the fetch and lost the messages after it.
-- `debounce` and `threaded` pass items on in a ChatterLang script, where they
-  gave none, and raise an error of the steps before them instead of ending the
-  stream early without a word.
+- `debounce` and `threaded` pass items on in a compiled script that is given
+  its items from Python, where they gave none, and raise an error of the steps
+  before them, so that a script ends with exit status 1, instead of ending the
+  stream early.
 - `item` and dictionary keys are visible inside comprehensions, generator
   expressions and nested lambdas in `lambda` and `lambdaFilter`.
 - `@segment` and `@source` without parentheses take the function's parameters,

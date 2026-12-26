@@ -294,9 +294,10 @@ makevectordatabase "docs/*.md" --path ./mydb --embedding_source model2vec --embe
 serverag --path ./mydb --embedding_source model2vec --embedding_model minishlab/potion-base-8M --completion_source anthropic --completion_model claude-haiku-4-5
 ```
 
-Both commands validate this configuration at startup: a missing or unsupported
-model/source is reported on stderr with an actionable error and a non-zero exit,
-so a configuration mistake shows up immediately rather than on the first query.
+Both commands validate this configuration at startup: a model/source that is missing
+or a provider that is not supported is reported on stderr with an actionable error and a non-zero exit,
+so a configuration mistake shows up immediately rather than on the first query. A chat model that the provider does
+not have is reported with the first question.
 
 ## Next Steps
 

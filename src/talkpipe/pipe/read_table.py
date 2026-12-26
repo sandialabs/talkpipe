@@ -13,6 +13,7 @@ import io
 import json
 import logging
 import os
+import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -26,6 +27,8 @@ from talkpipe.pipe.values import Row, has_comma, is_blank, to_number
 
 logger = logging.getLogger(__name__)
 
+#: 1.234 and 12.345.678, but not 0.125.
+_THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2}(\.\d{3})+")
 _JSON = (".jsonl", ".ndjson", ".json")
 #: File name endings ``read_table`` reads; anything else is taken for CSV.
 TABLE_SUFFIXES = (".csv", ".tsv", ".tab", *_JSON, ".xlsx")
@@ -34,7 +37,11 @@ TABLE_SUFFIXES = (".csv", ".tsv", ".tab", *_JSON, ".xlsx")
 def _decoded(path: Path) -> str:
     data = path.read_bytes()
     if b"\0" in data[:4096] and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
-        raise ValueError(f"{path.name} is not a table: it is not a text file.")
+        raise ValueError(
+            f"{path.name} is an old kind of Excel file. Save it as .xlsx."
+            if path.suffix.lower() == ".xls"
+            else f"{path.name} is not a table: it is not a text file."
+        )
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -79,12 +86,16 @@ def _grid(path: Path, sheet: str = "") -> list[list[Any]]:
         finally:
             book.close()
     text = _decoded(path)
-    delimiter = "\t" if path.suffix.lower() in (".tsv", ".tab") else ","
-    if delimiter == ",":
-        # the separator found on the most lines, a comma when it is a tie
-        lines = [line for line in text.splitlines()[:50] if line.strip()]
-        delimiter = max(",;\t|", key=lambda d: sum(d in line for line in lines))
+    delimiter = _delimiter(path, text)
     return list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+
+
+def _delimiter(path: Path, text: str) -> str:
+    if path.suffix.lower() in (".tsv", ".tab"):
+        return "\t"
+    # the separator found on the most lines, a comma when it is a tie
+    lines = [line for line in text.splitlines()[:50] if line.strip()]
+    return max(",;\t|", key=lambda d: sum(d in line for line in lines))
 
 
 def table_files(path: str | Path) -> list[Path]:
@@ -223,13 +234,29 @@ def _header(cells: Sequence[Any], width: int) -> list[str]:
     return names
 
 
-def _typed(rows: list[Row]) -> list[Row]:
+def _typed(rows: list[Row], semicolons: bool = False) -> list[Row]:
     """Text columns that hold only numbers become numbers, column by column:
-    one entry that is not a number leaves the whole column as it is."""
+    one entry that is not a number leaves the whole column as it is.
+
+    ``semicolons`` separate the columns where the comma is the decimal sign, and
+    there 1.234 is more than a thousand: such a column stays text, with a warning.
+    """
     for name in dict.fromkeys(key for row in rows for key in row):
         texts = [row[name] for row in rows if isinstance(row.get(name), str)]
         full = [text for text in texts if text.strip()]
         numeric = bool(full) and all(to_number(text) is not None for text in full)
+        pointed = [text for text in full if "." in text] if semicolons else []
+        if (
+            numeric
+            and pointed
+            and all(_THOUSANDS.fullmatch(t.strip()) for t in pointed)
+        ):
+            numeric = False
+            logger.warning(
+                f"'{name}' was left as text: in {pointed[0].strip()} the point may "
+                f'separate thousands. asNumbers[fields="{name}", comma="decimal"] '
+                f'reads it so, asNumbers[fields="{name}"] as a decimal point.'
+            )
         for row in rows:
             value = row.get(name)
             if isinstance(value, str):
@@ -258,6 +285,7 @@ def read_files(
     """The rows of these files as one table, saying which file each is from."""
     rows: list[Row] = []
     as_text: list[Row] = []  # JSON says itself what is a number
+    semicolons = False
     for file in files:
         try:
             read = _rows_of(file, header_row, sheet, skip)
@@ -271,7 +299,9 @@ def read_files(
         rows += read
         if file.suffix.lower() not in _JSON:
             as_text += read
-    _typed(as_text)
+            if file.suffix.lower() != ".xlsx":
+                semicolons |= _delimiter(file, _decoded(file)) == ";"
+    _typed(as_text, semicolons)
     return rows
 
 
@@ -279,14 +309,20 @@ def _rows_of(file: Path, header_row: int | str, sheet: str, skip: int) -> list[R
     suffix = file.suffix.lower()
     if suffix in _JSON:
         text = _decoded(file)
-        try:
-            found = (
-                json.loads(text)
-                if suffix == ".json"
-                else [json.loads(line) for line in text.splitlines() if line.strip()]
-            )
-        except json.JSONDecodeError as e:
-            raise ValueError(f"{file.name} is not valid JSON: {e}") from e
+        found: Any = []
+        parts = [text] if suffix == ".json" else text.split("\n")
+        for number, part in enumerate(parts, 1):
+            if suffix != ".json" and not part.strip():
+                continue
+            try:
+                read = json.loads(part)
+            except json.JSONDecodeError as e:
+                on = "" if suffix == ".json" else f"line {number} of "
+                raise ValueError(f"{on}{file.name} is not valid JSON: {e}") from e
+            if suffix == ".json":
+                found = read
+            else:
+                found.append(read)
         listed = found if isinstance(found, list) else [found]
         return [dict(r) if isinstance(r, dict) else {"value": r} for r in listed]
     grid = _grid(file, sheet)
@@ -350,5 +386,7 @@ def readTable(
     """
     rows = read_table(path, header_row, sheet, skip)
     if not rows:
-        logger.warning(f"readTable: '{path}' has no rows under its column names.")
+        others = sheets_in(table_files(path)[0])
+        hint = f" Set sheet to one of: {', '.join(others)}." if len(others) > 1 else ""
+        logger.warning(f"readTable: '{path}' has no rows under its column names.{hint}")
     yield from rows

@@ -162,10 +162,15 @@ def _read_config_file(path: str) -> _CaseInsensitiveDict:
     with open(config_path, "rb") as f:
         try:
             loaded = _CaseInsensitiveDict(tomllib.load(f))
-        except tomllib.TOMLDecodeError as e:
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
             raise tomllib.TOMLDecodeError(
-                f"{config_path} cannot be read: {e}. Text values need quotes, as in "
-                'default_model_name = "llama3.2".'
+                f"{config_path} cannot be read: {e}. "
+                + (
+                    "Save it as UTF-8 text."
+                    if isinstance(e, UnicodeDecodeError)
+                    else "Text values need quotes, as in "
+                    'default_model_name = "llama3.2".'
+                )
             ) from None
     logger.debug(f"Loaded config: {redact(loaded)}")
     return loaded

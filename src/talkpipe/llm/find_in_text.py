@@ -191,7 +191,8 @@ class FindInText(LLMPrompt):
         without = 0
         for item in input_iter:
             text = str(item if self.field in (None, "_") else cell(item, self.field))
-            reply = self.chat.execute(text)
+            # of an empty text a model would make something up
+            reply = self.chat.execute(text) if text.strip() else None
             if self.multi_emit:
                 rows = list(self._each(reply, text))
                 without += not rows

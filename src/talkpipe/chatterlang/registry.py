@@ -19,6 +19,7 @@ removal in TalkPipe 2.0.
 
 import logging
 import threading
+import tomllib
 import warnings
 from collections.abc import Callable
 from typing import Any, Generic, TypeVar
@@ -63,6 +64,8 @@ def _get_lazy_import_setting() -> bool:
         config = get_config()
         value = config.get(LAZY_IMPORT, "false")
         return str(value).lower() in ("1", "true", "yes")
+    except tomllib.TOMLDecodeError:
+        return False  # whoever reads the configuration next says what is wrong
     except Exception as e:
         logger.warning(
             f"Could not load LAZY_IMPORT from config: {e}. Defaulting to eager loading."

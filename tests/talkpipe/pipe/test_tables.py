@@ -600,3 +600,28 @@ def test_the_window_without_qt_is_an_import_error():
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert "composer extra" in done.stdout
+
+
+def test_points_between_thousands_are_not_decimal_points(tmp_path, caplog):
+    file = tmp_path / "de.csv"
+    file.write_text("when;visits;rate\nmon;1.234;0.125\ntue;987;1.5\n")
+    rows = list(compile(f'INPUT FROM readTable[path="{file}"]')())
+    assert [(r["visits"], r["rate"]) for r in rows] == [("1.234", 0.125), ("987", 1.5)]
+    assert "'visits' was left as text" in caplog.text
+    [total] = compile(
+        '| asNumbers[fields="visits", comma="decimal"] '
+        '| summarizeBy[value="visits", stats="sum"]'
+    )(rows)
+    assert total["sum visits"] == 2221
+
+
+def test_a_bad_json_line_is_counted_in_the_file(tmp_path):
+    (tmp_path / "b.jsonl").write_text('{"a": 1}\n\n{"a": oops}\n')
+    with pytest.raises(ValueError, match=r"line 3 of b\.jsonl is not valid JSON"):
+        list(compile(f'INPUT FROM readTable[path="{tmp_path / "b.jsonl"}"]')())
+
+
+def test_an_old_excel_file_says_how_to_save_it(tmp_path):
+    (tmp_path / "old.xls").write_bytes(b"\xd0\xcf\x11\xe0\x00\x00")
+    with pytest.raises(ValueError, match=r"Save it as \.xlsx"):
+        list(compile(f'INPUT FROM readTable[path="{tmp_path / "old.xls"}"]')())

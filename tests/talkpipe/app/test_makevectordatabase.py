@@ -211,3 +211,18 @@ def test_cli_does_not_read_configuration_arguments_as_paths(
     )
 
     assert seen["source_pattern"] == str(tmp_path / "*.txt")
+
+
+@pytest.mark.parametrize("wrong", [ValueError("no such source"), FileExistsError("f")])
+def test_cli_gives_one_line_for_a_wrong_setting(tmp_path, monkeypatch, capsys, wrong):
+    (tmp_path / "a.txt").write_text("alpha")
+
+    def fake_build(source_pattern, **kwargs):
+        raise wrong
+
+    monkeypatch.setattr(makevectordatabase, "build_rag_database", fake_build)
+    options = ["--embedding_model", "m", "--embedding_source", "s"]
+    with pytest.raises(SystemExit) as stopped:
+        _run_cli(monkeypatch, [str(tmp_path), "--path", str(tmp_path / "db"), *options])
+    assert stopped.value.code == 1
+    assert f"error: {wrong}" in capsys.readouterr().err

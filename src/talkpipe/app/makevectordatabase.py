@@ -5,6 +5,7 @@ import sys
 
 from talkpipe.llm.config import getEmbeddingSources
 from talkpipe.pipelines.vector_databases import RagIngestError, build_rag_database
+from talkpipe.search.lancedb import LanceDBDocumentStore
 from talkpipe.util.config import (
     add_config_values,
     configure_logger,
@@ -210,7 +211,7 @@ def main() -> None:
             fail_on_error=args.embedding_fail_on_error,
             on_token_overflow=args.on_token_overflow,
         )
-    except RagIngestError as exc:
+    except (RagIngestError, ValueError, OSError) as exc:
         print(f"\nerror: {exc}", file=sys.stderr)
         sys.exit(1)
 
@@ -220,6 +221,12 @@ def main() -> None:
         f"file(s) into '{args.path}' (table '{args.table_name}') "
         f"using {embedding_source}/{embedding_model}."
     )
+    held = LanceDBDocumentStore(args.path, args.table_name).count()
+    if held > result.chunks_indexed:
+        print(
+            f"The table now holds {held} chunks: it was added to. If these files were "
+            "in it already, build it again with --overwrite."
+        )
     if result.chunks_skipped:
         print(
             f"warning: skipped {result.chunks_skipped} chunk(s) that failed to "

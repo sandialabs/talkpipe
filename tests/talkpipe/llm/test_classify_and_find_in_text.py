@@ -175,3 +175,10 @@ def test_the_script_form_and_the_declared_types(scripted):
 )
 def test_doubts(answer, sentence, doubt):
     assert doubts(answer, sentence, TEXT) == doubt
+
+
+def test_nothing_is_asked_about_an_empty_text(scripted):
+    scripted.replies = []  # a call would fail
+    [row] = FindInText(find="company", field="text", **MODEL)([{"text": " \n"}])
+    assert row["company"] is None
+    assert not scripted.asked

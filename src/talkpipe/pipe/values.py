@@ -89,6 +89,8 @@ def cell(item: Any, field: str) -> Any:
                 " If those are not the column names, header_row says on which line "
                 "of the file they are."
             )
+        if not names:
+            there = ' The item is a plain value: for the item itself, use "_".'
         raise ValueError(f"There is no field '{field}'.{there}")
     return value
 
