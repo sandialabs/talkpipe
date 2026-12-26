@@ -52,7 +52,7 @@ dependencies = [
     'whoosh',
     'lancedb',
     'pyyaml>=5.4',
-    'greenlet',
+    'greenlet>=3.5.5',  # not a security floor: earlier Windows builds need the Visual C++ runtime, which not every Windows has
     'networkx',
     # Security override: starlette is a transitive dependency of FastAPI,
     # floored here because FastAPI's own requirement (>=0.46.0) is looser than

@@ -170,6 +170,9 @@ documents and model answers come with it. Scripts and programs written for
 
 ### Fixed
 
+- **talkpipe starts on a Windows without the Visual C++ runtime**, where
+  `import talkpipe` failed with "DLL load failed while importing _greenlet".
+  It now asks for `greenlet>=3.5.5`, which does not need it.
 - **`LanceDBDocumentStore.update_document` no longer loses the document.**
   Called without a vector, or with one of the wrong dimension, it deleted the
   row and could not write it back. Leaving the vector out now keeps the stored
