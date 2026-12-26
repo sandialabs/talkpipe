@@ -37,5 +37,5 @@ or as a function with these two switches chosen.
 
 `pip install talkpipe` is the library. Extras add what you use:
 `talkpipe[ollama]`, `talkpipe[openai]`, `talkpipe[anthropic]`,
-`talkpipe[all]` for every provider, and `talkpipe[composer]` for this
-application.
+`talkpipe[composer]` for this application, `talkpipe[all]` for everything,
+and `talkpipe[libraries]` for everything but this application.

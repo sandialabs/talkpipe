@@ -52,6 +52,10 @@ documents and model answers come with it. Scripts and programs written for
   no replacement is given.
 - **`chatterlang_serve` shows talkpipe's warnings.** It set up no logging, so
   they were discarded.
+- **`talkpipe[all]` installs the Composer too**, and with it PySide6, a few
+  hundred megabytes. The new **`libraries` extra** is everything else: every
+  provider, PDF, image and Excel support. A server, a container or a package
+  that depends on `talkpipe[all]` should ask for `talkpipe[libraries]`.
 - **Ollama models are asked for JSON in the prompt too** when an answer has a
   form: `llmScore`, `llmBinaryAnswer`, `llmExtractTerms` and `llmPrompt` with
   an `output_format` add a paragraph with the schema to the system prompt.
@@ -69,9 +73,10 @@ documents and model answers come with it. Scripts and programs written for
   sent, or an example with its data. Steps are listed by what they are for and
   searched in everyday words, marked by whether they fit after the selected
   one, and set through forms that offer the fields there are. Forks, loops and
-  variables are drawn. It needs PySide6, which only the **`composer` extra**
+  variables are drawn. It needs PySide6, which the new **`composer` extra**
   installs, with what reads Excel files and PDFs and reaches Ollama:
-  `pip install "talkpipe[composer]"`. The `all` extra does not include it. See
+  `pip install "talkpipe[composer]"`. The `all`
+  extra includes it. See
   [ChatterLang Composer](docs/api-reference/chatterlang-composer.md) and the
   guide [From data to code](docs/guides/composer-from-data-to-code.md).
 - **It shows the items at every step.** After a run, *Items* shows what the
@@ -111,7 +116,7 @@ documents and model answers come with it. Scripts and programs written for
   numbers instead of guessing, and say what they leave out. In a file separated
   by semicolons, a column such as 1.234 stays text, with a warning that says how
   to read it, and lines left out with `skip` are named when they hold numbers. `writeCsv` is the counterpart of `readcsv`. Excel files need the new **`excel` extra**, which
-  `composer` and `all` include.
+  `composer`, `libraries` and `all` include.
 - **Documents:** `readDocuments` reads a folder of documents; `fileInfo` gives
   a file's size and date without reading it; `listFiles[recursive=True]` lists
   every file beneath a folder.

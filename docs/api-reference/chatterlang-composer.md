@@ -693,11 +693,11 @@ with OK.
 ## Install
 
 The composer ships inside talkpipe but its desktop toolkit (PySide6) does
-not come with a plain install, nor with `talkpipe[all]`, since it is a few
-hundred megabytes. It has an extra of its own, `composer`:
+not come with a plain install, since it is a few hundred megabytes. The
+`composer` extra adds it, and so does `all`:
 
 ```bash
-pip install "talkpipe[composer]"   # "talkpipe[all,composer]" adds every provider
+pip install "talkpipe[composer]"   # "talkpipe[all]" adds every provider
 chatterlang_composer            # or: chatterlang_composer my.tpflow other.tpflow
 ```
 
@@ -1051,7 +1051,7 @@ The code is `talkpipe.app.composer`; nothing else in talkpipe imports it.
 Its tests are in `tests/talkpipe/app/composer` and build real Qt widgets
 with `QT_QPA_PLATFORM=offscreen`, so they need no display. They are not
 collected when PySide6 is not installed: use `uv sync --all-extras`, or
-`pip install -e ".[dev,all,composer]"`.
+`pip install -e ".[dev,all]"`.
 
 Regenerate the pictures with
 `python docs/guides/images/make_composer_pictures.py`.

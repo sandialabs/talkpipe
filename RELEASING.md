@@ -76,8 +76,8 @@ its own, and the preparation starts again afterwards.
    twine check dist/*
    ```
 
-6. **Fresh install.** Install the built wheel with its `all` and `composer`
-   extras in a new environment and check that `talkpipe.__version__` is `X.Y.Z`. Steps 7 to
+6. **Fresh install.** Install the built wheel with its `all` extra
+   in a new environment and check that `talkpipe.__version__` is `X.Y.Z`. Steps 7 to
    9 run in this environment, against the wheel and not the checkout.
 7. **Try the Composer with a model.** The check builds a pipeline that calls
    an LLM (`echo` → `llmPrompt` → `print`) through the Composer's own window
@@ -172,7 +172,7 @@ its own, and the preparation starts again afterwards.
    also ignores any tag that does not start with `v`, so a stray publish
    cannot upload to PyPI.
 8. **Verify** with a fresh install:
-   `uv tool install "talkpipe[all,composer]==X.Y.Z"`, adding `--prerelease allow`
+   `uv tool install "talkpipe[all]==X.Y.Z"`, adding `--prerelease allow`
    for an alpha, beta or release candidate. `uv tool list` should then show
    `talkpipe vX.Y.Z`. The
    container build receives the same version as a build argument, so the

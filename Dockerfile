@@ -42,8 +42,8 @@ RUN python3 -m pip install numpy pandas matplotlib scikit-learn scipy
 # to the placeholder below.
 ARG TALKPIPE_VERSION=0.1.0
 ENV SETUPTOOLS_SCM_PRETEND_VERSION_FOR_TALKPIPE=${TALKPIPE_VERSION}
-# Without `composer`: the image has no use for the desktop toolkit.
-RUN python3 -m pip install --user -e .[dev,openai,ollama,anthropic,pypdf,pillow,model2vec]
+# `libraries` and not `all`: the image has no use for the desktop toolkit.
+RUN python3 -m pip install --user -e .[dev,libraries]
 RUN python3 -m pytest --log-cli-level=DEBUG
 RUN python3 -m build --wheel
 
@@ -83,7 +83,7 @@ COPY --from=builder --chown=app:app /build/dist/*.whl /tmp/
 RUN python3 -m pip install --no-cache-dir \
         numpy pandas matplotlib scikit-learn scipy && \
     WHEEL_FILE=$(ls /tmp/*.whl) && \
-    python3 -m pip install --no-cache-dir "${WHEEL_FILE}[openai,ollama,anthropic,pypdf,pillow,model2vec]" && \
+    python3 -m pip install --no-cache-dir "${WHEEL_FILE}[libraries]" && \
     rm -f /tmp/*.whl && \
     dnf remove -y python3-pip && \
     dnf clean all && \

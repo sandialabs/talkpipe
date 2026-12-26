@@ -123,9 +123,14 @@ model2vec = [
 excel = [
     'openpyxl>=3.1.5'
 ]
-# The desktop workflow builder (chatterlang_composer). Not part of `all`, which
-# applications and servers install that have no use for a few hundred megabytes
-# of Qt. PySide6 6.12.0 on Python 3.11 drops a reference to None on every
+# Every optional library, without the applications that need more than that (now
+# only the Composer): for servers, containers and packages built on talkpipe,
+# which have no use for a few hundred megabytes of Qt. A new extra goes in here,
+# or in `all` if it is for an application.
+libraries = [
+    'talkpipe[openai,ollama,anthropic,pypdf,pillow,model2vec,excel]'
+]
+# The desktop workflow builder (chatterlang_composer). PySide6 6.12.0 on Python 3.11 drops a reference to None on every
 # bound call and aborts the interpreter after a few thousand of them (3.12+
 # makes None immortal and is unaffected), so 3.11 stays on 6.11.
 composer = [
@@ -135,7 +140,7 @@ composer = [
     "talkpipe[excel,pypdf,ollama]",
 ]
 all = [
-    'talkpipe[openai,ollama,anthropic,pypdf,pillow,model2vec,excel]'
+    'talkpipe[libraries,composer]'
 ]
 
 [project.scripts]

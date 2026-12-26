@@ -24,11 +24,12 @@ pip install "talkpipe[pypdf]"
 pip install "talkpipe[ollama,pypdf]"
 pip install "talkpipe[openai,anthropic]"
 
-# All LLM providers + PDF + images
+# Everything: all LLM providers, PDF, images, Excel and the Composer,
+# the drag-and-drop desktop app
 pip install "talkpipe[all]"
 
-# The same with the Composer, the drag-and-drop desktop app
-pip install "talkpipe[all,composer]"
+# The same without the Composer, for a server or an application
+pip install "talkpipe[libraries]"
 ```
 
 Quote the extras: in zsh (the default shell on macOS) an unquoted `[...]` is a
@@ -37,7 +38,7 @@ glob and the command fails with "no matches found" before pip runs.
 > **Pre-release:** the Composer, the type check and `talkpipe.catalog` used
 > in this guide are in pre-release. Until their first final release, a plain
 > `pip install` gets the previous release, which has none of them (and no
-> `composer` extra): add `--pre` to the commands here
+> `composer` or `libraries` extra): add `--pre` to the commands here
 > (`pip install --pre "talkpipe[all]"`).
 
 | Extra | Adds |
@@ -48,15 +49,17 @@ glob and the command fails with "no matches found" before pip runs.
 | `model2vec` | `model2vec` package for in-process static embeddings |
 | `pypdf` | `pypdf` for PDF text extraction |
 | `excel` | `openpyxl` for reading Excel files |
-| `all` | All of the above, plus `Pillow` for images |
-| `composer` | `PySide6` for the drag-and-drop ChatterLang Composer, with `ollama`, `pypdf` and `excel`; not part of `all`, as it is a few hundred megabytes |
+| `pillow` | `Pillow` for images |
+| `libraries` | All of the above |
+| `composer` | `PySide6` for the drag-and-drop ChatterLang Composer, with `ollama`, `pypdf` and `excel`; a few hundred megabytes |
+| `all` | `libraries` and `composer` |
 
 ### Just trying it out? Install the commands with uv
 
 To use TalkPipe's commands without creating a virtual environment, install it as a [uv](https://docs.astral.sh/uv/getting-started/installation/) tool: uv gives it an environment of its own and puts its commands on your `PATH`.
 
 ```bash
-uv tool install "talkpipe[all,composer]"
+uv tool install "talkpipe[all]"
 ```
 
 `uv tool upgrade talkpipe` updates it, `uv tool uninstall talkpipe` removes it, and `uv tool update-shell` fixes a `PATH` that does not find the commands; add `--prerelease allow` to install a pre-release. The commands work from anywhere, but Python code cannot `import talkpipe` from a tool install: for the Python examples below, `pip install` into your project's environment.
