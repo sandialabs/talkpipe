@@ -170,6 +170,9 @@ documents and model answers come with it. Scripts and programs written for
 
 ### Fixed
 
+- **Python 3.14 and 3.15 are tested** in CI beside 3.11 to 3.13. On Windows on
+  ARM, use an Intel (x64) Python: LanceDB has no ARM build for Windows (see the
+  README).
 - **talkpipe starts on a Windows without the Visual C++ runtime**, where
   `import talkpipe` failed with "DLL load failed while importing _greenlet".
   It now asks for `greenlet>=3.5.5`, which does not need it.

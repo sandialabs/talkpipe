@@ -35,6 +35,13 @@ pip install "talkpipe[libraries]"
 Quote the extras: in zsh (the default shell on macOS) an unquoted `[...]` is a
 glob and the command fails with "no matches found" before pip runs.
 
+> **Windows on ARM** (a Snapdragon PC, for example): use the Intel (x64) build of
+> Python, which Windows runs in emulation. LanceDB, which TalkPipe needs, has no
+> build for Windows on ARM, so an ARM Python cannot install it. With uv:
+> `uv python install cpython-3.13-windows-x86_64`, then add
+> `--python cpython-3.13-windows-x86_64` to `uv tool install`, `uv venv` or
+> `uv sync`.
+
 > **Pre-release:** the Composer, the type check and `talkpipe.catalog` used
 > in this guide are in pre-release. Until their first final release, a plain
 > `pip install` gets the previous release, which has none of them (and no

@@ -2683,9 +2683,14 @@ def test_a_source_and_a_model_are_chosen_from_a_list(window, monkeypatch):
         """What a parameter's list shows once it has been looked up."""
         menu = inspector.lists[name]
         menu.aboutToShow.emit()
-        wait_until(lambda: not lists.looking)
-        # the answer reaches the form as a queued signal
-        QApplication.processEvents()
+
+        def answered():
+            # the answer reaches the form as a queued signal, after the lookup
+            QApplication.processEvents()
+            shown = [a.text() for a in menu.actions()]
+            return not any(text.startswith("Looking for") for text in shown)
+
+        wait_until(answered)
         return {a.text(): a for a in menu.actions() if a.text()}
 
     # while the provider is asked, the list says so

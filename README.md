@@ -153,7 +153,14 @@ Entry points for different usage scenarios, from interactive development to prod
 
 ## Quick Start
 
-**Requirements:** Python 3.11 or newer (3.11, 3.12, and 3.13 are the versions tested in CI). Check yours with `python3 --version` before installing.
+**Requirements:** Python 3.11 or newer (3.11 to 3.15 are the versions tested in CI). Check yours with `python3 --version` before installing.
+
+> **Windows on ARM** (a Snapdragon PC, for example): use the Intel (x64) build of
+> Python, which Windows runs in emulation. LanceDB, which TalkPipe needs, has no
+> build for Windows on ARM, so an ARM Python cannot install it. With uv:
+> `uv python install cpython-3.13-windows-x86_64`, then add
+> `--python cpython-3.13-windows-x86_64` to `uv tool install`, `uv venv` or
+> `uv sync`.
 
 ### Install
 
@@ -785,7 +792,8 @@ cd talkpipe && git checkout main
 ```
 
 Local development uses [uv](https://docs.astral.sh/uv/) against the committed
-`uv.lock`, so contributors share one reproducible set of versions:
+`uv.lock`, so contributors share one reproducible set of versions (and Python
+3.13, which `.python-version` names; `uv sync --python 3.14` uses another):
 
 ```bash
 uv sync --all-extras
@@ -836,7 +844,7 @@ TalkPipe 1.0 is a stable release. From 1.0.0 onward we follow
   API working. Anything scheduled for removal first emits a
   `DeprecationWarning` for at least one minor release and is removed no
   earlier than the next major release.
-- **Supported Python:** 3.11, 3.12, and 3.13, tested in CI on each.
+- **Supported Python:** 3.11 to 3.15, tested in CI on each.
 
 TalkPipe is a programming language, and its security model is analogous to
 Jupyter's: a script runs with the privileges of the user who runs it, so run
