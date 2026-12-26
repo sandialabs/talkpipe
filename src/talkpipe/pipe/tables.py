@@ -179,7 +179,8 @@ def keepWhere(
     field: Annotated[str, "The field to look at"],
     compare: Annotated[Comparison, "How to compare it with the value"] = "is",
     value: Annotated[
-        str | int | float | None, "What to compare with; not used by is blank"
+        str | int | float | None,
+        "What to compare with; not used by 'is blank' and 'is not blank'",
     ] = None,
 ) -> Iterator[Any]:
     """Keep the items whose field compares as asked, and drop the others.
@@ -708,15 +709,20 @@ def compareAnswers(
     names = _names(check)
     left_out = 0
     right: Counter[str] = Counter()
-    truths: Counter[str] = Counter()
+    truths: Counter[Any] = Counter()
+    written: dict[Any, str] = {}
     for item in items:
         truth = cell(item, known)
         if is_blank(truth):
             left_out += 1
             continue
-        truths[" ".join(str(truth).split())] += 1
+        plain = " ".join(str(truth).split())
+        number = to_number(truth)
+        same = plain.casefold() if number is None else number  # as answers_agree does
+        written.setdefault(same, plain)
+        truths[same] += 1
         agree = {name: answers_agree(cell(item, name), truth) for name in names}
-        right.update(name for name, same in agree.items() if same)
+        right.update(name for name, ok in agree.items() if ok)
         if show == "wrong" and not all(agree.values()):
             yield item
     total = truths.total()
@@ -725,7 +731,7 @@ def compareAnswers(
     common, most = truths.most_common(1)[0]
     for name, count in [
         *((n, right[n]) for n in names),
-        (f"always '{common}'", most),
+        (f"always '{written[common]}'", most),
     ]:
         yield {
             "checked": name,

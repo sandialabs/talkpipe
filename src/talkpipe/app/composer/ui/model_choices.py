@@ -76,6 +76,10 @@ class ModelLists(QObject):
         """Look again at the next ``get``."""
         self._found.pop((source, kind), None)
 
+    def forget_all(self) -> None:
+        """Look again at every list: the settings may have changed."""
+        self._found.clear()
+
     def _look(self, source: str, kind: str) -> None:
         found: list[tuple[str, str]] | str
         try:

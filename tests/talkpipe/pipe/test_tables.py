@@ -625,3 +625,31 @@ def test_an_old_excel_file_says_how_to_save_it(tmp_path):
     (tmp_path / "old.xls").write_bytes(b"\xd0\xcf\x11\xe0\x00\x00")
     with pytest.raises(ValueError, match=r"Save it as \.xlsx"):
         list(compile(f'INPUT FROM readTable[path="{tmp_path / "old.xls"}"]')())
+
+
+def test_a_line_left_out_that_holds_numbers_is_named(tmp_path, caplog):
+    file = tmp_path / "t.csv"
+    file.write_text("id,y\nS-1,287.7\nS-2,250\n")
+    rows = list(compile(f'INPUT FROM readTable[path="{file}", skip=1]')())
+    assert [r["id"] for r in rows] == ["S-2"]
+    assert "line 2 of t.csv was left out" in caplog.text
+    caplog.clear()
+    file.write_text("id,y\n,MPa\nS-1,287.7\n")
+    assert len(list(compile(f'INPUT FROM readTable[path="{file}", skip=1]')())) == 1
+    assert "left out" not in caplog.text
+
+
+def test_a_key_some_json_rows_lack_is_an_empty_field(tmp_path):
+    file = tmp_path / "e.jsonl"
+    file.write_text('{"id": 1}\n{"id": 2, "meta": {"a": 1}}\n')
+    script = '| keepWhere[field="meta", compare="is not blank"]'
+    rows = compile(f'INPUT FROM readTable[path="{file}"] {script}')()
+    assert [r["id"] for r in rows] == [2]
+
+
+def test_the_result_to_beat_ignores_case_as_the_comparison_does():
+    known, guess = ["yes", "Yes", "YES", "no", "no", "yes"], ["no"] * 5 + ["yes"]
+    items = [{"k": k, "g": g} for k, g in zip(known, guess, strict=True)]
+    score, always = compile('| compareAnswers[known="k", check="g"]')(items)
+    assert score["right"] == 3
+    assert (always["checked"], always["right"]) == ("always 'yes'", 4)

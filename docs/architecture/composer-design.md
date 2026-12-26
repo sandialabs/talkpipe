@@ -43,8 +43,8 @@ named by what they do; forms offer your fields; each run keeps the items at
 every step.
 
 **Wrong must not look right.** What is known to be wrong stops the run (text
-compared with a number, a field that does not exist, the answers shown to
-the model). What needs judgement is said beside the items (empty values, a
+compared with a number, a field that does not exist). What needs judgement is
+said beside the items (empty values, a model that was given the known answers, a
 score no better than guessing). The guards are in the steps, not in the
 window, so they are still there after export.
 

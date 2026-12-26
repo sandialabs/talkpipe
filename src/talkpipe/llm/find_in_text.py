@@ -54,7 +54,8 @@ def doubts(answer: str, sentence: str, text: str, wanted: str = "") -> str:
     invented = [f for f in _FIGURE.findall(answer) if f.replace(",", "") not in figures]
     if invented:
         return f"{', '.join(invented)} is not in the text"
-    words = _WORD.findall(answer.casefold())
+    # the figures were looked at above: 1130 is 1,130
+    words = [w for w in _WORD.findall(answer.casefold()) if not w[0].isdigit()]
     if words and not set(words) & set(_WORD.findall(text.casefold())):
         return "the answer is not in the text"
     if not sentence.strip():
@@ -207,4 +208,4 @@ class FindInText(LLMPrompt):
                 else:
                     yield row if origin is None else {"source": origin, **row}
         if without:
-            logger.warning(f"findInText: nothing was found in {without} items")
+            logger.warning(f"findInText: items in which nothing was found: {without}")

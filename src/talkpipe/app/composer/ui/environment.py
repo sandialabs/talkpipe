@@ -605,6 +605,7 @@ class EnvironmentPage(QWidget):
         # a secret that is set is never put on screen: type a new one over it
         hidden = secret or row is None or row.value is None
         self.value.setEditText("" if hidden or row is None else str(row.value))
+        self._as_shown = self.value.currentText()
         self.session_button.setEnabled(bool(key))
         self.file_button.setEnabled(bool(key) and not setting.variable)
         self.unset_button.setEnabled(row is not None and row.in_session is not None)
@@ -617,6 +618,10 @@ class EnvironmentPage(QWidget):
         if self._say is not None:
             self._say(text)
         self.reload()
+
+    def unsaved(self) -> str:
+        """The setting whose value was typed but neither saved nor set."""
+        return self._key() if self.value.currentText() != self._as_shown else ""
 
     def _key(self) -> str:
         return self.key.text().strip()

@@ -405,7 +405,14 @@ class Workbench:
         step = read_step(text)
         if not step.name:
             raise NotTaken(
-                f"{'The code' if unseen else called} does not define a step. If it is an "
+                f"{'The code' if unseen else called} does not define a step"
+                + (
+                    f": {step.not_drawn}. "
+                    if "is not Python" in step.not_drawn
+                    else ': it has no function with @register_segment("its_name") and '
+                    "@segment() above it. "
+                )
+                + "If it is an "
                 "analysis someone made with Export…, it runs on its own: "
                 "double-click the file named after it in its folder.",
                 "Not a step",
@@ -784,6 +791,38 @@ class Workbench:
         feeder = workflow.feeder_of(node.id)
         return bench.rows.get(feeder or GIVEN)
 
+    def answer_shown(self, node: Node) -> str:
+        """For a comparison with known answers: which model step was given
+        them, so that the score says nothing. Empty when none was."""
+        known = str(node.params.get("known") or "")
+        if node.name != "compareAnswers" or not known:
+            return ""
+        workflow, rows = self.window.workflow, self.bench().rows
+        before = workflow.feeder_of(node.id)
+        while before in workflow.nodes:
+            step = workflow.nodes[before]
+            before = workflow.feeder_of(step.id)
+            component = self.window.component_for(step)
+            if (
+                step.kind != "segment"
+                or component is None
+                or component.param("model") is None
+                or component.param("field") is None
+            ):
+                continue
+            came_in = rows.get(before or GIVEN)
+            if came_in is not None and known not in came_in.columns:
+                continue  # it was added later
+            field = str(step.params.get("field") or "_")
+            if field in ("_", known):
+                what = "the whole item" if field == "_" else f"'{known}'"
+                return (
+                    f"{title_of(step.name)} was given {what}, so it could see the "
+                    f"known answer in '{known}', and this score may say nothing. Set "
+                    "its 'field' to the text it is to judge."
+                )
+        return ""
+
     def show_rows(self) -> None:
         node, bench = self.window.scene.selected_node(), self.bench()
         workflow = self.window.workflow
@@ -800,6 +839,7 @@ class Workbench:
             "findInText": "There the model found nothing. Try to ask for it in the "
             "words the text uses.",
         }.get(node.name, "")
+        self.pane.caution = self.answer_shown(node)
         self.pane.show_step(
             title_of(node.name, node.kind),
             self._rows_before(node),
@@ -1455,7 +1495,11 @@ class Workbench:
         )
 
     def exported(self) -> None:
-        """The workflow was taken along: do not suggest it again."""
+        """The workflow was taken along: do not suggest it again. A folder
+        that was exported is still compared with what is here."""
+        if self.window.workflow.settings.get("export"):
+            self._show_banner()
+            return
         self.bench().declined = tuple(
             n.id
             for n in self.window.workflow.nodes.values()

@@ -285,6 +285,7 @@ def read_files(
     """The rows of these files as one table, saying which file each is from."""
     rows: list[Row] = []
     as_text: list[Row] = []  # JSON says itself what is a number
+    json_rows: list[Row] = []
     semicolons = False
     for file in files:
         try:
@@ -297,11 +298,20 @@ def read_files(
             # a table that has such a column keeps it
             read = [{"file": file.name, **row} for row in read]
         rows += read
-        if file.suffix.lower() not in _JSON:
+        if file.suffix.lower() in _JSON:
+            json_rows += read
+        else:
             as_text += read
             if file.suffix.lower() != ".xlsx":
                 semicolons |= _delimiter(file, _decoded(file)) == ";"
     _typed(as_text, semicolons)
+    # a key that JSON leaves out of a row is an empty field of it
+    names = dict.fromkeys(name for row in json_rows for name in row)
+    for row in json_rows:
+        if len(row) < len(names):
+            whole = {name: row.get(name) for name in names}
+            row.clear()
+            row.update(whole)
     return rows
 
 
@@ -335,6 +345,13 @@ def _rows_of(file: Path, header_row: int | str, sheet: str, skip: int) -> list[R
             "the column names."
         )
     below = grid[header_row + skip :]
+    for number, line in enumerate(grid[header_row : header_row + skip], header_row + 1):
+        if held := [str(entry) for entry in line if to_number(entry) is not None]:
+            logger.warning(
+                f"readTable: line {number} of {file.name} was left out, as skip={skip} "
+                f"says, but it holds numbers ({', '.join(held[:3])}). If it is data, "
+                "set skip to 0 for this file."
+            )
     lines = [line for line in below if not all(map(is_blank, line))]
     width = max((len(line) for line in (grid[header_row - 1], *lines)), default=0)
     names = _header(grid[header_row - 1], width)
@@ -372,7 +389,8 @@ def readTable(
     A column that holds only numbers is read as numbers, and an empty cell is
     ``None``. A column with even one entry that is not a number (a unit, a
     note) stays text, so nothing is changed or lost without a word; identifiers
-    such as ``007`` stay text as well. The separator of a CSV file (comma,
+    such as ``007`` stay text as well. A key that some rows of a JSON file lack is
+    ``None`` there. The separator of a CSV file (comma,
     semicolon, tab or bar) is worked out. Excel files need
     ``talkpipe[excel]``.
 

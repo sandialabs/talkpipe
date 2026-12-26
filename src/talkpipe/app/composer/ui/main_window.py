@@ -85,6 +85,7 @@ from talkpipe.app.composer.ui.dialogs import (
 from talkpipe.app.composer.ui.environment import used_keys
 from talkpipe.app.composer.ui.help import HelpWindow
 from talkpipe.app.composer.ui.inspector import Inspector
+from talkpipe.app.composer.ui.model_choices import MODEL_LISTS
 from talkpipe.app.composer.ui.modules import (
     MODULE_TEMPLATE,
     STEP_TEMPLATE,
@@ -537,6 +538,7 @@ class MainWindow(QMainWindow):
             "The ChatterLang script for this workflow appears here."
         )
         self.problems = QListWidget()
+        self.problems.setWordWrap(True)
         self.problems.itemClicked.connect(self._on_problem_clicked)
         #: The output and the input box of each tab; the one in front shows.
         self.run_pages = QStackedWidget()
@@ -1209,6 +1211,7 @@ class MainWindow(QMainWindow):
     def _settings_closed(self, _result: int = 0) -> None:
         self._shown_node = None  # the form shows what the settings give
         self._forget_checks()  # a test passed with the settings as they were
+        MODEL_LISTS.forget_all()
         self.refresh()
 
     def set_project_modules(self, modules: list[str]) -> None:
@@ -1579,6 +1582,8 @@ class MainWindow(QMainWindow):
     ) -> list[str]:
         """What is wrong with a step that the types do not say."""
         notes = []
+        if shown := self.workbench.answer_shown(node):
+            notes.append(shown)
         if node.kind == "variable":
             if not _VARIABLE_NAME.fullmatch(node.name):
                 notes.append(
@@ -2210,6 +2215,15 @@ class MainWindow(QMainWindow):
 
     def save_as_dialog(self) -> None:
         chosen = self._save_path("Save workflow", "workflow.tpflow", FILE_FILTER)
+        for tab in self.tabs_open():
+            if chosen and tab is not self.tab and tab.path == Path(chosen):
+                QMessageBox.information(
+                    self,
+                    "It is open",
+                    f"{Path(chosen).name} is open in another tab. Close that tab "
+                    "first, or choose another name.",
+                )
+                return
         if chosen:
             self._write(self.save_to, chosen)
 
@@ -2605,7 +2619,7 @@ class MainWindow(QMainWindow):
         self.runner.stop()
 
     def open_in_browser(self) -> None:
-        QDesktopServices.openUrl(QUrl(self.served_url()))
+        QDesktopServices.openUrl(QUrl(f"{self.served_url()}/stream"))
 
     def _on_output(self, text: str, tab: Tab | None = None) -> None:
         (tab or self.tab).printed = True

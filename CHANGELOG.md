@@ -110,7 +110,7 @@ documents and model answers come with it. Scripts and programs written for
   fields of any items. They stop at a field that is not there or a word among
   numbers instead of guessing, and say what they leave out. In a file separated
   by semicolons, a column such as 1.234 stays text, with a warning that says how
-  to read it. `writeCsv` is the counterpart of `readcsv`. Excel files need the new **`excel` extra**, which
+  to read it, and lines left out with `skip` are named when they hold numbers. `writeCsv` is the counterpart of `readcsv`. Excel files need the new **`excel` extra**, which
   `composer` and `all` include.
 - **Documents:** `readDocuments` reads a folder of documents; `fileInfo` gives
   a file's size and date without reading it; `listFiles[recursive=True]` lists

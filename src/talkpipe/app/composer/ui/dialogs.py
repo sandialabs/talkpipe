@@ -213,6 +213,30 @@ class SettingsDialog(_ModulesDialog):
         self.pages.addTab(composer, "Composer")
         layout.addWidget(_buttons(self))
 
+    def accept(self) -> None:
+        """OK with a value typed and not saved asks what to do with it."""
+        page = self.environment
+        if key := page.unsaved():
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle("Save what you typed?")
+            box.setText(f"The value you typed for {key} is not saved yet.")
+            save = box.addButton("Save it", QMessageBox.ButtonRole.AcceptRole)
+            leave = box.addButton("Do not save", QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton(QMessageBox.StandardButton.Cancel)
+            box.setDefaultButton(save)
+            box.exec()
+            if box.clickedButton() is save:
+                if page.file_button.isEnabled():
+                    page.save_to_file()
+                else:  # a key that only the environment can hold
+                    page.set_for_session()
+                if page.unsaved():  # it says why under the form
+                    return
+            elif box.clickedButton() is not leave:
+                return
+        super().accept()
+
 
 class RunConfigDialog(_ModulesDialog):
     """Run with config: the extra modules this project needs."""

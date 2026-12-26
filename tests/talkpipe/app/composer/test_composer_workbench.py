@@ -12,6 +12,7 @@ import pytest
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
     QApplication,
+    QLabel,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -1379,3 +1380,54 @@ def test_exported_code_names_the_model_the_settings_give(window, monkeypatch):
     finally:
         monkeypatch.undo()
         reset_config()
+
+
+def test_a_score_of_a_model_that_saw_the_answers_says_so(window):
+    def notes(field, known="team"):
+        window.import_script(
+            f'| llmPrompt[{field}set_as="by_model"] '
+            f'| compareAnswers[known="{known}", check="by_model"]'
+        )
+        node = by_name(window, "compareAnswers")
+        return window.workbench.answer_shown(node)
+
+    assert "the whole item" in notes("")
+    assert "'team'" in notes('field="team", ')
+    assert notes('field="message", ') == ""
+    notes("")
+    listed = [window.problems.item(i).text() for i in range(window.problems.count())]
+    assert any("could see the known answer" in text for text in listed)
+
+
+def test_copying_the_code_does_not_silence_an_outdated_folder(strong):
+    banner = strong.workbench.banner
+    strong.workflow.settings["export"] = {"name": "a", "mark": "older"}
+    strong.workbench.exported()
+    assert banner.isVisibleTo(strong)
+    assert "does not have your last changes" in banner.findChildren(QLabel)[0].text()
+
+
+def test_ok_with_a_value_typed_asks_to_save_it(window, tmp_path, monkeypatch):
+    from talkpipe.app.composer.ui.dialogs import SettingsDialog
+
+    file = tmp_path / "talkpipe.toml"
+    wanted = ["Cancel", "Save it"]
+
+    def press(box):
+        name = wanted.pop(0)
+        [b] = [b for b in box.buttons() if b.text().replace("&", "") == name]
+        monkeypatch.setattr(QMessageBox, "clickedButton", lambda _box: b)
+
+    monkeypatch.setattr(QMessageBox, "exec", press)
+    dialog = SettingsDialog([], window, config_path=file)
+    page = dialog.environment
+    page.key.setText("my_key")
+    page._show("my_key")
+    page.value.setEditText("hello")
+    dialog.accept()
+    assert not dialog.result()
+    assert not file.exists()
+    dialog.accept()
+    assert dialog.result()
+    assert 'my_key = "hello"' in file.read_text()
+    assert not wanted

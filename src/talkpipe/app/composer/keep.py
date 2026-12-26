@@ -448,7 +448,11 @@ def read_step(text: str, folder: Path | None = None) -> KeptStep:
         return KeptStep("", not_drawn=f"line {e.lineno} is not Python")
     function = _function(tree)
     if function is None:
-        return KeptStep("", not_drawn="it does not define a step")
+        return KeptStep(
+            "",
+            not_drawn="it does not define a step: a function with "
+            '@register_segment("its_name") and @segment() above it',
+        )
     step = KeptStep(function.name, ast.get_docstring(function) or "")
     if isinstance(function.returns, ast.Subscript):
         step.gives = ast.unparse(function.returns.slice)

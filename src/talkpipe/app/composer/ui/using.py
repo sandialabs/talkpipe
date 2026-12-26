@@ -143,6 +143,7 @@ class UseDialog(QDialog):
         self.where.setObjectName("muted")
         self.where.setWordWrap(True)
         change = QPushButton("Change…")
+        change.setAutoDefault(False)  # Enter in a field is for Export
         change.clicked.connect(self._choose_folder)
         self._parent = settings.my_analyses_folder()
         place = QHBoxLayout()

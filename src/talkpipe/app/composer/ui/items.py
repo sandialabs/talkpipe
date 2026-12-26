@@ -129,6 +129,8 @@ class ItemsPane(QWidget):
         self.blank_means = ""
         #: The field the step shown reads, if it names one.
         self.reads = ""
+        #: What makes the numbers of the step shown doubtful, if anything does.
+        self.caution = ""
         self._on_show: StepItems | None = None
         self._given: tuple[Any, ...] = ()
         #: A run is under way, so more may still come.
@@ -256,7 +258,10 @@ class ItemsPane(QWidget):
             elif shown is not None or self.view != "Before":
                 why = "No items came out of this step."
                 if self.running:
-                    why = "Running. No items have come out of this step yet."
+                    why = (
+                        "Running. No items have come out of this step yet. A step "
+                        "that needs all items, such as a sort, waits for the last one."
+                    )
             self.empty.setText(why)
             self.pages.setCurrentWidget(self.empty)
             return
@@ -321,7 +326,7 @@ class ItemsPane(QWidget):
 
     def _add_to_note(self, shown: StepItems, came_in: StepItems | None) -> None:
         """What must not be missed whatever else there is to say."""
-        said = []
+        said = [self.caution] if self.caution else []
         now = shown.columns
         made = shown is not came_in
         old = came_in.columns if came_in is not None else shown.columns

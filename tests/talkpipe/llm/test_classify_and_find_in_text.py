@@ -50,7 +50,7 @@ def test_a_label_is_one_of_those_given_or_none(scripted, caplog):
     rows = [{"text": t, "answer": "secret"} for t in ("a", "b", "c")]
     out = list(Classify(field="text", labels="billing, bug", **MODEL)(rows))
     assert [r["label"] for r in out] == ["bug", None, "billing"]
-    assert "1 items got none of the labels" in caplog.text
+    assert "items that got none of the labels: 1" in caplog.text
     # only the column named is sent, and nothing is remembered between rows
     assert scripted.asked == ["a", "b", "c"]
     assert scripted.made["multi_turn"] is False
@@ -133,7 +133,7 @@ def test_each_finding_can_be_an_item_of_its_own(scripted, caplog):
         ("p.txt", "property", "ductile"),
     ]
     assert [r["check"] for r in out] == ["", "304 is not in the text", ""]
-    assert "nothing was found in 1 items" in caplog.text
+    assert "items in which nothing was found: 1" in caplog.text
     schema = scripted.made["output_format"].model_json_schema()
     assert schema["properties"]["item_1"]["type"] == "array"
 
@@ -182,3 +182,9 @@ def test_nothing_is_asked_about_an_empty_text(scripted):
     [row] = FindInText(find="company", field="text", **MODEL)([{"text": " \n"}])
     assert row["company"] is None
     assert not scripted.asked
+
+
+def test_a_figure_written_without_its_comma_is_in_the_text():
+    said = "The yield strength reached 1,250 MPa."
+    assert doubts("1250", said, TEXT) == ""
+    assert doubts("1260", said, TEXT) == "1260 is not in the text"

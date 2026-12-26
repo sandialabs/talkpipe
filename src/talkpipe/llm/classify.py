@@ -118,4 +118,4 @@ class Classify(LLMPrompt):
             assign_property(item, str(self.set_as), label)
             yield item
         if unlabelled:
-            logger.warning(f"classify: {unlabelled} items got none of the labels")
+            logger.warning(f"classify: items that got none of the labels: {unlabelled}")

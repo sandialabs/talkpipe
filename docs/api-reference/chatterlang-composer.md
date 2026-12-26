@@ -873,8 +873,8 @@ composer was started in, not the folder the `.tpflow` file is in, and an
 exported script, shell command or Python file resolves it from wherever it
 is run. Use full paths in a workflow that will be run from elsewhere. The
 Compose service mounts the module files (a relative one from beside the
-compose file) but not the data a step reads: add a volume for it and use the
-path inside the container.
+compose file) and a file that a source reads by its full path; for other data, add
+a volume and use the path inside the container.
 
 **Name** sets what the module in that example, the service and the saved
 file are called;
