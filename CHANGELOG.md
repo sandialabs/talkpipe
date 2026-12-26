@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0b1 (2026-12-26)
+
 What changed since 1.4.1. The alphas 1.5.0a1 to 1.5.0a7 are folded into this
 section; what each of them said is in the changelog at its tag.
 
