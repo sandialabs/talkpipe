@@ -941,8 +941,10 @@ raises `WorkflowError` with the reason and changes nothing.
 
 - `steps()` lists each step with its parameters, the ids of its inputs and
   outputs, what it receives and emits, and its problems; `fits_after(id)`
-  says for every segment whether it fits after that step and which
-  parameters talkpipe would set to make it fit.
+  says for every segment whether it fits after that step, which
+  parameters talkpipe would set to make it fit, what stands in the way
+  (`note`), and whether it asks for this kind of item or merely takes
+  anything (`specific`, the two shades of the component list).
 - `steps()`, `workflow()`, `fits_after()` and `recipes()` return plain
   dictionaries (`step["name"]`). `components()` and `component(name, kind)`
   return `Component` objects, read by attribute: `name`, `kind`, `summary`,

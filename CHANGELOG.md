@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Composer plugin API: `fits_after()` says which segments ask for this
+  kind of item.** Each fit has a `specific` key: True for a segment that
+  asks for what the step emits, False for one that fits because it takes
+  anything. It is the distinction the component list shades, so a plugin
+  can offer the segments made for the data first.
+
 ## 1.5.0b1 (2026-12-26)
 
 What changed since 1.4.1. The alphas 1.5.0a1 to 1.5.0a7 are folded into this

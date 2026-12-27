@@ -166,9 +166,13 @@ class Composer(QObject):
     def fits_after(self, step_id: str) -> dict[str, dict[str, Any]]:
         """How each segment would fit after a step, by segment name.
 
-        Each is ``{"status", "params", "emits", "note"}``: ``status`` is
-        "yes", "possible", "unknown" or "no", ``params`` what talkpipe would
-        set to make it fit. Empty when talkpipe cannot say.
+        Each is ``{"status", "params", "emits", "note", "specific"}``:
+        ``status`` is "yes", "possible", "unknown" or "no", ``params`` what
+        talkpipe would set to make it fit, ``note`` what stands in the way
+        and how to get round it. ``specific`` is True for a segment that
+        asks for this kind of item, False for one that fits because it
+        takes anything (the two shades of the component list). Empty when
+        talkpipe cannot say.
         """
         fits = self.window.fits_after_node(step_id) or {}
         return {
@@ -177,6 +181,7 @@ class Composer(QObject):
                 "params": dict(fit.params),
                 "emits": fit.emits,
                 "note": fit.note,
+                "specific": fit.specific,
             }
             for name, fit in fits.items()
         }

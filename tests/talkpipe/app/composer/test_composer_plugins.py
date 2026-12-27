@@ -313,6 +313,10 @@ def test_a_plugin_can_build_and_read_a_workflow(window):
     assert composer.component("echo", "source").kind == "source"
     assert {c.kind for c in composer.components()} >= {"source", "segment", "fork"}
     assert composer.fits_after(cast)["scale"]["status"] in ("yes", "possible")
+    # asks for this kind of item, or merely takes anything, as the list shades it
+    after_text = composer.fits_after(source)
+    assert after_text["splitText"]["specific"] is True
+    assert after_text["toDict"]["specific"] is False
     assert composer.fits_after("nope") == {}
 
 
