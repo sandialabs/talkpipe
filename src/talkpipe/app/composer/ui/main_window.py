@@ -812,7 +812,11 @@ class MainWindow(QMainWindow):
         self.port.valueChanged.connect(lambda port: setattr(self.tab, "port", port))
 
         self.fit_action = self._action(
-            "Fit", lambda: self.view.zoom_to_fit(), "Ctrl+9", "Show every step at once"
+            "Fit",
+            lambda: self.view.fit(),
+            "Ctrl+9",
+            "Show every step at once: a workflow wider than the window goes "
+            "on under itself",
         )
         self.zoom_in_action = self._action(
             "Zoom In",

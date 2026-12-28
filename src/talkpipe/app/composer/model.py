@@ -543,10 +543,17 @@ class Workflow:
 
     # -- layout ------------------------------------------------------------
 
-    def tidy(self, top: float = MARGIN) -> float:
+    def tidy(self, top: float = MARGIN, width: float | None = None) -> float:
         """Lay everything out: pipelines left to right one under another, a
         fork's branches stacked between the fork and the step where they
-        rejoin, a loop's pipelines inside its frame. Returns the bottom."""
+        rejoin, a loop's pipelines inside its frame. Returns the bottom.
+
+        With ``width``, the right edge nothing may cross, a pipeline longer
+        than that goes on under itself: its next step starts a row below,
+        where the pipeline began. A fork with its branches stays together,
+        and at least two steps go in a row however narrow ``width`` is.
+        """
+        limit = None if width is None else max(width, MARGIN + 2 * COLUMN_WIDTH)
 
         # what lies where decides the structure: read it all before moving
         joins = self.joins()
@@ -559,29 +566,56 @@ class Workflow:
                 for item in self.outline(container)
             ]
 
-        def place_run(run: Run, x: float, y: float) -> tuple[float, float]:
+        def place_run(
+            run: Run, x: float, y: float, edge: float | None = None
+        ) -> tuple[float, float]:
+            """Place a run from (x, y); return how far right it reaches and
+            its bottom. Past ``edge`` it goes on a row below, from x again."""
+            start, furthest = x, x
             bottom = y + ROW_HEIGHT
-            for entry in run:
+
+            def place_branches(entry: list[Run], x: float, y: float) -> float:
+                nonlocal bottom
+                right, branch_top = x, y
+                for branch in entry:
+                    reached, branch_top = place_run(branch, x, branch_top)
+                    right = max(right, reached)
+                bottom = max(bottom, branch_top)
+                return right
+
+            gap = COLUMN_WIDTH - NODE_WIDTH
+            for at, entry in enumerate(run):
                 if isinstance(entry, list):
-                    right, branch_top = x, y
-                    for branch in entry:
-                        reached, branch_top = place_run(branch, x, branch_top)
-                        right = max(right, reached)
-                    x, bottom = right, max(bottom, branch_top)
+                    x = place_branches(entry, x, y)
                 else:
+                    # a fork stays with its branches: what must fit after
+                    # this step is then the widest of them
+                    ends = x + NODE_WIDTH
+                    branches = run[at + 1] if at + 1 < len(run) else None
+                    if edge is not None and isinstance(branches, list):
+                        row_bottom = bottom
+                        ends = place_branches(branches, x + COLUMN_WIDTH, y) - gap
+                        bottom = row_bottom  # only measured: placed below
+                    if edge is not None and x > start and ends > edge:
+                        x, y = start, bottom
+                        bottom = y + ROW_HEIGHT
                     entry.x, entry.y = x, y
                     x += COLUMN_WIDTH
-            return x, bottom
+                furthest = max(furthest, x)
+            return furthest, bottom
 
         def place(
-            items: list[tuple[Node, Any]], x: float, y: float
+            items: list[tuple[Node, Any]], x: float, y: float, edge: float | None
         ) -> tuple[float, float]:
             right = x
             for item, inside in items:
                 if isinstance(item, Loop):
                     item.x, item.y = x, y
                     reached, below = place(
-                        inside, x + FRAME_PAD, y + FRAME_TITLE + FRAME_PAD
+                        inside,
+                        x + FRAME_PAD,
+                        y + FRAME_TITLE + FRAME_PAD,
+                        None if edge is None else edge - FRAME_PAD,
                     )
                     gap_right = COLUMN_WIDTH - NODE_WIDTH
                     gap_below = ROW_HEIGHT - NODE_HEIGHT
@@ -593,11 +627,11 @@ class Workflow:
                     right = max(right, x + item.width + gap_right)
                     y += item.height + gap_below
                 else:
-                    reached, y = place_run(inside, x, y)
+                    reached, y = place_run(inside, x, y, edge)
                     right = max(right, reached)
             return right, y
 
-        return place(gather(None), MARGIN, top)[1]
+        return place(gather(None), MARGIN, top, limit)[1]
 
     def absorb(self, other: Workflow, dy: float = 0.0) -> list[Node]:
         """Add everything in ``other``, moved down by ``dy``. Returns the
@@ -614,6 +648,12 @@ class Workflow:
             copy_loop.params = dict(loop.params)
             copy_loop.width, copy_loop.height = loop.width, loop.height
         return added
+
+    def extent(self) -> tuple[float, float]:
+        """The right and the bottom edge of everything on the canvas."""
+        rights = [n.x + NODE_WIDTH for n in self.nodes.values()]
+        rights += [loop.x + loop.width for loop in self.loops.values()]
+        return max(rights, default=0.0), self.bottom() or 0.0
 
     def bottom(self) -> float | None:
         """The lowest edge of anything on the canvas; None when it is empty."""

@@ -5,7 +5,8 @@ Search in your own words. Click one to read about it; double-click to add it
 after the selected step, or drag it.
 
 **Canvas** (centre): a card per step, with its settings and the number of
-items that left it. Bottom right: **Tidy**, zoom, **Fit**. Right-click a card
+items that left it. Bottom right: **Tidy**, zoom, **Fit** (a workflow wider
+than the canvas is wrapped onto rows). Right-click a card
 to run from it or replace it.
 
 **Selected step** (right) is a form for the step's parameters, with **▾** to

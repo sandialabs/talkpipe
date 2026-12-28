@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from talkpipe.app.composer.model import NODE_HEIGHT, Workflow, WorkflowError
+from talkpipe.app.composer.importer import workflow_from_script
+from talkpipe.app.composer.model import NODE_HEIGHT, NODE_WIDTH, Workflow, WorkflowError
 from talkpipe.app.composer.script import (
     Reference,
     format_value,
@@ -555,3 +556,49 @@ def test_any_sequence_of_edits_leaves_every_step_written_once():
             script_parser.parse(
                 script.text.replace("print", "p").replace("| @p", "| @v")
             )
+
+
+def test_tidy_within_a_width_goes_on_under_itself():
+    """A long pipeline ran off the edge of the canvas."""
+    steps = " | ".join(f"firstN[n={n}]" for n in range(1, 9))
+    w = workflow_from_script(f'INPUT FROM echo[data="a"] | {steps} | print')
+    before = workflow_script(w).text
+    chain = w.chains()[0]
+    w.tidy()
+    assert len({n.y for n in chain}) == 1  # one row, as wide as it is long
+    w.tidy(width=900)
+    assert workflow_script(w).text == before
+    assert all(n.x + NODE_WIDTH <= 900 for n in chain)
+    rows = sorted({n.y for n in chain})
+    assert len(rows) == 4  # three steps a row
+    # read like text: row by row, each from where the pipeline began
+    assert [(n.y, n.x) for n in chain] == sorted((n.y, n.x) for n in chain)
+    assert {n.x for n in chain if n.y == rows[1]} == {n.x for n in chain[:3]}
+    # however narrow, two steps go in a row
+    w.tidy(width=10)
+    assert len({n.x for n in chain}) == 2
+    assert workflow_script(w).text == before
+    # the next pipeline starts under every row of this one
+    two = workflow_from_script(
+        f'INPUT FROM echo[data="a"] | {steps} | print; INPUT FROM echo[data="b"] | print'
+    )
+    two.tidy(width=900)
+    first, second = two.chains()
+    assert second[0].y > max(n.y for n in first)
+    assert workflow_script(two).text.count("INPUT FROM") == 2
+
+
+def test_tidy_within_a_width_keeps_forks_and_loops_whole():
+    w, n = forked()
+    before = workflow_script(w).text
+    w.tidy(width=700)
+    assert workflow_script(w).text == before
+    # the branches still stacked in one column, after their fork
+    assert n["scale"].x == n["firstN"].x
+    assert n["firstN"].y > n["scale"].y
+    w, loop, n = looped()
+    before = workflow_script(w).text
+    w.tidy(width=700)
+    assert workflow_script(w).text == before
+    assert loop.contains(n["double"].x, n["double"].y + NODE_HEIGHT)
+    assert n["last"].y > loop.y + loop.height

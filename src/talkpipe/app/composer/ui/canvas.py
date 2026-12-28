@@ -387,11 +387,47 @@ class LinkItem(QGraphicsPathItem):
         self.setZValue(0)
         self.refresh()
 
+    #: How far beside a step a link that goes round runs, and how round its
+    #: corners are.
+    ASIDE = 24.0
+    CORNER = 14.0
+
+    def goes_round(self) -> bool:
+        """Whether the next step is on a row below and not to the right, as
+        where a long pipeline goes on under itself: the link then runs out
+        of this step, between the rows and into the next from its left."""
+        up, down = self.upstream.pos(), self.downstream.pos()
+        between = down.y() - (up.y() + NODE_HEIGHT)
+        return down.x() < up.x() + NODE_WIDTH and between >= 2 * self.CORNER
+
+    def _round_path(self, start: QPointF, end: QPointF) -> QPainterPath:
+        r = self.CORNER
+        out, back = start.x() + self.ASIDE, end.x() - self.ASIDE
+        # in the gap just above the next row: after a fork there are the
+        # cards of its lower branches between this step and that row
+        down_top = self.downstream.pos().y()
+        between = down_top - (self.upstream.pos().y() + NODE_HEIGHT)
+        middle = down_top - min(between, ROW_HEIGHT - NODE_HEIGHT) / 2
+        path = QPainterPath(start)
+        path.lineTo(out - r, start.y())
+        path.quadTo(out, start.y(), out, start.y() + r)  # down beside the step
+        path.lineTo(out, middle - r)
+        path.quadTo(out, middle, out - r, middle)  # back between the rows
+        path.lineTo(back + r, middle)
+        path.quadTo(back, middle, back, middle + r)  # down beside the next
+        path.lineTo(back, end.y() - r)
+        path.quadTo(back, end.y(), back + r, end.y())  # and into it
+        path.lineTo(end)
+        return path
+
     def refresh(self) -> None:
         start, end = self.upstream.out_port(), self.downstream.in_port()
-        reach = max(abs(end.x() - start.x()) / 2, 40.0)
-        path = QPainterPath(start)
-        path.cubicTo(start + QPointF(reach, 0), end - QPointF(reach, 0), end)
+        if self.goes_round():
+            path = self._round_path(start, end)
+        else:
+            reach = max(abs(end.x() - start.x()) / 2, 40.0)
+            path = QPainterPath(start)
+            path.cubicTo(start + QPointF(reach, 0), end - QPointF(reach, 0), end)
         self.setPath(path)
         colour = QColor("#7b8494")
         if self.downstream.severity in ("mismatch", "error"):
@@ -853,10 +889,11 @@ class CanvasScene(QGraphicsScene):
             self._rebuild_links()
             self.workflow_changed.emit()
 
-    def tidy(self) -> None:
+    def tidy(self, width: float | None = None) -> None:
         """Lay every pipeline out left to right, one under another, with a
-        fork's branches stacked and a loop's pipelines inside its frame."""
-        self.workflow.tidy()
+        fork's branches stacked and a loop's pipelines inside its frame.
+        With ``width``, a pipeline longer than that goes on under itself."""
+        self.workflow.tidy(width=width)
         for frame in self.frames.values():
             frame.setPos(frame.node.x, frame.node.y)
             frame.set_size(frame.node.width, frame.node.height)
@@ -1073,6 +1110,8 @@ class CanvasView(QGraphicsView):
     MIN_ZOOM = 0.3
     #: Below this the text on a card is hard to read.
     READABLE = 0.7
+    #: The room left around a workflow that is fitted to the view.
+    FIT_MARGIN = 30.0
     MAX_ZOOM = 2.5
     ZOOM_STEP = 1.25
     TOOLS_MARGIN = 10
@@ -1233,6 +1272,32 @@ class CanvasView(QGraphicsView):
             bar.setValue(
                 bar.value() + round(self.zoom() * (bounds.left() - 30 - shown.left()))
             )
+
+    def fit(self) -> None:
+        """Show every step at once. A workflow wider than the view at full
+        size is first laid out again within its width, a long pipeline
+        going on under itself, so that it does not run off the edge or
+        shrink until it cannot be read; then the view is fitted to it."""
+        scene = self.scene()
+        if isinstance(scene, CanvasScene) and scene.items():
+            margin = 2 * self.FIT_MARGIN
+            wide = self.viewport().width() - margin
+            high = self.viewport().height() - margin
+            if scene.itemsBoundingRect().width() > wide and wide > 0 and high > 0:
+                # rows as long as the view is wide at full size make a long
+                # workflow tall, and it shrinks to fit after all: longer
+                # rows, shown smaller, can leave it larger. Take the zoom
+                # that shows it largest, the fuller size when two tie.
+                flow = scene.workflow
+                best, best_zoom = wide, 0.0
+                for zoom in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, self.MIN_ZOOM):
+                    flow.tidy(width=wide / zoom)
+                    right, bottom = flow.extent()
+                    fits = min(wide / right, high / bottom, 1.0)
+                    if fits > best_zoom + 1e-9:
+                        best, best_zoom = wide / zoom, fits
+                scene.tidy(width=best)
+        self.zoom_to_fit()
 
     def zoom_to_fit(self, least: float = 0.0) -> None:
         """Show every step, shrinking the view if needed (never enlarging),

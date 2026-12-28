@@ -3200,3 +3200,42 @@ def test_the_startup_windows_come_to_the_front_once_on_screen(app, monkeypatch):
             if type(top).__name__ in ("Splash", "MainWindow") and top.isVisible():
                 top.confirm_discard = False
                 top.close()
+
+
+def test_fit_wraps_a_workflow_wider_than_the_window(window, app):
+    """It ran off the edge of the canvas, or shrank to fit."""
+    steps = " | ".join(f"firstN[n={n}]" for n in range(1, 11))
+    window.import_script(f'INPUT FROM echo[data="a"] | {steps} | print')
+    script = window.script_view.toPlainText()
+    window.resize(1500, 900)
+    window.show()
+    app.processEvents()
+    scene, view = window.scene, window.view
+    chain = window.workflow.chains()[0]
+    assert len({n.y for n in chain}) == 1
+    window.fit_action.trigger()
+    app.processEvents()
+    assert window.script_view.toPlainText() == script
+    assert len({n.y for n in chain}) > 1
+    shown = view.mapToScene(view.viewport().rect()).boundingRect()
+    assert all(
+        shown.contains(i.sceneBoundingRect()) for i in scene.items_by_id.values()
+    )
+    assert view.zoom() >= view.READABLE  # still readable, not shrunk to fit
+    # the link from the end of a row runs between the rows to the next one
+    last = max((n for n in chain if n.y == chain[0].y), key=lambda n: n.x)
+    after = chain[chain.index(last) + 1]
+    link = scene.links[(last.id, after.id)]
+    assert link.goes_round()
+    middle = link.path().pointAtPercent(0.5)
+    assert last.y + NODE_HEIGHT < middle.y() < after.y
+    straight = scene.links[(chain[0].id, chain[1].id)]
+    assert not straight.goes_round()
+    # a workflow that fits is left as it is; Tidy lines it up again
+    placed = [(n.x, n.y) for n in chain]
+    window.fit_action.trigger()
+    assert [(n.x, n.y) for n in chain] == placed
+    window.tidy_action.trigger()
+    assert len({n.y for n in chain}) == 1
+    window.undo()
+    assert [(n.x, n.y) for n in window.workflow.chains()[0]] == placed

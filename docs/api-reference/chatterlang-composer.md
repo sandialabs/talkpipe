@@ -218,8 +218,13 @@ composer answers on screen; see
   canvas. It zooms from 30% to 250%: with **+** and **−**, View ▸
   Zoom In and Zoom Out (Ctrl++ or Ctrl+=, and Ctrl+-), Ctrl with the mouse
   wheel, or a pinch on a trackpad. View ▸ Actual Size (Ctrl+0) goes back to
-  100% and **Fit** (Ctrl+9) shows the whole workflow. On a Mac, Ctrl in
-  these is the Command key.
+  100% and **Fit** (Ctrl+9) shows the whole workflow. A workflow wider
+  than the canvas is first laid out again to fit it: a long pipeline goes
+  on under itself, row after row, and the link from the end of a row
+  curves round to the start of the next, so that nothing runs off the edge
+  or shrinks until it cannot be read. A fork stays with its branches.
+  **Tidy** (Ctrl+L) lines every pipeline up in one row again, and Edit ▸
+  Undo takes either back. On a Mac, Ctrl in these is the Command key.
 
   Every step shows what it emits. A step that cannot work with what it
   receives is outlined in red, as is the link into it.

@@ -4,6 +4,17 @@
 
 ### Added
 
+- **Composer: Fit wraps a workflow that is wider than the canvas.** A
+  long pipeline ran off the right edge, or Fit shrank it until the cards
+  could not be read. Fit (Ctrl+9) now lays such a workflow out again
+  within the canvas: the pipeline goes on under itself, row after row,
+  and the link from the end of a row curves round between the rows to the
+  start of the next. It picks the row length that shows the workflow
+  largest, keeps a fork with its branches and a loop's steps in its
+  frame, and leaves a workflow that already fits as it is. Tidy still
+  lines every pipeline up in one row, and Undo takes either back.
+  `Workflow.tidy(width=...)` is the layout; a link drawn to a step below
+  and to the left goes round the same way when you place steps by hand.
 - **`declare_setup()` for a segment that only sets something up**
   (`talkpipe.pipe.category`, `catalog.is_setup`): one that defines
   something another step uses when the script is built, such as a
