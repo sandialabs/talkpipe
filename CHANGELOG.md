@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- **opentelemetry-api is no longer capped below 1.46.** Only 1.46.0, the
+  release that broke every request to a FastAPI app, is excluded:
+  1.46.1 took the breaking change back.
+
 ## 1.5.0b2 (2026-12-27)
 
 ### Added
