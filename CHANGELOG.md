@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0b2 (2026-12-27)
+
 ### Added
 
 - **Composer: Fit wraps a workflow that is wider than the canvas.** A
