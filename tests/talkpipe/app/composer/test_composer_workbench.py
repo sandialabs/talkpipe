@@ -12,6 +12,7 @@ import pytest
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QLabel,
     QMessageBox,
     QPlainTextEdit,
@@ -26,6 +27,7 @@ from talkpipe.app.composer.items import emptied
 from talkpipe.app.composer.model import WorkflowError
 from talkpipe.app.composer.ui import items as items_ui
 from talkpipe.app.composer.ui import workbench
+from talkpipe.app.composer.ui.dialogs import AddStepDialog
 from talkpipe.app.composer.ui.main_window import MainWindow
 from talkpipe.app.composer.ui.start import OpenTable
 from talkpipe.app.composer.ui.workbench import request_text
@@ -1250,10 +1252,14 @@ def test_a_plugin_adds_a_step_the_user_agreed_to(window, monkeypatch):
     shown = []
 
     def no(box):
-        shown.append((box.text(), box.detailedText()))
-        return QMessageBox.StandardButton.No
+        shown.append((box.text(), box.code.toPlainText()))
+        # read in the dialog, at a size for code, not behind Show Details
+        assert box.code.isReadOnly()
+        assert box.height() >= 500
+        assert box.leave.isDefault()
+        return QDialog.DialogCode.Rejected
 
-    monkeypatch.setattr(QMessageBox, "exec", no)
+    monkeypatch.setattr(AddStepDialog, "exec", no)
     window.confirm_discard = True
     try:
         with pytest.raises(WorkflowError, match="chose not to add"):
@@ -1261,7 +1267,8 @@ def test_a_plugin_adds_a_step_the_user_agreed_to(window, monkeypatch):
     finally:
         window.confirm_discard = False
     [(text, code)] = shown
-    assert "The agent wrote a step" in text
+    assert "The agent wrote a step called other" in text
+    assert str(folder / "other.py") in text
     assert "def other(items)" in code
     assert "Here it is" not in code
     assert "other" not in composer.my_steps()

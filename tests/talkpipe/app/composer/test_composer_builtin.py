@@ -629,3 +629,36 @@ def test_the_compose_image_matches_the_talkpipe_version():
     assert ex.image_for("1.5.0a1") == "ghcr.io/sandialabs/talkpipe:experimental"
     assert ex.image_for("1.5.0rc2") == "ghcr.io/sandialabs/talkpipe:experimental"
     assert ex.image_for("1.5.1.dev3+g1234567") == ex.IMAGE
+
+
+@pytest.fixture
+def setup_segment():
+    """A segment that only defines something, as a plugin's tool does."""
+    from talkpipe.chatterlang import registry
+    from talkpipe.pipe import core
+    from talkpipe.pipe.category import declare_setup
+
+    @registry.register_segment("defineForTest")
+    @declare_setup()
+    @core.segment()
+    def defineForTest(items, name: str = ""):
+        """Define something by name; items pass through."""
+        yield from items
+
+    yield "defineForTest"
+    registry.segment_registry._registry.pop("defineForTest", None)
+
+
+def test_a_statement_that_only_sets_something_up_asks_for_no_input(setup_segment):
+    """A tool defined ahead of the pipeline that uses it: the workflow was
+    taken for one that reads typed input."""
+    defined = workflow_from_script(
+        '| defineForTest[name="t"]; INPUT FROM echo[data="a"] | print'
+    )
+    assert not ex.takes_input(defined)
+    command = ex.shell_command(defined)
+    assert "--stdin" not in command
+    assert "standard input" not in command
+    # followed by other steps it is a pipeline like any other
+    assert ex.takes_input(workflow_from_script('| defineForTest[name="t"] | print'))
+    assert ex.takes_input(workflow_from_script(FED))

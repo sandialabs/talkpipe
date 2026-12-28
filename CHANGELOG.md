@@ -4,11 +4,40 @@
 
 ### Added
 
+- **`declare_setup()` for a segment that only sets something up**
+  (`talkpipe.pipe.category`, `catalog.is_setup`): one that defines
+  something another step uses when the script is built, such as a
+  plugin's tool for an agent, and does nothing with the items of a run. A
+  pipeline made only of such segments asks for no input. The Composer took
+  a workflow that starts with one for a workflow that reads typed input:
+  it showed the input box and, after a run, a notice that "the input box
+  is empty", and its exports read standard input (`--stdin`). It also no
+  longer reports such a pipeline, when it is not the first, as one that
+  "receives nothing".
+
 - **Composer plugin API: `fits_after()` says which segments ask for this
   kind of item.** Each fit has a `specific` key: True for a segment that
   asks for what the step emits, False for one that fits because it takes
   anything. It is the distinction the component list shades, so a plugin
   can offer the segments made for the data first.
+
+### Fixed
+
+- **The Composer's startup window comes to the front on macOS.** Started
+  from a terminal, the splash with its progress bar stayed behind the
+  other windows until it was clicked: it was raised from its show event,
+  before it was on the screen, when macOS does not yet bring the
+  application forward. It and the main window are now raised once they
+  are shown.
+- **A question a workflow asks is no longer titled "Untitled".** The
+  dialog of `askText`, `askChoice` and of a plugin's question is titled
+  "The workflow asks" until the workflow has a name or a file, then
+  "*name* asks".
+- **A step written for you is shown at a size it can be read in.** *Add
+  this step?* showed the code of an assistant's or an agent's step in a
+  few lines behind *Show Details*. It is now a dialog with the code in
+  view, the step's name and the file it would become; *Do not add* is
+  still the default.
 
 ## 1.5.0b1 (2026-12-26)
 

@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from talkpipe import catalog
 from talkpipe.app.composer import __version__, components, plugins, settings
 from talkpipe.app.composer.api import Composer
 from talkpipe.app.composer.components import (
@@ -61,7 +62,7 @@ from talkpipe.app.composer.components import (
     FitStatus,
 )
 from talkpipe.app.composer.importer import add_script, script_in
-from talkpipe.app.composer.keep import step_name
+from talkpipe.app.composer.keep import read_step, step_name
 from talkpipe.app.composer.model import Kind, Loop, Node, Workflow, WorkflowError
 from talkpipe.app.composer.plugins import PluginInfo
 from talkpipe.app.composer.purposes import title_of
@@ -77,6 +78,7 @@ from talkpipe.app.composer.script import (
 from talkpipe.app.composer.ui import interaction, theme
 from talkpipe.app.composer.ui.canvas import CanvasScene, CanvasView
 from talkpipe.app.composer.ui.dialogs import (
+    AddStepDialog,
     RunConfigDialog,
     ServeSettingsDialog,
     SettingsDialog,
@@ -154,6 +156,11 @@ def check_key(node: Node, component: Component | None) -> CheckKey | None:
         return None
     values = tuple((p, repr(node.params.get(p))) for p in component.check_params)
     return (node.kind, node.name, values)
+
+
+def _sets_up(name: str) -> bool:
+    """Whether the segment ``name`` only sets something up (``declare_setup``)."""
+    return catalog.is_setup(name, "segment")
 
 
 class Tab:
@@ -1238,18 +1245,17 @@ class MainWindow(QMainWindow):
         if not self.confirm_discard:
             return True
         if code:
-            box = QMessageBox(
-                QMessageBox.Icon.Question,
-                "Add this step?",
-                f"{names[0]} wrote a step to add to My steps. It is a program, and it "
-                "will run on this computer whenever the step is used.\n\nRead it "
-                "with Show Details. Add it?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            # the code itself, at a size it can be read in, with the name and
+            # the file it would become: not five lines behind Show Details
+            step = read_step(code).name
+            dialog = AddStepDialog(
+                names[0],
+                step,
+                str(settings.my_steps_folder() / f"{step}.py"),
+                code,
                 self,
             )
-            box.setDefaultButton(QMessageBox.StandardButton.No)
-            box.setDetailedText(code)
-            return box.exec() == QMessageBox.StandardButton.Yes
+            return dialog.exec() == QDialog.DialogCode.Accepted
         if names == ["The answer"]:  # what was pasted, not a file
             asked = (
                 "What you pasted is a program, and it will run on this computer whenever "
@@ -1524,7 +1530,12 @@ class MainWindow(QMainWindow):
         first = next(iter(self.workflow.outline()), None)
         for chain in self.workflow.chains():
             # a variable that starts a pipeline is its source
-            if chain[0].kind in ("segment", "fork") and chain[0] is not first:
+            if (
+                chain[0].kind in ("segment", "fork")
+                and chain[0] is not first
+                # one that only defines something needs no items
+                and not self.workflow.is_setup(chain, _sets_up)
+            ):
                 self._problem(
                     f"{chain[0].name}: this pipeline starts with a segment but is "
                     "not the first one, so it receives nothing when the workflow "
@@ -2372,13 +2383,23 @@ class MainWindow(QMainWindow):
                         "format": "url" if kind == "url" else None,
                     }
                     answered, answer = interaction.answer(
-                        self, self.tab.name, interaction.ASK_WIDGETS[kind], props
+                        self,
+                        self._asking_title(self.tab),
+                        interaction.ASK_WIDGETS[kind],
+                        props,
                     )
                     if not answered:
                         return None
                     self.tab.answers[key] = str(answer)
                     environment[f"TALKPIPE_{key}"] = str(answer)
         return environment
+
+    @staticmethod
+    def _asking_title(tab: Tab) -> str:
+        """The title of a question a workflow asks: whose question it is. A
+        workflow not saved yet has no name worth showing ("Untitled")."""
+        named = tab.path or tab.scene.workflow.settings.get("name")
+        return f"{tab.name} asks" if named else "The workflow asks"
 
     def _on_asked(self, asked: str, widget: str, props: Any, tab: Tab) -> None:
         """A run asks the user something."""
@@ -2399,7 +2420,9 @@ class MainWindow(QMainWindow):
             answer = question(dict(props), self)
             answered = answer is not None
         else:
-            answered, answer = interaction.answer(self, tab.name, widget, dict(props))
+            answered, answer = interaction.answer(
+                self, self._asking_title(tab), widget, dict(props)
+            )
         if answered:
             tab.runner.reply(asked, answer)
         else:
@@ -2451,8 +2474,7 @@ class MainWindow(QMainWindow):
     def needs_input(self) -> bool:
         """True when the first pipeline starts with a segment and so reads
         its items from the input box."""
-        first = next(iter(self.workflow.outline()), None)
-        return first is not None and first.kind in ("segment", "fork")
+        return self.workflow.fed(_sets_up) is not None
 
     def serve_problem(self) -> str | None:
         """Why this workflow cannot be served, or None if it can."""

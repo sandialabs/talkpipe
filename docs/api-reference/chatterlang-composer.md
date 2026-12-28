@@ -498,7 +498,9 @@ chatterlang_composer morning.tpproject            # the project: its workflows a
 - **Run** (F5) executes the workflow with talkpipe's `chatterlang_script` in
   a separate process and streams its output. A workflow that starts with a
   segment instead of a source takes its input from the box under the output,
-  one item per line. An empty box means no items. Each line is plain text, so
+  one item per line. An empty box means no items. A first pipeline that only
+  defines something for the others (a tool for an agent, from a plugin) asks
+  for no input, and the box stays away. Each line is plain text, so
   a first step that reads a field (`llmPrompt[field="query"]`, the shape a
   served form needs) finds nothing there: talkpipe logs a warning and the
   model is sent `None`. Test such a workflow with Serve.

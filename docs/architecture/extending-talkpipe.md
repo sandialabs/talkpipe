@@ -540,6 +540,33 @@ print([s.name for s in catalog.segments() if s.category == "text"])
 - **Declaring nothing** is fine: the Composer lists the component under *From your modules* or *Everything else*. The components that come with TalkPipe all declare one, which a test checks.
 - **A subclass** is in the category of its base class, but does not inherit the title or the words.
 
+### Segments that only set something up
+
+Some segments do their work when the script is built and nothing with the items of a run: they define something another step uses, such as a tool for an agent, and pass their items on unchanged. Such a segment usually stands as a statement of its own ahead of the pipeline that uses it:
+
+```
+| defineTool[name="lookup", script="..."];
+INPUT FROM echo[data="a question"] | useTheTool
+```
+
+A script that starts with a segment is normally fed its input, so a tool that runs scripts would ask for some: the Composer shows its input box, and its exports read standard input. `@declare_setup()` says that this statement asks for none:
+
+```python
+from talkpipe.chatterlang import register_segment
+from talkpipe.pipe import segment
+from talkpipe.pipe.category import declare_setup
+
+
+@register_segment("defineTool")
+@declare_setup()
+@segment()
+def defineTool(items, name: str, script: str):
+    """Define a tool by name. Items pass through."""
+    yield from items
+```
+
+It applies to a pipeline made only of such segments. Followed by other steps (`| defineTool[...] | lower`), the pipeline is one like any other. `catalog.is_setup("defineTool")` reports it. In a plugin that must also run on a talkpipe without the decorator, set `defineTool.__setup__ = True`, which means the same.
+
 ### Checks for outside services
 
 A component that talks to an outside service (a model server, a database, an API) can be set up without a mistake in its parameters and still not work: the server is somewhere else, the key is missing. Declare a **check** and a tool can find out before a pipeline runs. The [ChatterLang Composer](../api-reference/chatterlang-composer.md#running-and-serving) puts a yellow caution mark on such a step, runs the check when the mark is clicked, and shows a green tick or the reason it failed.

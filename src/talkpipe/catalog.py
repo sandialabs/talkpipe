@@ -25,6 +25,7 @@ from typing import Any, Literal
 from talkpipe.chatterlang import registry
 from talkpipe.pipe.category import Category
 from talkpipe.pipe.category import category_of as _declared_category
+from talkpipe.pipe.category import is_setup as _declared_setup
 from talkpipe.pipe.check import CheckResult, check_of, run_check
 from talkpipe.pipe.core import effective_params
 from talkpipe.pipe.interact import interaction_of
@@ -381,6 +382,17 @@ def category_of(name: str, kind: Kind | None = None) -> Category:
     unknown name.
     """
     return _declared_category(_found(name, kind)[1])
+
+
+def is_setup(name: str, kind: Kind | None = None) -> bool:
+    """Whether the registered component ``name`` declares that it only sets
+    something up when the script is built (``declare_setup``), so that a
+    statement of it alone asks for no items. False for an unknown name.
+    """
+    try:
+        return _declared_setup(_found(name, kind)[1])
+    except KeyError:
+        return False
 
 
 def check_params(name: str, kind: Kind | None = None) -> tuple[str, ...] | None:

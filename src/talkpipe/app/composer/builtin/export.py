@@ -109,9 +109,12 @@ def _pipelines(workflow: Workflow) -> list[Run]:
 
 
 def takes_input(workflow: Workflow) -> bool:
-    """Whether the workflow starts with a segment, so is fed items."""
+    """Whether the workflow starts with a segment, so is fed items. Not
+    when that pipeline only sets something up (``declare_setup``)."""
     first = next(iter(workflow.outline()), None)
-    return first is not None and not isinstance(first, Loop) and first.kind == "segment"
+    if first is None or isinstance(first, Loop) or first.kind != "segment":
+        return False
+    return workflow.fed(lambda name: catalog.is_setup(name, "segment")) is not None
 
 
 def config_keys(workflow: Workflow) -> list[str]:

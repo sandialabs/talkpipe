@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -429,3 +430,49 @@ class TextDialog(QDialog):
 
     def text(self) -> str:
         return self.editor.toPlainText()
+
+
+class AddStepDialog(QDialog):
+    """Asks whether to add a step someone else wrote (an AI assistant, an
+    agent) to My steps, with its code to read: it is a program, and the
+    user has not seen it. *Do not add* is the default."""
+
+    def __init__(
+        self,
+        author: str,
+        name: str,
+        file: str,
+        code: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Add this step?")
+        self.resize(760, 560)
+        layout = QVBoxLayout(self)
+        self.message = _note(
+            f"{author} wrote a step called {name}, to add to My steps as "
+            f"{file}. It is a program, and it will run on this computer "
+            "whenever the step is used. Read it before you add it.",
+            "",
+        )
+        layout.addWidget(self.message)
+        self.code = QPlainTextEdit()
+        self.code.setPlainText(code)
+        self.code.setReadOnly(True)
+        self.code.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        font = QFont("monospace")
+        font.setStyleHint(QFont.StyleHint.Monospace)
+        self.code.setFont(font)
+        layout.addWidget(self.code, 1)
+        box = QDialogButtonBox()
+        self.add = box.addButton("Add it", QDialogButtonBox.ButtonRole.AcceptRole)
+        self.leave = box.addButton("Do not add", QDialogButtonBox.ButtonRole.RejectRole)
+        self.add.setAutoDefault(False)
+        self.leave.setDefault(True)
+        box.accepted.connect(self.accept)
+        box.rejected.connect(self.reject)
+        layout.addWidget(box)
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+
+    def text(self) -> str:
+        return self.message.text()

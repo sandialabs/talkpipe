@@ -25,7 +25,9 @@ __all__ = [
     "Category",
     "category_of",
     "declare_category",
+    "declare_setup",
     "heading_of",
+    "is_setup",
 ]
 
 logger = logging.getLogger(__name__)
@@ -104,6 +106,34 @@ def category_of(component: Any) -> Category:
         _warn_of_misspelling(name)
     own = getattr(component, "__dict__", {}).get("__category__")
     return Category(name, _part(own, "title"), _part(own, "words"))
+
+
+def declare_setup() -> Callable[[_C], _C]:
+    """Declare that a segment does its work when the script is built and
+    nothing with the items of a run: it defines something another step
+    uses (a tool, a prompt, a setting) and passes its items on unchanged.
+
+    Such a segment can stand as a statement of its own, ``| defineIt[...];``,
+    ahead of the pipeline that uses what it defines. A tool that feeds a
+    script its input (the composer's input box, ``--stdin``) then knows that
+    this statement asks for none::
+
+        @register_segment("defineIt")
+        @declare_setup()
+        @segment()
+        def defineIt(items, name): ...
+    """
+
+    def apply(component: _C) -> _C:
+        component.__setup__ = True  # type: ignore[attr-defined]  # set on any class
+        return component
+
+    return apply
+
+
+def is_setup(component: Any) -> bool:
+    """Whether ``component`` declares that it only sets something up."""
+    return getattr(component, "__setup__", False) is True
 
 
 def heading_of(category: str) -> str:

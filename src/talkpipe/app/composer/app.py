@@ -15,6 +15,20 @@ from talkpipe.app.composer import __version__
 logger = logging.getLogger(__name__)
 
 
+def to_front(window: Any) -> None:
+    """Bring ``window`` in front of the other applications' windows and make
+    it the active one.
+
+    Call it once the window is on the screen, not from its show event: on
+    macOS raising a window also brings the application forward, which a
+    program started from a terminal is not, and Qt does that only for a
+    window that is already visible. Raised from the show event, the splash
+    stayed behind the terminal until it was clicked.
+    """
+    window.raise_()
+    window.activateWindow()
+
+
 def _read_components(app: Any, splash: Any) -> None:
     """Read talkpipe's sources and segments while ``splash`` says how far
     that is.
@@ -123,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         # up before the window's code is even imported
         splash = Splash(__version__)
         splash.show()
-        app.processEvents()
+        app.processEvents()  # it is on the screen from here on
+        to_front(splash)
         _read_components(app, splash)
     from talkpipe.app.composer.model import WorkflowError
     from talkpipe.app.composer.ui.main_window import MainWindow
@@ -135,7 +150,10 @@ def main(argv: list[str] | None = None) -> int:
         except WorkflowError as e:
             QMessageBox.warning(window, "Could not open", str(e))
     window.show()
+    app.processEvents()
+    to_front(window)
     if splash is not None:
+        splash.raise_()  # still over the window until it closes
         # the time spent reading the components counts towards its minimum
         waited = round((time.monotonic() - shown) * 1000)
         splash.finish_after(window, max(0, MINIMUM_MS - waited))

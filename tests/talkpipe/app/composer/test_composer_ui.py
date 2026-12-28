@@ -3120,3 +3120,83 @@ def test_the_file_named_in_a_components_help_leads_to_its_row(
     window.modules_panel.select("")
     window.picker.help.anchorClicked.emit(QUrl("#module"))
     assert window.modules_panel.selected() == [path]
+
+
+def test_a_step_that_only_sets_something_up_shows_no_input_box(window):
+    from talkpipe.chatterlang import registry
+    from talkpipe.pipe import core
+    from talkpipe.pipe.category import declare_setup
+
+    @registry.register_segment("defineForUiTest")
+    @declare_setup()
+    @core.segment()
+    def defineForUiTest(items, name: str = ""):
+        """Define something by name; items pass through."""
+        yield from items
+
+    try:
+        window.reload_library()
+        window.import_script(
+            'INPUT FROM echo[data="a"] | print; | defineForUiTest[name="t"]'
+        )
+        # not first: it still receives nothing, and needs nothing
+        assert not any("starts with a segment" in p for p in window.composer.problems())
+        window.import_script(
+            '| defineForUiTest[name="t"]; INPUT FROM echo[data="a"] | print',
+            replace=True,
+        )
+        # which is what shows the input box and, empty, the notice of a run
+        assert not window.needs_input()
+        window.import_script("| firstN[n=1] | print", replace=True)
+        assert window.needs_input()
+    finally:
+        registry.segment_registry._registry.pop("defineForUiTest", None)
+
+
+def test_a_question_of_a_workflow_is_not_titled_untitled(window, monkeypatch):
+    titles = []
+
+    def asked(parent, title, widget, props):
+        titles.append(title)
+        return True, "x"
+
+    monkeypatch.setattr(
+        "talkpipe.app.composer.ui.main_window.interaction.answer", asked
+    )
+    window.tab.runner.reply = lambda *a: None
+    window._on_asked("1", "text", {"label": "Which team?"}, window.tab)
+    window.workflow.settings["name"] = "Tickets"
+    window._on_asked("2", "text", {"label": "Which team?"}, window.tab)
+    assert titles == ["The workflow asks", "Tickets asks"]
+
+
+def test_the_startup_windows_come_to_the_front_once_on_screen(app, monkeypatch):
+    """Raised from its show event, before it was on the screen, the splash
+    stayed behind the terminal on a Mac."""
+    from talkpipe.app.composer import app as startup
+
+    seen = []
+    monkeypatch.setattr(
+        startup, "to_front", lambda w: seen.append((type(w).__name__, w.isVisible()))
+    )
+    monkeypatch.setattr(QApplication, "exec", lambda *_: 0)
+    try:
+        assert main(["--no-plugins"]) == 0
+        assert seen == [("Splash", True), ("MainWindow", True)]
+        raised = []
+        widget = type(
+            "W",
+            (),
+            {
+                "raise_": lambda s: raised.append("raise"),
+                "activateWindow": lambda s: raised.append("activate"),
+            },
+        )()
+        monkeypatch.undo()
+        startup.to_front(widget)
+        assert raised == ["raise", "activate"]
+    finally:
+        for top in QApplication.topLevelWidgets():
+            if type(top).__name__ in ("Splash", "MainWindow") and top.isVisible():
+                top.confirm_discard = False
+                top.close()

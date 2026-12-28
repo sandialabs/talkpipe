@@ -518,6 +518,25 @@ class Workflow:
                 found.append(self.chain_from(item.id, joins))
         return found
 
+    def fed(self, setup: Callable[[str], bool]) -> Node | None:
+        """The first step of the workflow when it is fed the workflow's
+        input (the input box, standard input), else None.
+
+        A script's input goes to its first pipeline, when that starts with
+        a segment or a fork. One made only of segments that set something
+        up (``setup`` says so by name; ``talkpipe.pipe.category.declare_setup``)
+        does nothing with items, so it asks for none.
+        """
+        chain = next(iter(self.chains()), None)
+        if not chain or chain[0].kind not in ("segment", "fork"):
+            return None
+        return None if self.is_setup(chain, setup) else chain[0]
+
+    @staticmethod
+    def is_setup(chain: list[Node], setup: Callable[[str], bool]) -> bool:
+        """Whether a pipeline is made only of segments that set something up."""
+        return all(n.kind == "segment" and setup(n.name) for n in chain)
+
     def tail_of(self, node_id: str) -> str:
         """The last node of the chain ``node_id`` is in."""
         return list(self._follow(node_id, self.downstream_of))[-1]
