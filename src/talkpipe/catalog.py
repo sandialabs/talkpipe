@@ -670,6 +670,36 @@ def _suggest_params(cls: Any, upstream: Type) -> tuple[dict[str, Any], str]:
     return suggested, note
 
 
+def _undecided(
+    name: str,
+    aliases: tuple[str, ...],
+    cls: Any,
+    error: Exception,
+    kind: Kind = "segment",
+) -> Candidate:
+    """The candidate for a component whose declaration could not be worked
+    with: one faulty declaration (a plugin's, say) must not take the answer
+    for every other component with it."""
+    logger.warning(
+        f"The declared types of {kind} '{name}' could not be worked out "
+        f"({type(error).__name__}: {error}); it is listed as unknown."
+    )
+    try:
+        required, description = _required(cls, {}), _description(cls)
+    except Exception:
+        required, description = (), ""
+    return Candidate(
+        name,
+        UNKNOWN,
+        "unknown",
+        aliases=aliases,
+        note="its declared types could not be worked out",
+        kind=kind,
+        required=required,
+        description=description,
+    )
+
+
 def can_follow(
     upstream: Any,
     *,
@@ -726,34 +756,37 @@ def can_follow(
                     )
                 )
             continue
-        params, note = _suggest_params(cls, incoming)
-        if params:
-            signature, _ = _signature(cls, params)
-        diagnostics = check(incoming, signature, name)
-        if any(d.severity == "mismatch" for d in diagnostics):
-            continue
-        verdict: Literal["yes", "possible", "unknown"] = "yes"
-        if isinstance(incoming, Unknown):
-            verdict, note = "unknown", "nothing is known about the incoming items"
-        elif diagnostics:
-            verdict, note = "possible", diagnostics[0].message
-        elif note:
-            verdict = "possible"
-        # it asks for something, and what it asks for is what arrives
-        specific = verdict == "yes" and _asks_for(signature, incoming)
-        found.append(
-            Candidate(
-                name,
-                substitute(signature.emits, incoming),
-                verdict,
-                params,
-                aliases,
-                note,
-                specific,
-                required=_required(cls, params),
-                description=_description(cls),
+        try:
+            params, note = _suggest_params(cls, incoming)
+            if params:
+                signature, _ = _signature(cls, params)
+            diagnostics = check(incoming, signature, name)
+            if any(d.severity == "mismatch" for d in diagnostics):
+                continue
+            verdict: Literal["yes", "possible", "unknown"] = "yes"
+            if isinstance(incoming, Unknown):
+                verdict, note = "unknown", "nothing is known about the incoming items"
+            elif diagnostics:
+                verdict, note = "possible", diagnostics[0].message
+            elif note:
+                verdict = "possible"
+            # it asks for something, and what it asks for is what arrives
+            specific = verdict == "yes" and _asks_for(signature, incoming)
+            found.append(
+                Candidate(
+                    name,
+                    substitute(signature.emits, incoming),
+                    verdict,
+                    params,
+                    aliases,
+                    note,
+                    specific,
+                    required=_required(cls, params),
+                    description=_description(cls),
+                )
             )
-        )
+        except Exception as e:
+            found.append(_undecided(name, tuple(aliases), cls, e))
     order = {"yes": 0, "possible": 1, "unknown": 2}
     return sorted(found, key=lambda c: (order[c.fit], not c.specific, c.name.lower()))
 
@@ -792,58 +825,61 @@ def can_precede(
             if name not in registry.DEPRECATED_ALIASES:
                 by_class.setdefault(id(cls), (cls, []))[1].append(name)
         for cls, (name, *aliases) in by_class.values():
-            emitted = _signature(cls, {})[0].emits
-            if (
-                wanted.is_unknown
-                or isinstance(emitted, Unknown)
-                or _mentions_input(emitted)
-            ):
-                if include_unknown:
-                    note = (
-                        f"{downstream} declares no input type"
-                        if wanted.is_unknown
-                        else "what it emits depends on what it is given"
-                    )
-                    found.append(
-                        Candidate(
-                            name,
-                            UNKNOWN,
-                            "unknown",
-                            {},
-                            tuple(aliases),
-                            note,
-                            kind=kind,
-                            required=_required(cls, {}),
-                            description=_description(cls),
+            try:
+                emitted = _signature(cls, {})[0].emits
+                if (
+                    wanted.is_unknown
+                    or isinstance(emitted, Unknown)
+                    or _mentions_input(emitted)
+                ):
+                    if include_unknown:
+                        note = (
+                            f"{downstream} declares no input type"
+                            if wanted.is_unknown
+                            else "what it emits depends on what it is given"
                         )
+                        found.append(
+                            Candidate(
+                                name,
+                                UNKNOWN,
+                                "unknown",
+                                {},
+                                tuple(aliases),
+                                note,
+                                kind=kind,
+                                required=_required(cls, {}),
+                                description=_description(cls),
+                            )
+                        )
+                    continue
+                # the field the downstream would be pointed at, unless it was told
+                suggested, note = _suggest_params(target, emitted)
+                signature, _ = _signature(target, {**suggested, **params})
+                diagnostics = check(emitted, signature, downstream)
+                if any(d.severity == "mismatch" for d in diagnostics):
+                    continue
+                verdict: Literal["yes", "possible", "unknown"] = "yes"
+                if diagnostics:
+                    verdict, note = "possible", diagnostics[0].message
+                elif note:
+                    verdict = "possible"
+                specific = verdict == "yes" and _asks_for(signature, emitted)
+                found.append(
+                    Candidate(
+                        name,
+                        substitute(signature.emits, emitted),
+                        verdict,
+                        {},
+                        tuple(aliases),
+                        note,
+                        specific,
+                        kind,
+                        _required(cls, {}),
+                        _description(cls),
                     )
-                continue
-            # the field the downstream would be pointed at, unless it was told
-            suggested, note = _suggest_params(target, emitted)
-            signature, _ = _signature(target, {**suggested, **params})
-            diagnostics = check(emitted, signature, downstream)
-            if any(d.severity == "mismatch" for d in diagnostics):
-                continue
-            verdict: Literal["yes", "possible", "unknown"] = "yes"
-            if diagnostics:
-                verdict, note = "possible", diagnostics[0].message
-            elif note:
-                verdict = "possible"
-            specific = verdict == "yes" and _asks_for(signature, emitted)
-            found.append(
-                Candidate(
-                    name,
-                    substitute(signature.emits, emitted),
-                    verdict,
-                    {},
-                    tuple(aliases),
-                    note,
-                    specific,
-                    kind,
-                    _required(cls, {}),
-                    _description(cls),
                 )
-            )
+            except Exception as e:
+                found.append(_undecided(name, tuple(aliases), cls, e, kind))
     return sorted(found, key=lambda c: (order[c.fit], not c.specific, c.name.lower()))
 
 

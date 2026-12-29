@@ -184,6 +184,30 @@ def test_an_unknown_fit_that_waits_on_a_required_parameter_says_so():
     assert found["lambda"].note == "declares no input or output types"
 
 
+def test_a_faulty_declaration_does_not_take_the_other_candidates_with_it(caplog):
+    """A declaration that names no field (a plugin's mistake) is listed as
+    unknown and logged; every other segment is still offered."""
+    from talkpipe import register_segment, segment
+    from talkpipe.chatterlang import registry
+    from talkpipe.pipe.signature import INPUT, IO, STR, With, declare_io
+
+    @register_segment("faultyDeclared")
+    @declare_io(lambda p: IO((), With(INPUT, None, STR)))  # type: ignore[arg-type]
+    @segment()
+    def faulty(items):
+        yield from items
+
+    try:
+        after = by_name(catalog.can_follow(READ_FILE))
+        before = by_name(catalog.can_precede("print"))
+    finally:
+        registry.segment_registry.all.pop("faultyDeclared", None)
+    assert after["faultyDeclared"].fit == before["faultyDeclared"].fit == "unknown"
+    assert after["faultyDeclared"].note == "its declared types could not be worked out"
+    assert after["llmPrompt"].fit == "yes"
+    assert "'faultyDeclared' could not be worked out" in caplog.text
+
+
 def test_a_candidate_names_the_required_parameters_still_to_set():
     found = by_name(catalog.can_follow(READ_FILE, include_unknown=False))
     assert found["llmExtractTerms"].required == ("system_prompt",)

@@ -8,6 +8,16 @@
   release that broke every request to a FastAPI app, is excluded:
   1.46.1 took the breaking change back.
 
+### Fixed
+
+- **One faulty declaration no longer breaks "what can come next" for
+  every component.** A source or segment whose declared types could not
+  be worked with (a plugin's `@declare_io` that names no field, say)
+  made `catalog.can_follow` raise, so the Composer and the agent pane
+  had no answer at all after a dictionary item. That component is now
+  listed as unknown, with a warning in the log that names it, and the
+  others are offered as before. `can_precede` is guarded the same way.
+
 ## 1.5.0b2 (2026-12-27)
 
 ### Added
