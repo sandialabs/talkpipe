@@ -140,10 +140,16 @@ class TestCanFollow:
         assert search.params == {"field": "vector"}
         assert search.aliases == ()  # the deprecated spelling is not offered
 
-    def test_a_metadata_field_is_only_a_possible_fit(self):
-        chunk = by_name(catalog.can_follow(SEARCH))["shingleText"]
-        assert (chunk.fit, chunk.params) == ("possible", {"field": "doc_id"})
-        assert "metadata" in chunk.note
+    def test_a_metadata_field_is_not_offered_as_the_text_to_work_on(self):
+        """A search hit's id is text, but not text to split or to ask a
+        model about: a step that wants text is not pointed at it."""
+        after = by_name(catalog.can_follow(SEARCH))
+        assert "shingleText" not in after  # it wants text, and there is none
+        assert (after["llmPrompt"].fit, after["llmPrompt"].params) == ("yes", {})
+        assert not [c.name for c in after.values() if "worked out" in c.note]
+        # a path is what was asked for, wherever it is kept
+        listed = by_name(catalog.can_follow('INPUT FROM echo[data="d"] | listFiles'))
+        assert "readFile" in listed
 
     def test_a_plain_dictionary_is_not_made_for_a_declared_model(self):
         # rows of a CSV, say: loadImage takes an ImageResult, which such a

@@ -26,6 +26,14 @@
   every exported script. They are now written under the names the step
   itself marks as filled by the default model settings, and a step with
   a default model of its own is not asked about.
+- **A step that works on text is no longer pointed at a metadata field.**
+  After an item with no text to work on (a search hit, a folder's status
+  from a plugin), "what can come next" filled in `field=` with a metadata
+  field that happened to be text, such as `doc_id`, and offered the step
+  as a possible fit: `splitText[field="doc_id"]`. A suggestion that has
+  to be recognised as wrong is worse than none, so such a step is now
+  left out, or offered as it stands when it takes anything. A path, a web
+  address or a number is still taken from metadata.
 
 ## 1.5.0b2 (2026-12-27)
 

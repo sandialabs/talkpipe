@@ -31,6 +31,7 @@ from talkpipe.pipe.core import effective_params
 from talkpipe.pipe.interact import interaction_of
 from talkpipe.pipe.signature import (
     IO,
+    STR,
     UNKNOWN,
     Assigns,
     FieldRole,
@@ -642,6 +643,12 @@ def _suggest_params(cls: Any, upstream: Type) -> tuple[dict[str, Any], str]:
     """Parameters that point ``cls`` at the right part of ``upstream``, and
     a note when the best that could be found is a metadata field.
 
+    A step that works on text is never pointed at a metadata field: an id,
+    a status or a folder's name is text, but not text to split, search for
+    or ask a model about, and a suggestion that has to be recognised as
+    wrong is worse than none. A path, a web address or a number is taken
+    from metadata, where such values are usually kept.
+
     A parameter is suggested when the component does not fit as it stands,
     or when it transforms whatever it is given and the upstream has a
     primary content field to give it. Filters and other pass-through
@@ -663,10 +670,12 @@ def _suggest_params(cls: Any, upstream: Type) -> tuple[dict[str, Any], str]:
         best = _best_path(upstream, requirement.type, suggested.values())
         if best is None or best[0] == requirement.path:
             continue
-        suggested[requirement.param] = best[0]
         # a path or a web address is what was asked for, wherever it is kept
         if best[1] and not _text_format(requirement.type):
+            if open_ended or fit(STR, requirement.type) is not Fit.NO:
+                continue  # text to work on is not looked for in metadata
             note = f"reads the metadata field '{best[0]}'"
+        suggested[requirement.param] = best[0]
     return suggested, note
 
 

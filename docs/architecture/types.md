@@ -620,10 +620,13 @@ plugin entry point). Each candidate has
 - `params` and `chatterlang()` — the parameters that make it fit. A segment
   that reads a field is pointed at the upstream's primary content field
   first, then other content, then a field of the right type; one that wants
-  a path or a web address, only at a field declared to be one;
+  a path or a web address, only at a field declared to be one. A segment
+  that works on text is never pointed at a metadata field (an id, a status,
+  a name): it is then left out, or offered as it stands if it takes
+  anything. A path, a web address or a number is taken from metadata;
 - `emits` — what the pipeline would emit with the segment added;
 - `fit` — `"yes"`, `"possible"` (it depends on which kind of item turns up,
-  or the only field that fits is metadata) or `"unknown"` (the segment
+  or the only number that fits is metadata) or `"unknown"` (the segment
   declares nothing);
 - `specific` — true for a segment that asks for the kind of item the
   upstream emits (text after text, a path after `listFiles`), false for one
@@ -632,7 +635,7 @@ plugin entry point). Each candidate has
   shorten the list handed to a model;
 - `note` — a short explanation when the fit needs one (what it emits
   depends on a parameter not set yet, the segment declares no types, the
-  only field that fits is metadata), or empty;
+  number it reads is metadata), or empty;
 - `aliases` and `kind` — the segment's other registered names, and
   `"segment"` (or `"source"` from `can_precede`).
 - `required` — the parameters it cannot be built without that `params`
