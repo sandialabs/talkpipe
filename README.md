@@ -28,7 +28,7 @@ This README is an overview. The **[documentation map](#documentation)** below an
 
 ## Try It in a Minute
 
-No LLM, API key, or server needed (Python 3.11+; while the type check shown below is in pre-release, use `pip install --pre talkpipe`):
+No LLM, API key, or server needed (Python 3.11+; the type check shown below needs TalkPipe 1.5.0 or later):
 
 ```bash
 pip install talkpipe
@@ -54,7 +54,7 @@ Before anything runs, TalkPipe warns: `line 1, column 33: scale needs int | floa
 To design pipelines by drag and drop instead, install the Composer, open your data or one of its examples, and export the workflow as code when it does what you want:
 
 ```bash
-pip install "talkpipe[composer]"   # while the Composer is in pre-release: pip install --pre "talkpipe[composer]"
+pip install "talkpipe[composer]"
 chatterlang_composer
 ```
 
@@ -180,7 +180,7 @@ The Composer's desktop toolkit (Qt) is a few hundred megabytes. For a server, a 
 
 Quote the brackets: in zsh an unquoted `[...]` is a glob. Each extra can also be installed on its own (`talkpipe[ollama]`, `talkpipe[composer]`, …).
 
-> **The Composer, the type check and `talkpipe.catalog` are in pre-release.** Until their first final release, a plain `pip install` gets the previous release, which has none of them (and no `composer` or `libraries` extra). Add `--pre` to every `pip install` in this README (`pip install --pre "talkpipe[all]"`) and `--prerelease allow` to `uv tool install`.
+> **The Composer, the type check and `talkpipe.catalog` need TalkPipe 1.5.0 or later,** as do the `composer` and `libraries` extras. On an older install, `pip install --upgrade "talkpipe[all]"` or `uv tool upgrade talkpipe` brings them in.
 
 ### Just trying it out? Install the commands with uv
 

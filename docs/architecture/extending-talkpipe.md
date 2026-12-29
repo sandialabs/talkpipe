@@ -352,7 +352,7 @@ def greetings(count: int = 3) -> Iterator[str]:
 [project]
 name = "mytp"
 version = "0.1.0"
-dependencies = ["talkpipe>=1.5.0b1"]  # declare_category and declare_io need 1.5
+dependencies = ["talkpipe>=1.5.0"]  # declare_category and declare_io need 1.5
 
 [build-system]
 requires = ["setuptools>=61"]

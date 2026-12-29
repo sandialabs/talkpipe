@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0 (2026-12-29)
+
 ### Changed
 
 - **opentelemetry-api is no longer capped below 1.46.** Only 1.46.0, the

@@ -218,9 +218,9 @@ ordinary test suite.
   judgements, not everything around it.
 - **You mainly need to connect services to each other.** A tool with ready
   connections gets you there sooner.
-- **You need every part to be finished today.** The Composer, the type check
-  and `talkpipe.catalog` are in pre-release. The library, ChatterLang and the
-  Pipe API beneath them have been released.
+- **You need every part to have years behind it.** The Composer, the type
+  check and `talkpipe.catalog` were first released in 1.5.0. The library,
+  ChatterLang and the Pipe API beneath them are older.
 
 ## Try it on one question
 
