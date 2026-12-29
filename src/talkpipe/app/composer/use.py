@@ -159,19 +159,26 @@ def mark_of(workflow: Workflow, own: Iterable[Path] = ()) -> str:
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()[:16]
 
 
-def with_models(line: Iterable[Node], model_steps: Iterable[str]) -> list[Node]:
+def with_models(
+    line: Iterable[Node], model_steps: Iterable[str] | Mapping[str, Mapping[str, str]]
+) -> list[Node]:
     """``line`` with the model and source that the settings of this computer
-    give written on the steps that ask one: the settings stay behind."""
+    give written on the steps that ask one: the settings stay behind.
+    ``model_steps`` are those steps; given as a mapping, each says what the
+    step calls its ``model`` and its ``source`` parameter (a plugin's step
+    may call them ``chat_model`` and ``chat_source``)."""
     asks = set(model_steps)
+    named = model_steps if isinstance(model_steps, Mapping) else {}
     config = get_config()
     found = []
     for node in line:
         params = dict(node.params)
         if node.id in asks:
-            for name, key in (
+            for role, key in (
                 ("model", TALKPIPE_MODEL_NAME),
                 ("source", TALKPIPE_SOURCE),
             ):
+                name = named.get(node.id, {}).get(role, role)
                 if not params.get(name) and config.get(key):
                     params[name] = str(config[key])
         found.append(replace(node, params=params))

@@ -582,24 +582,47 @@ class Workbench:
         inner = step.workflow.nodes.values() if step is not None else ()
         return [found for n in inner for found in self.model_steps_in(n)]
 
-    def model_steps(self) -> list[str]:
-        """The steps that ask a language model."""
-        return [
-            n.id for n in self.window.workflow.nodes.values() if self._is_model_step(n)
-        ]
+    def model_params(self, node: Node) -> dict[str, str]:
+        """What a step calls the parameters that name its language model and
+        the model's source, by role (``model``, ``source``): they are the
+        ones it marks as filled by the default model settings. A built-in
+        step calls them ``model`` and ``source``; a plugin's may not."""
+        component = self.window.component_for(node)
+        found: dict[str, str] = {}
+        for param in component.params if component is not None else ():
+            if param.configured_by == TALKPIPE_MODEL_NAME:
+                found.setdefault("model", param.name)
+            elif param.configured_by == TALKPIPE_SOURCE:
+                found.setdefault("source", param.name)
+        return found
+
+    def model_steps(self) -> dict[str, dict[str, str]]:
+        """The steps that ask a language model, each with what it calls its
+        model and source parameters (:meth:`model_params`)."""
+        return {
+            n.id: self.model_params(n)
+            for n in self.window.workflow.nodes.values()
+            if self._is_model_step(n)
+        }
 
     def _needs_model(self, then: Callable[[], None]) -> bool:
         """Ask which model to use, when a step has none set and the settings
         give none either; ``then`` goes on once there is one."""
         window, config = self.window, get_config()
         lacking = []
-        for node_id in self.model_steps():
+        steps = self.model_steps()
+        for node_id, named in steps.items():
             node = window.workflow.nodes[node_id]
-            for name, key in (
+            component = window.component_for(node)
+            for role, key in (
                 ("model", TALKPIPE_MODEL_NAME),
                 ("source", TALKPIPE_SOURCE),
             ):
-                if not node.params.get(name) and not config.get(key):
+                name = named.get(role, role)
+                param = component.param(name) if component is not None else None
+                # a step with a default of its own runs without being asked
+                own = bool(param is not None and param.configured_default)
+                if not node.params.get(name) and not config.get(key) and not own:
                     lacking.append(node)
                     break
         if not lacking:
@@ -615,7 +638,9 @@ class Workbench:
                 except (OSError, ValueError) as e:
                     window._say(f"The setting could not be saved: {e}")
             for node in lacking:
-                node.params.update(model=model, source=source)
+                named = steps[node.id]
+                node.params[named.get("model", "model")] = model
+                node.params[named.get("source", "source")] = source
             window._shown_node = None
             window._on_workflow_changed()
             then()

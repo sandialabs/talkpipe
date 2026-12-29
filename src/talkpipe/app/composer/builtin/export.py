@@ -687,7 +687,8 @@ class ExportPane(QWidget):
             workflow.nodes[node.id] = node
         models = list(
             dict.fromkeys(
-                str(workflow.nodes[i].params.get("model") or "") for i in asks
+                str(workflow.nodes[i].params.get(named.get("model", "model")) or "")
+                for i, named in asks.items()
             )
         )
         form = self.form()

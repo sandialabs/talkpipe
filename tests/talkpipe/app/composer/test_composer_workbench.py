@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
-from talkpipe.app.composer import settings
+from talkpipe.app.composer import settings, use
 from talkpipe.app.composer.builtin import export
 from talkpipe.app.composer.examples import EXAMPLES
 from talkpipe.app.composer.importer import script_in, workflow_from_script
@@ -1438,3 +1438,54 @@ def test_ok_with_a_value_typed_asks_to_save_it(window, tmp_path, monkeypatch):
     assert dialog.result()
     assert 'my_key = "hello"' in file.read_text()
     assert not wanted
+
+
+def test_a_model_is_asked_for_and_written_under_the_steps_own_names(
+    window, monkeypatch
+):
+    """A plugin's step may call its model ``chat_model`` and fall back to a
+    default of its own: the choice is written under its names, and a step
+    with a default of its own is not asked about."""
+    from talkpipe.app.composer.components import Component, Param
+
+    def step(name, default=""):
+        marks = (
+            ("chat_model", "default_model_name"),
+            ("chat_source", "default_model_source"),
+        )
+        params = tuple(
+            Param(n, configured_by=key, configured_default=default) for n, key in marks
+        )
+        window.library[("segment", name)] = Component(name, "segment", params=params)
+
+    step("askNotes")
+    step("askWithDefault", "its-own")
+    monkeypatch.setattr(workbench, "get_config", dict)
+    window.import_script('INPUT FROM echo[data="q"] | askWithDefault | print')
+    assert window.workbench._needs_model(lambda: None) is False
+    window.import_script('INPUT FROM echo[data="q"] | askNotes | print')
+    (asks,) = window.workbench.model_steps().values()
+    assert asks == {"model": "chat_model", "source": "chat_source"}
+
+    class Chosen:
+        always = type("Box", (), {"isChecked": lambda self: False})()
+        accepted = type("Signal", (), {"connect": lambda self, f: f()})()
+
+        def __init__(self, *args):
+            pass
+
+        def chosen(self):
+            return "m", "s"
+
+        def open(self):
+            pass
+
+    monkeypatch.setattr(workbench, "ChooseModel", Chosen)
+    # the export writes the settings of this computer under the same names
+    monkeypatch.setattr(use, "get_config", lambda: {"default_model_name": "x"})
+    (node,) = (n for n in window.workflow.nodes.values() if n.name == "askNotes")
+    (written,) = use.with_models([node], window.workbench.model_steps())
+    assert written.params == {"chat_model": "x"}
+    assert window.workbench._needs_model(lambda: None) is True
+    (node,) = (n for n in window.workflow.nodes.values() if n.name == "askNotes")
+    assert node.params == {"chat_model": "m", "chat_source": "s"}

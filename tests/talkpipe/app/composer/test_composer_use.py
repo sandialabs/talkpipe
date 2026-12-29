@@ -217,6 +217,11 @@ def test_the_model_of_this_computers_settings_is_written_down(monkeypatch):
     assert (node.params["model"], node.params["source"]) == ("m", "s")
     assert "model" not in line[0].params
     assert use.Analysis("x", "", [node]).models == ["m (s)"]
+    # a step that calls its model something else is given it under that name
+    named = {line[0].id: {"model": "chat_model", "source": "chat_source"}}
+    (node,) = use.with_models(line, named)
+    assert (node.params["chat_model"], node.params["chat_source"]) == ("m", "s")
+    assert "model" not in node.params
 
 
 def test_comparing_the_copy_with_the_composer():

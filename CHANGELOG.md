@@ -17,6 +17,15 @@
   had no answer at all after a dictionary item. That component is now
   listed as unknown, with a warning in the log that names it, and the
   others are offered as before. `can_precede` is guarded the same way.
+- **Composer: a plugin's step that asks a model under other parameter
+  names now runs and exports.** The "Which language model?" dialog and
+  Export wrote the chosen or configured model as `model=` and `source=`
+  on every step that asks one. A step that calls them something else
+  (talkpipe-vault's `chat_model` and `chat_source`) then failed with
+  "unexpected keyword argument 'model'", when run from the dialog and in
+  every exported script. They are now written under the names the step
+  itself marks as filled by the default model settings, and a step with
+  a default model of its own is not asked about.
 
 ## 1.5.0b2 (2026-12-27)
 
