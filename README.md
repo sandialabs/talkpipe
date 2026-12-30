@@ -6,7 +6,7 @@
 [![CI](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml)
 [![codecov](https://codecov.io/gh/sandialabs/talkpipe/graph/badge.svg)](https://codecov.io/gh/sandialabs/talkpipe)
 
-**TalkPipe is a way to explore and experiment with language models and AI agents, and to keep what works.** You build a workflow out of small, reusable steps (read files, ask a model, let an agent use tools, score, filter, search), watch what every step does, and then run the finished workflow wherever you need it: inside an application you write, from the command line, or as a web page.
+**TalkPipe is a way to explore and experiment with language models and AI agents, and to keep what works.** You build a workflow out of small, reusable steps (read files, ask a model, score, filter, search and, with [talkpipe-agents](#agents-and-applications-to-start-from), let an agent decide which tools to use), watch what every step does, and then run the finished workflow wherever you need it: inside an application you write, from the command line, or as a web page.
 
 It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, the thing you experimented with is the thing you ship.
 
@@ -122,7 +122,7 @@ TalkPipe is the core of a small family of packages. Each is something you can us
 | **[TalkPipe Vault](https://github.com/sandialabs/talkpipe-vault)**: your documents | `vault-server` and `vault-tui`: point it at a folder, then search it and ask questions of it, in a browser or a terminal | `indexFolder` to index a folder and keep it up to date, `vaultSearch` to search it, `vaultChat` to answer from it, and `vaultAgentSearch`, where an agent runs several searches and keeps what is relevant |
 | **[TalkPipe Writing Assistant](https://github.com/sandialabs/talkpipe-writing-assistant)**: writing | `writing-assistant`: an editor that suggests ideas, rewrites, improvements and proofreading for each paragraph, drawing on your own notes | `suggestParagraph` for those suggestions and `findReferences` to find what a folder of notes says about a paragraph |
 
-The applications are themselves built from these steps, so they are also worked examples of what a TalkPipe application looks like. To use them as applications, install each on its own (the table below). To use their steps in your own workflows, install them into the same environment as TalkPipe, and they appear in your scripts, in Python and in the Composer beside the built-in ones:
+The applications are themselves built from these steps, so they are also worked examples of what a TalkPipe application looks like. To use them as applications, install each on its own (see [the install table](#install-which-one-is-yours) below). To use their steps in your own workflows, install them into the same environment as TalkPipe, and they appear in your scripts, in Python and in the Composer beside the built-in ones:
 
 ```bash
 uv tool install "talkpipe[all]" --with talkpipe-agents --with talkpipe-vault --with talkpipe-writing-assistant   # the Composer with all of them
