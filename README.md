@@ -6,7 +6,7 @@
 [![CI](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml)
 [![codecov](https://codecov.io/gh/sandialabs/talkpipe/graph/badge.svg)](https://codecov.io/gh/sandialabs/talkpipe)
 
-**TalkPipe builds AI workflows out of small, reusable steps** (read files, ask a model, score, filter, search) **and runs the finished workflow wherever you need it:** inside an application you write, from the command line, or as a web page.
+**TalkPipe is a way to explore and experiment with language models and AI agents, and to keep what works.** You build a workflow out of small, reusable steps (read files, ask a model, let an agent use tools, score, filter, search), watch what every step does, and then run the finished workflow wherever you need it: inside an application you write, from the command line, or as a web page.
 
 It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, the thing you experimented with is the thing you ship.
 
