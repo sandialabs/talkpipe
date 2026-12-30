@@ -21,7 +21,6 @@ from talkpipe.app.composer.ui.environment import EnvironmentPage
 from talkpipe.app.composer.ui.main_window import MainWindow
 from talkpipe.app.composer.ui.start import StartPage
 
-SERVER = "http://localhost:11434"
 NOTES = {
     "anna.txt": "The new release is great, but the export button does nothing on "
     "my laptop. I click it and no file appears. I need the report by Friday.",
@@ -118,7 +117,6 @@ def main() -> None:
     settle()
     [page] = [w for w in app.allWidgets() if isinstance(w, EnvironmentPage)]
     for key, value in (
-        ("OLLAMA_SERVER_URL", SERVER),
         ("default_model_source", "ollama"),
         ("default_model_name", model),
     ):

@@ -1,17 +1,19 @@
 # The Composer, step by step
 
-This guide builds two workflows in the ChatterLang Composer, click by click:
+This guide builds workflows in the ChatterLang Composer, click by click:
 
-1. [Hello, world](#part-1-hello-world): two steps, no language model, five
-   minutes.
-2. [Sorting a folder of messages](#part-3-sort-a-folder-of-messages): a language
-   model summarizes each message, sorts it into a group, and you get a table.
-   Before that, you [set the model up and test it](#part-2-set-up-a-model-and-test-it).
+- [Part 1: Hello, world](#part-1-hello-world). Two steps, no language model, five
+  minutes.
+- [Part 2: Set up a model, and test it](#part-2-set-up-a-model-and-test-it).
+- [Part 3: Sort a folder of messages](#part-3-sort-a-folder-of-messages). A language
+  model summarizes each message, sorts it into a group, and you get a table.
 
 Along the way it points out how the Composer shows **what can come next**, so
 you do not have to know the steps by heart.
 
-For Part 1 you need only TalkPipe 1.5 or later with the `composer` extra:
+For Part 1 you need Python 3.11 or newer, and TalkPipe 1.5 or later with the
+`composer` extra (a download of a few hundred megabytes). If `pip` is not found or
+refuses to install, [Installation](../installation.md) shows the way with uv.
 
 ```bash
 pip install "talkpipe[composer]"
@@ -50,15 +52,16 @@ You now have an empty canvas with a panel on each side and one underneath:
 | **Recipes** (tab at the bottom right, framed in red) | Ready-made workflows to start from |
 
 **Recipes** is worth a look when you would rather change something that works than
-start from nothing. Click a recipe to read what it does and see its script, then
-**Add to workflow** puts it on the canvas. The first ones need no model. This guide
-builds its workflows by hand, so go back to the **Selected step** tab when you are
-done looking.
+start from nothing. Click a recipe to read what it does and see its script; **Add to
+workflow** puts it on the canvas. The first ones need no model. For now just look:
+this guide builds its workflows by hand. If you did add one, **File ▸ New** gives
+you an empty canvas again.
 
 ### 2. Add something to start from
 
 Under **Start with**, double-click **Fixed values**. A card appears, and its
-settings open on the right. Type `Hello,world` into **data**.
+settings open on the right. The red mark on the card says that a required setting is
+missing. Type `Hello,world` into **data**, and it goes away.
 
 ![One card, Fixed values, with data set to Hello,world. The component list now says "After Fixed values: double-click a step to add it."](images/composer-steps-2-echo.png)
 
@@ -76,7 +79,8 @@ only what matches. Press **▶ Run** (F5) and open the **Output** tab.
 
 That is a complete workflow. `Hello` and `world` are on two lines because
 **Fixed values** splits its text at commas, so two **items** went through, one
-after the other. The cards count them.
+after the other. The cards count them. The green bar above the canvas suggests what
+you could do with a workflow that works; ignore it for now.
 
 Two more places to look:
 
@@ -100,8 +104,8 @@ and every step uses them.
 Skip this if you use [another endpoint](#another-provider).
 
 This guide uses [Ollama](https://ollama.com/download), which runs models on your
-own computer. Ollama is a separate application: **installing TalkPipe does not install it.** You need three
-things:
+own computer. Ollama is a separate application: **installing TalkPipe does not
+install it.** You need two things:
 
 1. **Ollama itself.** Download it from
    [ollama.com/download](https://ollama.com/download), install it and start it.
@@ -111,41 +115,36 @@ things:
    ollama pull llama3.2
    ```
 
-3. **The package TalkPipe uses to talk to Ollama.** The `ollama` extra adds it, and
-   only it:
-
-   ```bash
-   pip install "talkpipe[composer,ollama]"
-   ```
-
-Close the Composer before the last step, and start it again afterwards.
+The Composer can stay open meanwhile. It already has what it needs to talk to
+Ollama.
 
 ### 1. Enter the model and its source
 
 Open **Edit ▸ Settings…** (on a Mac, the application menu). On the **TalkPipe
-configuration** page, for each row below, click the setting, enter the value and
-press **Save to file**:
+configuration** page, do this for each row below: click the setting in the list, click
+the **Value** box *under* the list, enter the value there, and press **Save to file**.
 
 | Setting | Value |
 |---|---|
 | `default_model_source` | `ollama` |
 | `default_model_name` | `llama3.2` |
-| `OLLAMA_SERVER_URL` | Only if Ollama runs on another computer: its address, for example `http://<server>:11434` |
+| `OLLAMA_SERVER_URL` | Leave it empty when Ollama runs on this computer. Otherwise its address, for example `http://<server>:11434` |
 
-![The Settings window: default_model_source is ollama, default_model_name is llama3.2 and OLLAMA_SERVER_URL is http://localhost:11434, each marked "(file)".](images/composer-steps-4-settings.png)
+![The Settings window: default_model_source is ollama, default_model_name is llama3.2, each marked "(file)". The Value box and the Save to file button are under the list.](images/composer-steps-4-settings.png)
 
 The **In effect** column shows each value and where it comes from. **Save to
 file** keeps it in `~/.talkpipe.toml`, which scripts outside the Composer read
-too. **Set for this session** lasts until you close the Composer.
+too. **Set for this session** lasts until you close the Composer. Close the window
+with **OK**.
 
 ### 2. Build the smallest workflow that asks the model
 
 Try the model on its own before you build on it:
 
 1. Choose **Open data ▸ Text…**, type `Say hello in five words.` and press **Use
-   this text**. It opens in a new tab.
-2. Under **Ask a language model**, double-click **Ask a model**. This is
-   `llmPrompt`, the name it has in scripts.
+   this text**. It opens in a tab of its own, so your first workflow stays as it is.
+2. In the component list, scroll down to **Ask a language model** and double-click
+   **Ask a model**. This is `llmPrompt`, the name it has in scripts.
 
 ![Fixed values linked to Ask a model, which has a yellow caution sign on its corner. On the right, source shows "ollama (from settings)" and model "llama3.2 (from settings)".](images/composer-steps-5-untested.png)
 
@@ -166,9 +165,9 @@ answers, without running the workflow.
 | Red exclamation mark | The test failed, or a required setting is missing: see **Problems** |
 
 To see what a failure looks like, type a model you do not have, such as `llama9`,
-into **model** and test again:
+into **model**, test again and open the **Problems** tab:
 
-![The card has a red mark, and the Problems tab says that model llama9 is not available on the Ollama server at http://localhost:11434 and to run "ollama pull llama9".](images/composer-steps-6-failed.png)
+![The card has a red mark, and the Problems tab says that model llama9 is not available on the Ollama server and to run "ollama pull llama9".](images/composer-steps-6-failed.png)
 
 **Problems** says what is wrong and, here, how to fix it. A wrong address or a
 missing key is reported in the same place. Clear **model** to go back to your
@@ -185,16 +184,38 @@ model works, so from here on any trouble is in the workflow.
 
 ### Another provider
 
-**An Ollama on another computer:** the model has to be pulled there. Here you need
-only the `ollama` extra (`pip install "talkpipe[composer,ollama]"`) and its address in
-`OLLAMA_SERVER_URL`, as in [step 1](#1-enter-the-model-and-its-source).
+**An Ollama on another computer.** There is nothing to install here. Follow
+[step 1](#1-enter-the-model-and-its-source) with all three settings, then go on with
+[step 2](#2-build-the-smallest-workflow-that-asks-the-model). On the other computer,
+the model has to be pulled, and Ollama has to accept connections from the network,
+which it does not do unless it is set up to (`OLLAMA_HOST` in Ollama's own
+documentation).
 
-**OpenAI or Anthropic:** install that extra (`talkpipe[openai]` or
-`talkpipe[anthropic]`), set `default_model_source` to `openai` or `anthropic` and
-`default_model_name` to one of its models. Enter the key as `OPENAI_API_KEY` or
-`ANTHROPIC_API_KEY` in the same window with **Set for this session**; keys are
-never saved to the file. The text your steps read is then sent to that company.
-More in [Model and source configuration](model-and-source-configuration.md).
+**OpenAI or Anthropic.**
+
+1. Close the Composer, install the provider's extra, and start the Composer again:
+
+   ```bash
+   pip install "talkpipe[composer,openai]"      # or
+   pip install "talkpipe[composer,anthropic]"
+   ```
+
+2. Follow [step 1](#1-enter-the-model-and-its-source) with these values instead:
+
+   | Setting | OpenAI | Anthropic |
+   |---|---|---|
+   | `default_model_source` | `openai` | `anthropic` |
+   | `default_model_name` | a model of theirs, such as `gpt-4o-mini` | a model of theirs, such as `claude-haiku-4-5` |
+
+3. In the same window, choose `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, enter your key
+   and press **Set for this session**. A key is never saved to the file, so you enter
+   it again each time you start the Composer, unless it is set as an environment
+   variable before you start it. A script you run outside the Composer always needs
+   the environment variable.
+4. Go on with [step 2](#2-build-the-smallest-workflow-that-asks-the-model).
+
+The text your steps read is sent to that company. More in
+[Model and source configuration](model-and-source-configuration.md).
 
 ## Part 3: Sort a folder of messages
 
@@ -229,6 +250,7 @@ selected, scroll to **Ask a language model** and click **Ask a model** once:
 | Pale green | **Takes anything**: works on any item |
 | Amber | **May fit**: depends on what turns up in the items |
 | Grey | **Cannot tell** |
+| Hollow | A source: it starts a workflow, so it does not follow a step |
 | Red, struck through | **Does not fit** |
 
 The Composer works this out from what each step says it takes and gives. *Multiply
@@ -242,12 +264,14 @@ The same **⋯** menu has two more helpers:
 
 - **Hide what does not fit** shortens the list.
 - **Mark what can come before the step** turns the question round, for when you
-  know the step you want but not what should feed it.
+  know the step you want but not what should feed it. It is greyed out here,
+  because the selected card is the first step and has nothing before it.
 
 ### 3. See what happens if you ignore it
 
 You can skip this, but it is worth seeing once. Search for `list files` and
-double-click **List files**, although it is struck through:
+double-click **List files**, although it is struck through. Then open the
+**Problems** tab:
 
 ![A red link from Open a folder of documents to List files, which says "does not fit what it receives". The panel on the right and the Problems tab say what it needs and what it receives.](images/composer-steps-9-misfit.png)
 
@@ -273,11 +297,12 @@ panel while you type it: with `set_as` the item keeps all its fields and gains
 `summary`. Without it, **Emits** says `str`: only the reply goes on, the document
 is gone, and the list on the left changes to what can follow plain text.
 
-Press **▶ Run**:
+Press **▶ Run** and open the **Items** tab:
 
 ![Ask a model selected, with field set to content and set_as to summary. The Items table has a new column, summary, in which the text for ben.txt begins "You can share a project with a colleague".](images/composer-steps-10-answered.png)
 
-The new column is marked *(new)*. Now read it. Ben *asked* how to share a project,
+The new column is marked *(new)*. Now read it; double-click a cell to see all of its
+text. Ben *asked* how to share a project,
 and the model **answered him** instead of summarizing. The workflow ran without
 an error, and it is still wrong. This is why you look at the items after every
 step. (Models vary: yours may get this right the first time.)
@@ -310,7 +335,9 @@ new field called `label`. Press **▶ Run**.
 
 Then, under **Choose items and fields**, double-click **Keep some fields**. The
 **▾** beside **field_list** offers the fields your items have by now, `summary` and
-`label` included. Choose or type `title,label,summary`, and run again:
+`label` included. Tick them one at a time (the menu closes after each), or type
+`title,label,summary`. Run again, and press **Fit** at the bottom right of the canvas to
+see all four cards:
 
 ![Four cards: Open a folder of documents, Ask a model, Sort into my groups, Keep some fields. The Items table has title, label and summary: anna.txt problem, ben.txt question, carla.txt praise, dmitri.txt problem.](images/composer-steps-12-table.png)
 
@@ -322,8 +349,10 @@ Before you rely on it, [compare it with known answers](composer-from-data-to-cod
 ### 7. Take it with you
 
 - **Save** keeps the drawing as a `.tpflow` file, to open here again.
-- **Save as CSV…**, above the items, saves this table for a spreadsheet.
-- **Export…** gives you the workflow as code.
+- **Save as CSV…**, above the items, saves a table for a spreadsheet. It saves the
+  items of the card you selected, so click the last one, **Keep some fields**, first.
+- The **Script** tab has the workflow as text, and **Export…** offers it in more forms,
+  such as a Python function.
 
 ![The Export tab with the choice of ChatterLang script, Python module, Python function, Python (pipe API), shell command and compose service. The Script tab shows the four lines of the workflow.](images/composer-steps-13-export.png)
 
@@ -336,25 +365,37 @@ INPUT FROM readDocuments[path="notes"]
 | toDict[field_list="title,label,summary"]
 ```
 
-Yours has the full path of your folder. Saved as `notes.script`, it runs from
-Python without the Composer, with the model from your settings:
+Yours has the full path of your folder. To run it without the Composer:
 
-<!-- doc-example: skip -->
-```python
-from pathlib import Path
+1. On the **Script** tab, press **Save…** and call the file `notes.script`.
+2. In the same folder, make a file `sort_notes.py` with these lines:
 
-from talkpipe.chatterlang import compile as compile_
+   <!-- doc-example: skip -->
+   ```python
+   from pathlib import Path
 
-pipeline = compile_(Path("notes.script").read_text(encoding="utf-8"))
-for item in pipeline():
-    print(item["title"], item["label"], item["summary"], sep=" | ")
-```
+   from talkpipe.chatterlang import compile as compile_
+
+   pipeline = compile_(Path("notes.script").read_text(encoding="utf-8"))
+   for item in pipeline():
+       print(item["title"], item["label"], item["summary"], sep=" | ")
+   ```
+
+3. In a terminal, go to that folder and run it with the Python you installed TalkPipe
+   into:
+
+   ```bash
+   python sort_notes.py
+   ```
+
+It asks the model from your settings. The files that **Export…** saves name the model
+in the script itself, so they keep using that one when your settings change.
 
 ## When you do not know what to do next
 
 | You are wondering | Look at |
 |---|---|
-| Which step can follow this one? | Click the card: dark green in **Components** is made for it |
+| Which step can follow this one? | Click the card: in **Components**, dark green is made for it and pale green works on anything |
 | What does a step do? | Click it once in **Components** and read the pane underneath |
 | I know what I want, not what it is called | Type it into the search box in everyday words: `average`, `filter`, `csv` |
 | What should feed this step? | **⋯ ▸ Mark what can come before the step** |
