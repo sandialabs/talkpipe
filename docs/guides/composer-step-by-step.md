@@ -1,0 +1,325 @@
+# The Composer, step by step
+
+This guide builds two workflows in the ChatterLang Composer, click by click:
+
+1. [Hello, world](#part-1-hello-world): two steps, no language model, five
+   minutes.
+2. [Sorting a folder of messages](#part-3-sort-a-folder-of-messages): a language
+   model summarizes each message, sorts it into a group, and you get a table.
+   Before that, you [set the model up and test it](#part-2-set-up-a-model-and-test-it).
+
+Along the way it points out how the Composer shows **what can come next**, so
+you do not have to know the steps by heart.
+
+You need TalkPipe 1.5 or later with the `composer` extra. Parts 2 and 3 also need
+a model; they use [Ollama](https://ollama.com/download) with `llama3.2`, and
+[another provider](#another-provider) works the same way.
+
+```bash
+pip install "talkpipe[composer,ollama]"
+ollama pull llama3.2
+chatterlang_composer
+```
+
+## Part 1: Hello, world
+
+### 1. Start with an empty canvas
+
+The Composer opens by asking what you have. Click **Start with an empty canvas**
+at the bottom.
+
+![The Composer with an empty canvas: Components on the left, the canvas in the middle, Selected step on the right, and the Workflow tabs underneath.](images/composer-steps-1-empty.png)
+
+| Where | What it is for |
+|---|---|
+| **Components** (left) | The steps you can add, grouped by what they do |
+| **Canvas** (middle) | Your workflow |
+| **Selected step** (right) | The settings of the step you clicked |
+| **Workflow** (bottom) | The items of the last run, the script, problems and output |
+
+### 2. Add something to start from
+
+Under **Start with**, double-click **Fixed values**. A card appears, and its
+settings open on the right. Type `Hello,world` into **data**.
+
+![One card, Fixed values, with data set to Hello,world. The component list now says "After Fixed values: double-click a step to add it."](images/composer-steps-2-echo.png)
+
+The component list has changed already. It says **After Fixed values**, and each
+step has a coloured dot: this is the Composer telling you what can follow. Part 3
+makes use of it.
+
+### 3. Add a step and run
+
+Type `print` into the search box above the list and double-click **Print**. It is
+linked to the first card for you. Clear the search box, or the list keeps showing
+only what matches. Press **▶ Run** (F5) and open the **Output** tab.
+
+![Two linked cards, Fixed values and Print, each marked "2 items". The Output tab shows Hello and world on two lines.](images/composer-steps-3-run.png)
+
+That is a complete workflow. `Hello` and `world` are on two lines because
+**Fixed values** splits its text at commas, so two **items** went through, one
+after the other. The cards count them.
+
+Two more places to look:
+
+- **Items** shows the items *Before* and *After* the card you click. It works for
+  every step, so you rarely need **Print** in the Composer.
+- **Script** shows the same workflow as ChatterLang text:
+
+  ```
+  INPUT FROM echo[data="Hello,world"]
+  | print
+  ```
+
+## Part 2: Set up a model, and test it
+
+A step that asks a language model needs to know two things: the **source** (the
+provider, such as `ollama`) and the **model** (such as `llama3.2`). Set them once
+and every step uses them.
+
+### 1. Enter the model and its source
+
+Open **Edit ▸ Settings…** (on a Mac, the application menu). On the **TalkPipe
+configuration** page, for each row below, click the setting, enter the value and
+press **Save to file**:
+
+| Setting | Value |
+|---|---|
+| `default_model_source` | `ollama` |
+| `default_model_name` | `llama3.2` |
+| `OLLAMA_SERVER_URL` | Only if Ollama runs on another computer: its address, for example `http://<server>:11434` |
+
+![The Settings window: default_model_source is ollama, default_model_name is llama3.2 and OLLAMA_SERVER_URL is http://localhost:11434, each marked "(file)".](images/composer-steps-4-settings.png)
+
+The **In effect** column shows each value and where it comes from. **Save to
+file** keeps it in `~/.talkpipe.toml`, which scripts outside the Composer read
+too. **Set for this session** lasts until you close the Composer.
+
+### 2. Build the smallest workflow that asks the model
+
+Try the model on its own before you build on it:
+
+1. Choose **Open data ▸ Text…**, type `Say hello in five words.` and press **Use
+   this text**. It opens in a new tab.
+2. Under **Ask a language model**, double-click **Ask a model**. This is
+   `llmPrompt`, the name it has in scripts.
+
+![Fixed values linked to Ask a model, which has a yellow caution sign on its corner. On the right, source shows "ollama (from settings)" and model "llama3.2 (from settings)".](images/composer-steps-5-untested.png)
+
+On the right, **source** and **model** are empty and show *(from settings)* in
+grey, so there is nothing to fill in. To use another model for one step only,
+type its name there or choose it with **▾**.
+
+### 3. Test the step
+
+The **yellow sign** on the card means: everything is set, but nobody has asked the
+model yet. Click the sign, or press **F7**. The Composer checks whether the model
+answers, without running the workflow.
+
+| On the card | Meaning |
+|---|---|
+| Yellow caution sign | Not tested yet |
+| Green tick | The model answered |
+| Red exclamation mark | The test failed, or a required setting is missing: see **Problems** |
+
+To see what a failure looks like, type a model you do not have, such as `llama9`,
+into **model** and test again:
+
+![The card has a red mark, and the Problems tab says that model llama9 is not available on the Ollama server at http://localhost:11434 and to run "ollama pull llama9".](images/composer-steps-6-failed.png)
+
+**Problems** says what is wrong and, here, how to fix it. A wrong address or a
+missing key is reported in the same place. Clear **model** to go back to your
+settings and test once more.
+
+### 4. Run it
+
+With a green tick on the card, press **▶ Run**. The **Items** tab shows the reply:
+
+![Ask a model with a green tick. The Items tab shows one item, a short greeting.](images/composer-steps-7-passed.png)
+
+Your reply will be worded differently. What matters is that there is one: the
+model works, so from here on any trouble is in the workflow.
+
+### Another provider
+
+For OpenAI or Anthropic, install that extra (`talkpipe[openai]` or
+`talkpipe[anthropic]`), set `default_model_source` to `openai` or `anthropic` and
+`default_model_name` to one of its models. Enter the key as `OPENAI_API_KEY` or
+`ANTHROPIC_API_KEY` in the same window with **Set for this session**; keys are
+never saved to the file. The text your steps read is then sent to that company.
+More in [Model and source configuration](model-and-source-configuration.md).
+
+## Part 3: Sort a folder of messages
+
+Now something useful: a folder of messages, each summarized and marked as a
+problem, a question or praise.
+
+Make a folder called `notes` with these four text files:
+
+| File | Text |
+|---|---|
+| `anna.txt` | The new release is great, but the export button does nothing on my laptop. I click it and no file appears. I need the report by Friday. |
+| `ben.txt` | Is there a way to share a project with a colleague who does not have an account? I could not find it in the manual. |
+| `carla.txt` | Just wanted to say thank you. Setting this up took ten minutes and the whole team is using it already. |
+| `dmitri.txt` | Since yesterday I am logged out every few minutes and lose what I typed. It happens in two different browsers. |
+
+### 1. Open the folder
+
+Choose **Open data ▸ A Folder of Papers or Reports…**, pick `notes`, and press
+**▶ Run**. The **Items** tab shows four items. Each has the **fields** `content`
+(the text), `source`, `id` and `title`.
+
+### 2. Let the Composer show what can come next
+
+Click **⋯** beside the search box and tick **Explain the colours**. With the card
+selected, scroll to **Ask a language model** and click **Ask a model** once:
+
+![The component list after Open a folder of documents, with dots in different colours, a legend, and "Multiply by a number" struck through. The help under the list says that Ask a model is "Made for this" and suggests field="content".](images/composer-steps-8-next.png)
+
+| Dot | Meaning |
+|---|---|
+| Dark green, bold | **Made for this**: it wants the kind of item you have |
+| Pale green | **Takes anything**: works on any item |
+| Amber | **May fit**: depends on what turns up in the items |
+| Grey | **Cannot tell** |
+| Red, struck through | **Does not fit** |
+
+The Composer works this out from what each step says it takes and gives. *Multiply
+by a number* is struck out because a document is not a number.
+
+The pane under the list explains the step before you add it: what it needs, what
+it emits and, for this position, a suggestion: `field="content"`. Nobody has to
+tell you that the text is in `content`.
+
+The same **⋯** menu has two more helpers:
+
+- **Hide what does not fit** shortens the list.
+- **Mark what can come before the step** turns the question round, for when you
+  know the step you want but not what should feed it.
+
+### 3. See what happens if you ignore it
+
+You can skip this, but it is worth seeing once. Search for `list files` and
+double-click **List files**, although it is struck through:
+
+![A red link from Open a folder of documents to List files, which says "does not fit what it receives". The panel on the right and the Problems tab say what it needs and what it receives.](images/composer-steps-9-misfit.png)
+
+Nothing had to run to find this out. The link is red, and both the panel on the
+right and **Problems** say why: it needs text and receives a document. The
+Composer advises and does not forbid, so the step stays until you remove it.
+Press **Delete**, clear the search box, and click the first card again.
+
+### 4. Summarize each message
+
+Double-click **Ask a model**. Look at the form: **field** already says `content`.
+The Composer filled in its own suggestion, and set **multi_turn** to `False` so
+that the model does not remember one message while reading the next. Fill in two
+more:
+
+| Setting | Value |
+|---|---|
+| `system_prompt` | `Summarize the message in one short sentence.` |
+| `set_as` | `summary` |
+
+**set_as** names a new field for the reply. Look at **Emits** near the top of the
+panel while you type it: with `set_as` the item keeps all its fields and gains
+`summary`. Without it, **Emits** says `str`: only the reply goes on, the document
+is gone, and the list on the left changes to what can follow plain text.
+
+Press **▶ Run**:
+
+![Ask a model selected, with field set to content and set_as to summary. The Items table has a new column, summary, in which the text for ben.txt begins "You can share a project with a colleague".](images/composer-steps-10-answered.png)
+
+The new column is marked *(new)*. Now read it. Ben *asked* how to share a project,
+and the model **answered him** instead of summarizing. The workflow ran without
+an error, and it is still wrong. This is why you look at the items after every
+step. (Models vary: yours may get this right the first time.)
+
+### 5. Fix the step and run only that step
+
+Change **system_prompt** to say what you mean:
+
+```
+State in one short sentence what the writer reports or wants. Do not answer the writer.
+```
+
+Press **Run from this step** above the items (F8). It uses the items already read
+and runs from the selected step on, which saves time when earlier steps are slow.
+
+![The same table after the change: each summary now says what the writer reports or wants, and Ben is no longer answered.](images/composer-steps-11-summary.png)
+
+### 6. Sort the messages, and keep the fields you want
+
+Look at the list again: under **Ask a language model**, **Sort into my groups** is
+dark green. Double-click it. Its **field** is `content` already. Fill in:
+
+| Setting | Value |
+|---|---|
+| `labels` | `problem,question,praise` |
+| `instructions` | `problem: something does not work. question: asks how to do something. praise: only thanks.` |
+
+It answers only with one of your labels, or with nothing when none applies, in a
+new field called `label`. Press **▶ Run**.
+
+Then, under **Choose items and fields**, double-click **Keep some fields**. The
+**▾** beside **field_list** offers the fields your items have by now, `summary` and
+`label` included. Choose or type `title,label,summary`, and run again:
+
+![Four cards: Open a folder of documents, Ask a model, Sort into my groups, Keep some fields. The Items table has title, label and summary: anna.txt problem, ben.txt question, carla.txt praise, dmitri.txt problem.](images/composer-steps-12-table.png)
+
+Click each card in turn to see what it did to the items.
+
+Four messages are enough to see that it works, not how often the model is right.
+Before you rely on it, [compare it with known answers](composer-from-data-to-code.md#when-a-step-asks-a-language-model).
+
+### 7. Take it with you
+
+- **Save** keeps the drawing as a `.tpflow` file, to open here again.
+- **Save as CSV…**, above the items, saves this table for a spreadsheet.
+- **Export…** gives you the workflow as code.
+
+![The Export tab with the choice of ChatterLang script, Python module, Python function, Python (pipe API), shell command and compose service. The Script tab shows the four lines of the workflow.](images/composer-steps-13-export.png)
+
+The script is the whole workflow:
+
+```
+INPUT FROM readDocuments[path="notes"]
+| llmPrompt[multi_turn=False, field="content", system_prompt="State in one short sentence what the writer reports or wants. Do not answer the writer.", set_as="summary"]
+| classify[field="content", labels="problem,question,praise", instructions="problem: something does not work. question: asks how to do something. praise: only thanks."]
+| toDict[field_list="title,label,summary"]
+```
+
+Yours has the full path of your folder. Saved as `notes.script`, it runs from
+Python without the Composer, with the model from your settings:
+
+<!-- doc-example: skip -->
+```python
+from pathlib import Path
+
+from talkpipe.chatterlang import compile as compile_
+
+pipeline = compile_(Path("notes.script").read_text(encoding="utf-8"))
+for item in pipeline():
+    print(item["title"], item["label"], item["summary"], sep=" | ")
+```
+
+## When you do not know what to do next
+
+| You are wondering | Look at |
+|---|---|
+| Which step can follow this one? | Click the card: dark green in **Components** is made for it |
+| What does a step do? | Click it once in **Components** and read the pane underneath |
+| I know what I want, not what it is called | Type it into the search box in everyday words: `average`, `filter`, `csv` |
+| What should feed this step? | **⋯ ▸ Mark what can come before the step** |
+| Which field do I enter? | **▾** beside the setting, after a run |
+| Does the model answer? | The sign on the card's corner; **F7** tests it |
+| Why is something red? | The **Problems** tab; click a line to go to its step |
+| Which step went wrong? | **Items**: the first card whose items are not what you expect |
+
+## Next
+
+- [From a table to something you use](composer-from-data-to-code.md): the way from
+  data to code, including steps of your own
+- [ChatterLang Composer](../api-reference/chatterlang-composer.md): every detail
+- [Model and source configuration](model-and-source-configuration.md): all
+  providers and settings

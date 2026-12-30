@@ -18,7 +18,9 @@ treatment. The cards say what each step does and how many items left it, the
 items themselves are underneath, and since the run went well the composer
 offers to keep the two steps as one.*
 
-New here? [From a table to something you use](../guides/composer-from-data-to-code.md)
+New here? [The Composer, step by step](../guides/composer-step-by-step.md) builds
+two workflows click by click, and sets up a language model on the way.
+[From a table to something you use](../guides/composer-from-data-to-code.md)
 explains the workflow (open, build and look, keep, export, come back) and
 follows an example in pictures. This page is the reference. Why to work this way is
 in [Why TalkPipe](../why-talkpipe.md), and the reasons behind the design are in

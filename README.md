@@ -161,6 +161,7 @@ Most people start with the first row. You need Python 3.11 or newer; the `uv too
 ## Where next
 
 - **[Getting started](docs/quickstart.md)**: the step-by-step version, from install to a first workflow with a model.
+- **[The Composer, step by step](docs/guides/composer-step-by-step.md)**: from a hello-world to a workflow that asks a language model, click by click, with pictures.
 - **[From a table to something you use](docs/guides/composer-from-data-to-code.md)**: the Composer, in pictures, from opening a file to calling the result from code.
 - **[Examples](docs/examples.md)**: complete workflows, including a multi-agent debate, scoring a stream of documents, and question answering over your documents (RAG).
 - **[Why TalkPipe](docs/why-talkpipe.md)**: the case for working this way, and when not to.
