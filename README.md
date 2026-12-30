@@ -271,6 +271,3 @@ server. Details in [Security and trust model](docs/architecture/security.md).
 ## License
 
 TalkPipe is licensed under the Apache License 2.0. See LICENSE file for details.
-
----
-Last reviewed: 2026-11-11
