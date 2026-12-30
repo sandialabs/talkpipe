@@ -11,15 +11,15 @@ This guide builds two workflows in the ChatterLang Composer, click by click:
 Along the way it points out how the Composer shows **what can come next**, so
 you do not have to know the steps by heart.
 
-You need TalkPipe 1.5 or later with the `composer` extra. Parts 2 and 3 also need
-a model; they use [Ollama](https://ollama.com/download) with `llama3.2`, and
-[another provider](#another-provider) works the same way.
+For Part 1 you need only TalkPipe 1.5 or later with the `composer` extra:
 
 ```bash
-pip install "talkpipe[composer,ollama]"
-ollama pull llama3.2
+pip install "talkpipe[composer]"
 chatterlang_composer
 ```
+
+Parts 2 and 3 also need a language model. What to install for that is at the
+start of [Part 2](#part-2-set-up-a-model-and-test-it).
 
 ## Part 1: Hello, world
 
@@ -76,6 +76,30 @@ Two more places to look:
 A step that asks a language model needs to know two things: the **source** (the
 provider, such as `ollama`) and the **model** (such as `llama3.2`). Set them once
 and every step uses them.
+
+### Before you start: install Ollama
+
+This guide uses [Ollama](https://ollama.com/download), which runs models on your
+own computer; [another provider](#another-provider) works the same way. Ollama is
+a separate application: **installing TalkPipe does not install it.** You need three
+things:
+
+1. **Ollama itself.** Download it from
+   [ollama.com/download](https://ollama.com/download), install it and start it.
+2. **A model.** Ollama comes without one. This downloads `llama3.2`:
+
+   ```bash
+   ollama pull llama3.2
+   ```
+
+3. **The package TalkPipe uses to talk to Ollama.** The `ollama` extra adds it, and
+   only it:
+
+   ```bash
+   pip install "talkpipe[composer,ollama]"
+   ```
+
+Close the Composer before the last step, and start it again afterwards.
 
 ### 1. Enter the model and its source
 
