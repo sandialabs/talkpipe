@@ -8,7 +8,7 @@
 
 **TalkPipe takes work with language models and AI agents from first experiment to software you and others can rely on, in one place.** You explore, experiment and develop new workflows in TalkPipe itself, drawing them in the Composer, its desktop workbench, or writing them as short scripts. Build a workflow out of small, reusable steps (read files, ask a model, score, filter, search), see what every step produces, then run the finished workflow from the command line, as a web page, or inside the applications you already have.
 
-It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, what you worked out is one small text file: hand it to a colleague, or rerun it unchanged on new data.
+It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, what you worked out is one small text file: hand it to a colleague, or rerun it unchanged on new data. And when a new need arrives, most of the answer already exists: you recombine steps you have, add a few lines of code for the part that is new, and turn it around quickly.
 
 **It adds to what you already have; it does not replace it.**
 
