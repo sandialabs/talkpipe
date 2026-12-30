@@ -14,7 +14,7 @@ from pathlib import Path
 from make_composer_pictures import app, picture, settle  # sets HOME, offscreen
 from PySide6.QtCore import Qt
 
-from talkpipe.app.composer.builtin import export
+from talkpipe.app.composer.builtin import export, recipes
 from talkpipe.app.composer.ui.environment import EnvironmentPage
 from talkpipe.app.composer.ui.main_window import MainWindow
 
@@ -49,6 +49,8 @@ def main() -> None:
     settle()
     window.resizeDocks([window.docks["Workflow"]], [250], Qt.Orientation.Vertical)
     export.plugin(window.composer)
+    recipes.plugin(window.composer)
+    window.docks["Selected step"].raise_()
     bench = window.workbench
 
     def shot(name: str) -> None:
