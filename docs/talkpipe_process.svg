@@ -26,7 +26,7 @@
 
     <rect x="770" y="40" width="190" height="130" rx="12" fill="#f1f5f9" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>
     <text x="865" y="72" text-anchor="middle" font-size="19" font-weight="bold" fill="#1e293b">It runs in</text>
-    <text x="865" y="100" text-anchor="middle" font-size="14" fill="#0f172a">your application,</text>
+    <text x="865" y="100" text-anchor="middle" font-size="14" fill="#0f172a">your existing applications,</text>
     <text x="865" y="120" text-anchor="middle" font-size="14" fill="#0f172a">a notebook, a server,</text>
     <text x="865" y="140" text-anchor="middle" font-size="14" fill="#0f172a">the command line</text>
   </g>
