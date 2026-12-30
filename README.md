@@ -13,9 +13,9 @@ It exists because work with language models is found by trial and error, and the
 **It adds to what you already have; it does not replace it.**
 
 - **Keep your platforms.** A finished workflow exports as a script, a Python function, a command, a container service or a web API. Your existing applications call it, with TalkPipe as one more library beside the ones they already use.
-- **Keep your code.** A Python function you already wrote becomes a step by wrapping it: the function itself does not change. It then also works from the command line, as a web page and in the Composer, TalkPipe's desktop workbench.
-- **Build only what is new.** You supply what is specific to your problem, in a few steps of your own or none. Reading files, calling models and searching come as shared steps, tested on every change, and before a workflow runs TalkPipe checks that each step can take what the one before it produces.
-- **Any model, and more when you want it.** [Ollama](https://ollama.com) (local and free), OpenAI or Anthropic built in, [others by plugin](docs/guides/model-and-source-configuration.md#adding-a-provider). [Separate packages](#agents-and-applications-to-start-from) add an agent that builds a workflow from your description, and ready-made applications to start from. Stable since 1.0, [Apache 2.0](LICENSE).
+- **Keep your code.** A Python function you already wrote becomes a step by wrapping it, unchanged, and then also works from the command line, as a web page and in the Composer, TalkPipe's desktop workbench.
+- **Build only what is new.** You supply what is specific to your problem. Reading files, calling models and searching come as shared steps, tested on every change, and TalkPipe checks that the steps fit together before a workflow runs.
+- **Any model, and more when you want it.** [Ollama](https://ollama.com) (local and free), OpenAI or Anthropic built in, [others by plugin](docs/guides/model-and-source-configuration.md#adding-a-provider). [Separate packages](#agents-and-applications-to-start-from) add an agent that builds a workflow from your description, and ready-made applications. Stable since 1.0, [Apache 2.0](LICENSE).
 
 ## How you work with it
 
