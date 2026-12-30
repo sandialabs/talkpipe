@@ -4,7 +4,8 @@ This guide builds workflows in the ChatterLang Composer, click by click:
 
 - [Part 1: Hello, world](#part-1-hello-world). Two steps, no language model, five
   minutes.
-- [Part 2: Set up a model, and test it](#part-2-set-up-a-model-and-test-it).
+- [Part 2: Set up a model, and test it](#part-2-set-up-a-model-and-test-it). At the end
+  you chat with the model from a workflow of three steps.
 - [Part 3: Sort a folder of messages](#part-3-sort-a-folder-of-messages). A language
   model summarizes each message, sorts it into a group, and you get a table.
 
@@ -181,6 +182,35 @@ With a green tick on the card, press **▶ Run**. The **Items** tab shows the re
 
 Your reply will be worded differently. What matters is that there is one: the
 model works, so from here on any trouble is in the workflow.
+
+### 5. Talk to the model
+
+So far the question was fixed. Change where the text comes from, and you can type to
+the model while the workflow runs:
+
+1. Right-click **Fixed values** and choose **Replace with ▸ Type lines while it runs**.
+   The rest of the workflow stays as it is.
+
+   ![The right-click menu of Fixed values, open at "Replace with". In the list beside it, "Type lines while it runs" is framed in red.](images/composer-steps-7-chat-replace.png)
+
+2. Click **Ask a model** and set **multi_turn** to `True`. The Composer had set it to
+   `False`, which is right for separate items: the model forgets each one before the
+   next. In a conversation it should remember.
+3. With **Ask a model** still selected, double-click **Print** in the component list,
+   under **Show and save**. The replies appear while the workflow runs only if a step
+   prints them.
+4. Press **▶ Run**. The **Output** tab opens with a line to type in underneath.
+
+Type `My name is Maria and I grow tomatoes. Reply in one sentence.`, press **Enter**,
+and wait for the reply. Then ask something that depends on it: `What do I grow?`
+
+![Three cards: Type lines while it runs, Ask a model, Print. The Output tab shows a conversation: a line saying "My name is Maria and I grow tomatoes", the reply, the question "What do I grow?" and a reply that mentions tomatoes. Under it are a box to type in, Send and End input.](images/composer-steps-7-chat.png)
+
+The model knows the answer because it remembers the line before.
+
+The workflow runs until you press **End input**, so do that before you go on. To see
+the difference, set **multi_turn** back to `False`, run again and type the same two
+lines: now it cannot know.
 
 ### Another provider
 

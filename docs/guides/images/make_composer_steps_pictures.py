@@ -70,6 +70,37 @@ def main() -> None:
         painter.end()
         shown.save(str(Path(__file__).parent / f"composer-steps-{name}.png"))
 
+    def menu_picture(name: str, node: str, *path: str) -> None:
+        """The right-click menu of a step, open along ``path``, whose last
+        entry is framed and then chosen."""
+        settle()
+        shown = window.grab()
+        painter = QPainter(shown)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        card = window.scene.items_by_id[node].sceneBoundingRect().center()
+        view = window.view
+        at = view.viewport().mapTo(window, view.mapFromScene(card))
+        menu = bench.menu_for(node)
+        for text in path:
+            action = next(a for a in menu.actions() if a.text() == text)
+            menu.setActiveAction(action)
+            painter.drawPixmap(at, menu.grab())
+            place = menu.actionGeometry(action).translated(at)
+            at = place.topRight()
+            menu = action.menu() or menu
+        painter.setPen(QPen(QColor("#dc2626"), 4))
+        painter.drawRoundedRect(place.adjusted(-4, -3, 4, 3), 8, 8)
+        painter.end()
+        shown.save(str(Path(__file__).parent / f"composer-steps-{name}.png"))
+        action.trigger()
+        settle()
+
+    def say(line: str) -> None:
+        """Type a line for the running workflow and wait for the reply."""
+        window.prompt_line.setText(line)
+        window.send_prompt_line()
+        settle(window.prompt_line.isEnabled)
+
     def add(kind: str, name: str) -> str:
         """Double-click a component, and the id of the step it adds."""
         window.picker.show_component(kind, name)
@@ -141,6 +172,20 @@ def main() -> None:
     run()
     window.tabs.setCurrentWidget(bench.pane)
     shot("7-passed")
+
+    first, ask = window.workflow.nodes
+    menu_picture("7-chat-replace", first, "Replace with", "Type lines while it runs")
+    window.scene.select(ask)
+    fill(multi_turn="True")
+    add("segment", "print")
+    window.fit_action.trigger()
+    window.run()
+    settle(window.prompt_line.isEnabled)
+    say("My name is Maria and I grow tomatoes. Reply in one sentence.")
+    say("What do I grow?")
+    shot("7-chat")
+    window.end_prompt_input()
+    settle(lambda: not window.runner.is_running())
 
     # Part 3: a folder of notes
     bench.start_with("readDocuments", {"path": str(notes)})
