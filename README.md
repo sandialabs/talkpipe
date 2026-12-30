@@ -10,7 +10,7 @@
 
 It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, a workflow is a short script naming its steps in order: a colleague can read it, and it reruns unchanged on new data.
 
-**A new need is mostly a new arrangement.** Your steps are the built-in ones plus those you have kept, so you recombine them and write a few lines only for the part that is new. Change the last step of a workflow, for example, and a printed list becomes a spreadsheet.
+**Adapt quickly to new needs by recombining what you already have.** Your steps are the built-in ones plus those you have kept, so you rearrange them and write a few lines only for the part that is new. Change the last step of a workflow, for example, and a printed list becomes a spreadsheet.
 
 **It adds to what you already have; it does not replace it.**
 
