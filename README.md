@@ -32,7 +32,7 @@ It exists because what works with a language model is found by trial and error, 
 
 <center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: a table is opened, filtered and averaged by three cards on a canvas, each saying how many items left it, with the items after the selected step underneath and an offer to keep the two steps as one"></center>
 
-*The Composer with a table of materials test results: three steps open it, keep the strong specimens and average them. Each step says how many items left it, the items themselves are underneath, and the script for what is drawn is always on screen.*
+*The Composer with a table of simulated materials test results: three steps open it, keep the strong specimens and average them. Each step says how many items left it, the items themselves are underneath, and the script for what is drawn is always on screen.*
 
 ## Start here
 
