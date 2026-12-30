@@ -12,7 +12,7 @@ It exists because what works with a language model is found by trial and error, 
 
 **Adapt quickly to new needs by recombining what you already have.** You have the built-in steps plus any you have written or saved, so a new request is mostly a rearrangement: point the same analysis at a new data source, swap the model, or change how results are scored, and write a few lines only for the part that is new.
 
-**Use AI agents in your workflows, or have an agent write the workflow,** with the [talkpipe-agents](#agents-and-applications-to-start-from) plugin: an agent can be a step that chooses its own tools, and in the Composer you can describe what you want and an agent builds it from the steps you have.
+**Use AI agents in your workflows, or write workflows with agents,** with the [talkpipe-agents](#agents-and-applications-to-start-from) plugin: an agent can be a step that chooses its own tools, and in the Composer you can describe what you want and an agent builds it from the steps you have.
 
 **It adds to what you already have; it does not replace it.**
 
