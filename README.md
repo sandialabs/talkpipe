@@ -6,20 +6,19 @@
 [![CI](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml)
 [![codecov](https://codecov.io/gh/sandialabs/talkpipe/graph/badge.svg)](https://codecov.io/gh/sandialabs/talkpipe)
 
-**TalkPipe takes work with language models and AI agents from first experiment to software you and others can rely on.** You explore, experiment and develop new workflows in TalkPipe, drawing them in the Composer or writing them as short scripts. A workflow is a chain of small, reusable steps (read files, ask a model, score, filter, search), and you see what each one produces. You can start without writing code.
+**TalkPipe takes work with language models and AI agents from first experiment to software you and others can rely on.** It is a Python library with a suite of applications, including a desktop workbench, the Composer. You explore, experiment and develop new workflows in it, drawing them in the Composer or writing them as short scripts, with the built-in steps and your own Python functions. A workflow is a chain of small, reusable steps (read files, ask a model, score, filter, search), and you see what each one produces. You can start without writing code.
 
-It exists because what works with a language model is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun or hand over. In TalkPipe, a workflow is a short script naming its steps in order: a colleague can read it, and it reruns unchanged on new data.
+It exists because what works with a language model is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun or hand over.
 
-**Adapt quickly to new needs by recombining what you already have.** You have the built-in steps plus any you have written or saved, so a new request is mostly a rearrangement: point the same analysis at a new data source, swap the model, or change how results are scored, and write a few lines only for the part that is new.
+**Adapt quickly to new needs by recombining what you already have.** You have the built-in steps plus any you have written or saved: point the same analysis at a new data source, swap the model, or change how results are scored, and write a few lines only for the part that is new.
 
-**Use AI agents in your workflows, or write workflows with agents,** with the [talkpipe-agents](#agents-and-applications-to-start-from) plugin: an agent can be a step that chooses its own tools, and in the Composer you can describe what you want and an agent builds it from the steps you have.
+**Put agents to work.** Describe what you want and an agent helps build the workflow, or make an agent one of its steps. Both come with the separate [talkpipe-agents](#agents-and-applications-to-start-from) package.
 
 **It adds to what you already have; it does not replace it.**
 
 - **Keep your platforms.** A finished workflow runs as a script, a Python function, a command, a container service or a web API. Your existing applications call it, with TalkPipe installed as one more library beside the ones they already use.
 - **Keep your code.** A Python function you already wrote becomes a step by wrapping it, unchanged, and then also works from the command line, as a web page and in the Composer.
 - **Build only what is new.** You write what is specific to your problem and rely on shared, tested steps for the rest. Mistakes in how steps are connected are caught before anything runs.
-- **Safe to depend on.** Stable since 1.0 with semantic versioning, and [Apache 2.0](LICENSE) licensed.
 
 ## How you work with it
 
