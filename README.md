@@ -6,15 +6,15 @@
 [![CI](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml)
 [![codecov](https://codecov.io/gh/sandialabs/talkpipe/graph/badge.svg)](https://codecov.io/gh/sandialabs/talkpipe)
 
-**TalkPipe is a way to explore and experiment with language models and AI agents, and to keep what works.** You build a workflow out of small, reusable steps (read files, ask a model, score, filter, search), watch what every step produces, and then run the finished workflow wherever you need it.
+**TalkPipe is for getting what works with language models and AI agents out of the experiment and into your software.** You explore, experiment and develop in one place: build a workflow out of small, reusable steps (read files, ask a model, score, filter, search), watch what every step produces, and then run the finished workflow as part of the applications you use.
 
 It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, what you worked out is one small text file: hand it to a colleague, or rerun it unchanged on new data.
 
 **It adds to what you already have; it does not replace it.**
 
-- **Keep your platforms.** A finished workflow exports as a script, a Python function, a command, a container service or a web API that your existing applications call. Nothing has to move into TalkPipe.
+- **Keep your platforms.** A finished workflow exports as a script, a Python function, a command, a container service or a web API. Your existing applications call it, with TalkPipe as one more library beside the ones they already use.
 - **Keep your code.** A Python function you already wrote becomes a step in one line, unchanged, and then also works from the command line, as a web page and in the Composer.
-- **The engineering is done.** The built-in steps are tested on every change, and a workflow is checked before it runs: a step that cannot take what the one before it produces is named by line.
+- **Spend your time on what is yours.** Write only the code that is new to your problem. Reading files, calling models, searching and the rest come as shared steps that are tested on every change, and every workflow is checked before it runs.
 - **Models, agents, applications.** [Ollama](https://ollama.com) (local and free), OpenAI or Anthropic out of the box, [any other endpoint by plugin](docs/guides/model-and-source-configuration.md#adding-a-provider). [Agents (describe a workflow in words and one builds it) and applications to start from](#agents-and-applications-to-start-from) are separate packages.
 - **Safe to depend on.** Stable since 1.0 with semantic versioning, and [Apache 2.0](LICENSE) licensed.
 
