@@ -18,8 +18,15 @@ pip install "talkpipe[composer]"
 chatterlang_composer
 ```
 
-Parts 2 and 3 also need a language model. What to install for that is at the
-start of [Part 2](#part-2-set-up-a-model-and-test-it).
+> **Parts 2 and 3 also need a language model, which TalkPipe does not include.**
+> Use either of these:
+>
+> - **Ollama**, which the guide uses. It is a separate application that runs models
+>   on your own computer, and you install it yourself:
+>   [what to install](#before-you-start-install-ollama).
+> - **Another endpoint**: OpenAI or Anthropic with an API key, or an Ollama that
+>   already runs on another computer. You then do not install Ollama here:
+>   [what to set instead](#another-provider).
 
 ## Part 1: Hello, world
 
@@ -90,9 +97,10 @@ and every step uses them.
 
 ### Before you start: install Ollama
 
+Skip this if you use [another endpoint](#another-provider).
+
 This guide uses [Ollama](https://ollama.com/download), which runs models on your
-own computer; [another provider](#another-provider) works the same way. Ollama is
-a separate application: **installing TalkPipe does not install it.** You need three
+own computer. Ollama is a separate application: **installing TalkPipe does not install it.** You need three
 things:
 
 1. **Ollama itself.** Download it from
@@ -177,7 +185,11 @@ model works, so from here on any trouble is in the workflow.
 
 ### Another provider
 
-For OpenAI or Anthropic, install that extra (`talkpipe[openai]` or
+**An Ollama on another computer:** the model has to be pulled there. Here you need
+only the `ollama` extra (`pip install "talkpipe[composer,ollama]"`) and its address in
+`OLLAMA_SERVER_URL`, as in [step 1](#1-enter-the-model-and-its-source).
+
+**OpenAI or Anthropic:** install that extra (`talkpipe[openai]` or
 `talkpipe[anthropic]`), set `default_model_source` to `openai` or `anthropic` and
 `default_model_name` to one of its models. Enter the key as `OPENAI_API_KEY` or
 `ANTHROPIC_API_KEY` in the same window with **Set for this session**; keys are
