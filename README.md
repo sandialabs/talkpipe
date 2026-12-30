@@ -6,16 +6,19 @@
 [![CI](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml)
 [![codecov](https://codecov.io/gh/sandialabs/talkpipe/graph/badge.svg)](https://codecov.io/gh/sandialabs/talkpipe)
 
-**TalkPipe takes work with language models and AI agents from first experiment to software you and others can rely on, in one place.** You explore, experiment and develop new workflows in TalkPipe itself, drawing them in the Composer, its desktop workbench, or writing them as short scripts. Build a workflow out of small, reusable steps (read files, ask a model, score, filter, search), see what every step produces, then run the finished workflow from the command line, as a web page, or inside the applications you already have.
+**TalkPipe takes work with language models and AI agents from first experiment to software you and others can rely on.** You explore, experiment and develop new workflows in TalkPipe itself, drawing them in the Composer, its desktop workbench, or writing them as short scripts. Build a workflow out of small, reusable steps (read files, ask a model, score, filter, search), see what every step produces, then run the finished workflow from the command line, as a web page, or inside the applications you already have. You can start without writing code, and when you need a step of your own it is a few lines that an AI assistant can write.
 
-It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, what you worked out is one small text file: hand it to a colleague, or rerun it unchanged on new data. And when a new need arrives, most of the answer already exists: you recombine steps you have, add a few lines of code for the part that is new, and turn it around quickly.
+It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, a workflow is a short script naming its steps in order: a colleague can read it, and it reruns unchanged on new data.
+
+**A new need is mostly a new arrangement.** Your steps are the built-in ones plus those you have kept, so you recombine them and write a few lines only for the part that is new. Change the last step of a workflow, for example, and a printed list becomes a spreadsheet.
 
 **It adds to what you already have; it does not replace it.**
 
-- **Keep your platforms.** A finished workflow exports as a script, a Python function, a command, a container service or a web API. Your existing applications call it, with TalkPipe as one more library beside the ones they already use.
+- **Keep your platforms.** A finished workflow runs as a script, a Python function, a command, a container service or a web API. Your existing applications call it, with TalkPipe installed as one more library beside the ones they already use.
 - **Keep your code.** A Python function you already wrote becomes a step by wrapping it, unchanged, and then also works from the command line, as a web page and in the Composer.
-- **Build only what is new.** You supply what is specific to your problem. Reading files, calling models and searching come as shared steps, tested on every change, and TalkPipe checks that the steps fit together before a workflow runs.
-- **Any model, and more when you want it.** [Ollama](https://ollama.com) (local and free), OpenAI or Anthropic built in, [others by plugin](docs/guides/model-and-source-configuration.md#adding-a-provider). [Separate packages](#agents-and-applications-to-start-from) add an agent that builds a workflow from your description, and ready-made applications. Stable since 1.0 and [Apache 2.0](LICENSE) licensed.
+- **Build only what is new.** You supply what is specific to your problem. Reading files, calling models and searching come as shared steps, tested on every change, and mistakes in how steps are connected are caught before anything runs, not halfway through a job.
+- **Your choice of model.** [Ollama](https://ollama.com) (local and free), OpenAI or Anthropic built in, and [others by plugin](docs/guides/model-and-source-configuration.md#adding-a-provider).
+- **Safe to depend on.** Stable since 1.0 with semantic versioning, and [Apache 2.0](LICENSE) licensed.
 
 ## How you work with it
 
