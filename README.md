@@ -11,7 +11,7 @@
 It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, the thing you experimented with is the thing you ship.
 
 - **Your choice of model.** Models on your own computer through [Ollama](https://ollama.com) (free, and nothing leaves the machine), or OpenAI and Anthropic (paid, with a key).
-- **Safe to build on.** Stable since 1.0 with semantic versioning, [Apache 2.0](LICENSE), developed at Sandia National Laboratories. [TalkPipe Vault](https://github.com/sandialabs/talkpipe-vault) and [TalkPipe Writing Assistant](https://github.com/sandialabs/talkpipe-writing-assistant) are applications built on it.
+- **Safe to build on.** Stable since 1.0 with semantic versioning, and [Apache 2.0](LICENSE) licensed. [TalkPipe Vault](https://github.com/sandialabs/talkpipe-vault) and [TalkPipe Writing Assistant](https://github.com/sandialabs/talkpipe-writing-assistant) are applications built on it.
 
 ## How you work with it
 
