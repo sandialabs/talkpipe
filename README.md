@@ -18,7 +18,7 @@ It exists because work with language models is found by trial and error, and the
 <center><img src="docs/talkpipe_process.svg" width=860 alt="Four boxes in a row: 1. Work it out: open your data in the Composer, add a step, run, look at what came out. 2. Make it yours: keep steps that work, write your own, share them or keep them private. 3. Take it away: export the workflow as a script, a Python function, a command or a web page. It runs in your application, a notebook, a server or the command line."></center>
 
 1. **Work it out in the Composer.** The Composer is a desktop workbench for workflows, the way an IDE is for code. Open your data, add a step, press **Run**, and look at the items that came out of every step. You do not need to write code to start. The Composer is where you work a workflow out; it is not where the workflow has to run.
-2. **Make it yours.** TalkPipe comes with steps for files, models, search and data. When a few of them work well together, **Keep as a Step** turns them into one step with a name. A step of your own can also be about ten lines of ordinary Python (the kind an AI assistant writes easily), and it then sits beside the built-in ones everywhere.
+2. **Make it yours.** TalkPipe comes with steps for files, models, search and data, and [agents and the applications built on it](#agents-and-applications-to-start-from) add more. When a few of them work well together, **Keep as a Step** turns them into one step with a name. A step of your own can also be about ten lines of ordinary Python (the kind an AI assistant writes easily), and it then sits beside the built-in ones everywhere.
 
    **Yours to share or not.** Keep a step in a file and it is private to you; copy the file to a colleague to share it; publish it as a Python package and everyone who installs it has it.
 3. **Take it away.** A finished workflow is a short script. **Export** hands it over as that script, a Python function your code calls, a shell command, a web page and API, or a folder holding a small app of its own, which you can give to someone to run on their own files. The same workflow runs in your application, in a notebook, on a server or from the command line.
@@ -59,7 +59,7 @@ I am Dr. Eliza. Hi there. What question keeps returning for you?
 Earlier you said your name is Alice. Is that still how you introduce yourself?
 ```
 
-That is a two-turn chat as a one-line workflow. `source="eliza"` is not a language model: it is a small scripted stand-in, built in, for trying things before you have a model. Want only the core, agents, or a finished application? See [which install is yours](#install-which-one-is-yours) below.
+That is a two-turn chat as a one-line workflow. `source="eliza"` is not a language model: it is a small scripted stand-in, built in, for trying things before you have a model. Want only the core, agents, or a finished application? See [agents and applications to start from](#agents-and-applications-to-start-from) and [which install is yours](#install-which-one-is-yours) below.
 
 ## A workflow is a short script
 
@@ -112,6 +112,23 @@ To run it: `pip install "talkpipe[ollama]"`, with Ollama running and `ollama pul
 
 `summarize` is now a function like any other: call it from a web handler, a batch job or a notebook. `firstSentence` works in scripts, in Python and in the Composer, exactly as the built-in steps do: import the file in your code, or put it in your steps folder and the Composer lists it. **[Why TalkPipe](docs/why-talkpipe.md)** makes the case for working this way, and says when not to.
 
+## Agents and applications to start from
+
+TalkPipe is the core of a small family of packages. Each is something you can use as it is, and each also brings steps that you can put in workflows of your own:
+
+| Package | Use it as it is | Steps it adds to your workflows |
+|---|---|---|
+| **[talkpipe-agents](https://github.com/sandialabs/talkpipe-agents)**: agents | The **Agent** pane in the Composer: describe a workflow in words and an agent builds it from the installed steps, checking each one fits | `llmAgent`, a step that plans and calls tools, and `scriptTool`, which makes any workflow a tool an agent can call |
+| **[TalkPipe Vault](https://github.com/sandialabs/talkpipe-vault)**: your documents | `vault-server` and `vault-tui`: point it at a folder, then search it and ask questions of it, in a browser or a terminal | `indexFolder` to index a folder and keep it up to date, `vaultSearch` to search it, `vaultChat` to answer from it, and `vaultAgentSearch`, where an agent runs several searches and keeps what is relevant |
+| **[TalkPipe Writing Assistant](https://github.com/sandialabs/talkpipe-writing-assistant)**: writing | `writing-assistant`: an editor that suggests ideas, rewrites, improvements and proofreading for each paragraph, drawing on your own notes | `suggestParagraph` for those suggestions and `findReferences` to find what a folder of notes says about a paragraph |
+
+The applications are themselves built from these steps, so they are also worked examples of what a TalkPipe application looks like. To use them as applications, install each on its own (the table below). To use their steps in your own workflows, install them into the same environment as TalkPipe, and they appear in your scripts, in Python and in the Composer beside the built-in ones:
+
+```bash
+uv tool install "talkpipe[all]" --with talkpipe-agents --with talkpipe-vault --with talkpipe-writing-assistant   # the Composer with all of them
+pip install "talkpipe[all]" talkpipe-agents talkpipe-vault talkpipe-writing-assistant                            # the same, in your project
+```
+
 ## Install: which one is yours?
 
 Most people start with the first row. You need Python 3.11 or newer; the `uv tool` rows need [uv](https://docs.astral.sh/uv/getting-started/installation/), a one-line install. Type the quotation marks as shown.
@@ -127,7 +144,7 @@ Most people start with the first row. You need Python 3.11 or newer; the `uv too
 | **A writing assistant** that can draw on your own notes | `uv tool install talkpipe-writing-assistant` | `writing-assistant` |
 
 - **`uv tool install` or `pip install`?** uv puts the commands in an environment of their own, so nothing touches your Python and one command removes it again: use it to try things and to run the applications. `pip install` into your project's environment is for code that does `import talkpipe`.
-- **The other packages are built on TalkPipe.** [talkpipe-agents](https://github.com/sandialabs/talkpipe-agents) adds agents: installed in the same environment as TalkPipe, its steps appear in your scripts and in the Composer beside the built-in ones. [TalkPipe Vault](https://github.com/sandialabs/talkpipe-vault) and [TalkPipe Writing Assistant](https://github.com/sandialabs/talkpipe-writing-assistant) are finished applications that you install and run on their own.
+- **The other packages are built on TalkPipe.** Installed on their own with `uv tool install`, TalkPipe Vault and TalkPipe Writing Assistant are applications to run. Installed in the same environment as TalkPipe, they and talkpipe-agents add their steps to your scripts and to the Composer: see [Agents and applications to start from](#agents-and-applications-to-start-from).
 - **A model.** The examples use a model on your own computer: install [Ollama](https://ollama.com/download), run `ollama pull llama3.2`, and make sure your install includes the provider (`talkpipe[all]`, or `talkpipe[ollama]` on its own; the core alone has none). For OpenAI or Anthropic, set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` and write `source="openai"` or `source="anthropic"` with a model of theirs.
 
 **[Installation](docs/installation.md)** has the details: the individual extras, servers and containers, Windows on ARM, upgrading and pre-releases.
