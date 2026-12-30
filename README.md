@@ -6,22 +6,26 @@
 [![CI](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml)
 [![codecov](https://codecov.io/gh/sandialabs/talkpipe/graph/badge.svg)](https://codecov.io/gh/sandialabs/talkpipe)
 
-**TalkPipe is a way to explore and experiment with language models and AI agents, and to keep what works.** You build a workflow out of small, reusable steps (read files, ask a model, score, filter, search and, with [talkpipe-agents](#agents-and-applications-to-start-from), let an agent decide which tools to use), watch what every step does, and then run the finished workflow wherever you need it: inside an application you write, from the command line, or as a web page.
+**TalkPipe is a way to explore and experiment with language models and AI agents, and to keep what works.** You build a workflow out of small, reusable steps (read files, ask a model, score, filter, search), watch what every step produces, and then run the finished workflow wherever you need it.
 
-It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, the thing you experimented with is the thing you ship.
+It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, what you worked out is one small text file: hand it to a colleague, or rerun it unchanged on new data.
 
-- **Your choice of model.** Models on your own computer through [Ollama](https://ollama.com) (free, and nothing leaves the machine), or OpenAI and Anthropic (paid, with a key). Those are what it supports out of the box: a plugin can [add any other model endpoint](docs/guides/model-and-source-configuration.md#adding-a-provider).
-- **Safe to build on.** Stable since 1.0 with semantic versioning, and [Apache 2.0](LICENSE) licensed. [TalkPipe Vault](https://github.com/sandialabs/talkpipe-vault) and [TalkPipe Writing Assistant](https://github.com/sandialabs/talkpipe-writing-assistant) are applications built on it.
+**It adds to what you already have; it does not replace it.**
+
+- **Keep your platforms.** A finished workflow exports as a script, a Python function, a command, a container service or a web API that your existing applications call. Nothing has to move into TalkPipe.
+- **Keep your code.** A Python function you already wrote becomes a step in one line, unchanged, and then also works from the command line, as a web page and in the Composer.
+- **The engineering is done.** The built-in steps are tested on every change, and a workflow is checked before it runs: each step must fit the one before it. You can start without writing code.
+- **Models, agents, applications.** [Ollama](https://ollama.com) (local and free), OpenAI or Anthropic out of the box, [any other endpoint by plugin](docs/guides/model-and-source-configuration.md#adding-a-provider). [Agents, and applications to start from](#agents-and-applications-to-start-from), are separate packages. Stable since 1.0, [Apache 2.0](LICENSE).
 
 ## How you work with it
 
 <center><img src="docs/talkpipe_process.svg" width=860 alt="Four boxes in a row: 1. Work it out: open your data in the Composer, add a step, run, look at what came out. 2. Make it yours: keep steps that work, write your own, share them or keep them private. 3. Take it away: export the workflow as a script, a Python function, a command or a web page. It runs in your application, a notebook, a server or the command line."></center>
 
-1. **Work it out in the Composer.** The Composer is a desktop workbench for workflows, the way an IDE is for code. Open your data, add a step, press **Run**, and look at the items that came out of every step. You do not need to write code to start. The Composer is where you work a workflow out; it is not where the workflow has to run.
+1. **Work it out in the Composer.** The Composer is a desktop workbench where you build a workflow by adding steps and looking at what each one produced: for workflows, what an IDE is for code. Open your data, add a step, press **Run**, and look at the items that came out of every step. You can start without writing code and drop to Python at any point, and what you draw is always shown as a short script. The Composer is where you work a workflow out; it is not where the workflow has to run.
 2. **Make it yours.** TalkPipe comes with steps for files, models, search and data, and [agents and the applications built on it](#agents-and-applications-to-start-from) add more. When a few of them work well together, **Keep as a Step** turns them into one step with a name. A step of your own can also be about ten lines of ordinary Python (the kind an AI assistant writes easily), and it then sits beside the built-in ones everywhere.
 
    **Yours to share or not.** Keep a step in a file and it is private to you; copy the file to a colleague to share it; publish it as a Python package and everyone who installs it has it.
-3. **Take it away.** A finished workflow is a short script. **Export** hands it over as that script, a Python function your code calls, a shell command, a web page and API, or a folder holding a small app of its own, which you can give to someone to run on their own files. The same workflow runs in your application, in a notebook, on a server or from the command line.
+3. **Take it away.** A finished workflow is a short script. **Export** hands it over as that script, a Python function your code calls, a shell command, a web page and API, or a folder holding a small app of its own, which you can give to someone to run on their own files. The same workflow runs inside the applications you already have, in a notebook, on a server or from the command line.
 
 <center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: a table is opened, filtered and averaged by three cards on a canvas, each saying how many items left it, with the items after the selected step underneath and an offer to keep the two steps as one"></center>
 
@@ -48,7 +52,7 @@ pip install "talkpipe[all]"
 - **For a language model,** install [Ollama](https://ollama.com/download) and run `ollama pull llama3.2`, or have an OpenAI or Anthropic key.
 - **To have an AI build workflows for you,** add `--with talkpipe-agents` to the first install (or `talkpipe-agents` to the second). The Composer gains an **Agent** pane: describe the workflow in words and an agent builds it from the installed steps.
 
-With either install, this runs in a terminal with no model and no key:
+The Composer needs nothing more. If you prefer a terminal, with either install this runs with no model and no key:
 
 ```bash
 printf 'Hello, my name is Alice.\nWhat is my name?\n' | chatterlang_script --stdin --script '| llmPrompt[model="Dr. Eliza", source="eliza", multi_turn=True] | print'
@@ -80,23 +84,20 @@ Each line is one step, and `|` hands its results to the next, as in a Unix pipe:
 
 *Not writing code? Skip to [Install](#install-which-one-is-yours): nothing here is needed to use the Composer.*
 
-Underneath, steps are plain Python generators chained together, so you can always drop to ordinary Python, and a million documents stream through without being loaded into memory. A script becomes an ordinary Python function, and a step of your own is an ordinary Python function too:
+Have a function already? One line makes it a step, and the function itself does not change. A script becomes an ordinary Python function in turn:
 
 <!-- doc-example: requires-ollama -->
 ```python
-from collections.abc import Iterable, Iterator
-
 from talkpipe.chatterlang import compiler, registry
 from talkpipe.pipe import core
 
 
-@registry.register_segment("firstSentence")  # a step of your own; TalkPipe calls a step a "segment"
-@core.segment()
-def first_sentence(items: Iterable[str]) -> Iterator[str]:
-    """Keep the first sentence of each text."""
-    for text in items:
-        yield text.split(". ")[0].strip() + "."
+def first_sentence(text: str) -> str:  # code you already have, unchanged
+    return text.split(". ")[0].strip() + "."
 
+
+# One line makes it a step. (TalkPipe calls a step a "segment".)
+registry.register_segment("firstSentence")(core.field_segment()(first_sentence))
 
 # A script that starts with "|" takes its items from whoever calls it.
 script = """
@@ -110,7 +111,11 @@ print(summarize("https://example.com/"))
 
 To run it: `pip install "talkpipe[ollama]"`, with Ollama running and `ollama pull llama3.2` done. No model yet? Write `model="Dr. Eliza", source="eliza"` to see it run.
 
-`summarize` is now a function like any other: call it from a web handler, a batch job or a notebook. `firstSentence` works in scripts, in Python and in the Composer, exactly as the built-in steps do: import the file in your code, or put it in your steps folder and the Composer lists it. **[Why TalkPipe](docs/why-talkpipe.md)** makes the case for working this way, and says when not to.
+- **`summarize` is a function like any other**: call it from the application, batch job, evaluation code or notebook you already have.
+- **`firstSentence` is a step like the built-in ones**, in scripts, in Python and in the Composer. Save the file and `chatterlang_script --load-module yourfile.py` or `chatterlang_serve --load-module yourfile.py` runs workflows that use it from the command line or as a web page and API; put it in your steps folder and the Composer lists it.
+- **Steps are joined by the short script above, or by `|` in Python.** Underneath they are plain Python generators chained together, so you can always drop to ordinary Python, and a million documents stream through without being loaded into memory. A step can be written as a generator too: see [a step of your own](docs/examples.md#a-step-of-your-own).
+
+**[Why TalkPipe](docs/why-talkpipe.md)** makes the case for working this way, and says when not to.
 
 ## Agents and applications to start from
 
