@@ -12,11 +12,14 @@ import os
 from pathlib import Path
 
 from make_composer_pictures import app, picture, settle  # sets HOME, offscreen
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QTabBar, QWidget
 
 from talkpipe.app.composer.builtin import export, recipes
 from talkpipe.app.composer.ui.environment import EnvironmentPage
 from talkpipe.app.composer.ui.main_window import MainWindow
+from talkpipe.app.composer.ui.start import StartPage
 
 SERVER = "http://localhost:11434"
 NOTES = {
@@ -56,6 +59,18 @@ def main() -> None:
     def shot(name: str) -> None:
         picture(window, f"composer-steps-{name}.png")
 
+    def marked(name: str, widget: QWidget, area: QRect) -> None:
+        """A picture of the window with a frame around what to click."""
+        settle()
+        shown = window.grab()
+        place = area.translated(widget.mapTo(window, QPoint(0, 0)))
+        painter = QPainter(shown)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor("#dc2626"), 4))
+        painter.drawRoundedRect(place.adjusted(-6, -5, 6, 5), 8, 8)
+        painter.end()
+        shown.save(str(Path(__file__).parent / f"composer-steps-{name}.png"))
+
     def add(kind: str, name: str) -> str:
         """Double-click a component, and the id of the step it adds."""
         window.picker.show_component(kind, name)
@@ -77,8 +92,16 @@ def main() -> None:
         settle(lambda: not window._checking)
 
     # Part 1: hello world
+    blank = window.findChild(StartPage).blank
+    marked("0-start", blank, blank.rect())
     bench.open_data("blank")
-    shot("1-empty")
+    bar, at = next(
+        (bar, at)
+        for bar in window.findChildren(QTabBar)
+        for at in range(bar.count())
+        if bar.tabText(at) == "Recipes"
+    )
+    marked("1-empty", bar, bar.tabRect(at))
     echo = add("source", "echo")
     fill(data="Hello,world")
     shot("2-echo")

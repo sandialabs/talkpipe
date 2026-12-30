@@ -25,10 +25,14 @@ start of [Part 2](#part-2-set-up-a-model-and-test-it).
 
 ### 1. Start with an empty canvas
 
-The Composer opens by asking what you have. Click **Start with an empty canvas**
-at the bottom.
+The Composer opens by asking what you have. For this part, click the link framed
+in red:
 
-![The Composer with an empty canvas: Components on the left, the canvas in the middle, Selected step on the right, and the Workflow tabs underneath.](images/composer-steps-1-empty.png)
+![The Composer as it opens, asking "What do you have?" with a button for each kind of data and two examples. Under them, "Start with an empty canvas" is framed in red.](images/composer-steps-0-start.png)
+
+You now have an empty canvas with a panel on each side and one underneath:
+
+![The Composer with an empty canvas: Components on the left, the canvas in the middle, Selected step on the right, and the Workflow tabs underneath. The Recipes tab at the bottom right is framed in red.](images/composer-steps-1-empty.png)
 
 | Where | What it is for |
 |---|---|
@@ -36,6 +40,13 @@ at the bottom.
 | **Canvas** (middle) | Your workflow |
 | **Selected step** (right) | The settings of the step you clicked |
 | **Workflow** (bottom) | The items of the last run, the script, problems and output |
+| **Recipes** (tab at the bottom right, framed in red) | Ready-made workflows to start from |
+
+**Recipes** is worth a look when you would rather change something that works than
+start from nothing. Click a recipe to read what it does and see its script, then
+**Add to workflow** puts it on the canvas. The first ones need no model. This guide
+builds its workflows by hand, so go back to the **Selected step** tab when you are
+done looking.
 
 ### 2. Add something to start from
 
