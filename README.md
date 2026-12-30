@@ -6,7 +6,7 @@
 [![CI](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/sandialabs/talkpipe/actions/workflows/ci-cd.yml)
 [![codecov](https://codecov.io/gh/sandialabs/talkpipe/graph/badge.svg)](https://codecov.io/gh/sandialabs/talkpipe)
 
-**TalkPipe is for turning what you get working with language models and AI agents into software you and others can rely on.** You explore, experiment and develop in one place. Build a workflow out of small, reusable steps (read files, ask a model, score, filter, search), see what every step produces, then run the finished workflow on its own or inside the applications you already have.
+**TalkPipe is for turning what you get working with language models and AI agents into software you and others can rely on.** You explore, experiment and develop in one place. Build a workflow out of small, reusable steps (read files, ask a model, score, filter, search), see what every step produces, then run the finished workflow from the command line, as a web page, or inside the applications you already have.
 
 It exists because work with language models is found by trial and error, and then usually stays buried in a notebook or a one-off script that nobody else can check, rerun on next month's data, or hand over. In TalkPipe, what you worked out is one small text file: hand it to a colleague, or rerun it unchanged on new data.
 
@@ -15,7 +15,7 @@ It exists because work with language models is found by trial and error, and the
 - **Keep your platforms.** A finished workflow exports as a script, a Python function, a command, a container service or a web API. Your existing applications call it, with TalkPipe as one more library beside the ones they already use.
 - **Keep your code.** A Python function you already wrote becomes a step by wrapping it, unchanged, and then also works from the command line, as a web page and in the Composer, TalkPipe's desktop workbench.
 - **Build only what is new.** You supply what is specific to your problem. Reading files, calling models and searching come as shared steps, tested on every change, and TalkPipe checks that the steps fit together before a workflow runs.
-- **Any model, and more when you want it.** [Ollama](https://ollama.com) (local and free), OpenAI or Anthropic built in, [others by plugin](docs/guides/model-and-source-configuration.md#adding-a-provider). [Separate packages](#agents-and-applications-to-start-from) add an agent that builds a workflow from your description, and ready-made applications. Stable since 1.0, [Apache 2.0](LICENSE).
+- **Any model, and more when you want it.** [Ollama](https://ollama.com) (local and free), OpenAI or Anthropic built in, [others by plugin](docs/guides/model-and-source-configuration.md#adding-a-provider). [Separate packages](#agents-and-applications-to-start-from) add an agent that builds a workflow from your description, and ready-made applications. Stable since 1.0 and [Apache 2.0](LICENSE) licensed.
 
 ## How you work with it
 
@@ -25,7 +25,7 @@ It exists because work with language models is found by trial and error, and the
 2. **Make it yours.** TalkPipe comes with steps for files, models, search and data, and [agents and the applications built on it](#agents-and-applications-to-start-from) add more. When a few of them work well together, **Keep as a Step** turns them into one step with a name. A step of your own can also be a function you already have, or about ten lines of ordinary Python (the kind an AI assistant writes easily), and it then sits beside the built-in ones everywhere.
 
    **Yours to share or not.** Keep a step in a file and it is private to you; copy the file to a colleague to share it; publish it as a Python package and everyone who installs it has it.
-3. **Take it away.** A finished workflow is a short script. **Export** hands it over as that script, a Python function your code calls, a shell command, a web page and API, or a folder holding a small app of its own, which you can give to someone to run on their own files. The same workflow runs inside the applications you already have, in a notebook, on a server or from the command line. Every form runs on TalkPipe, so wherever it runs has TalkPipe installed, as it would any other library.
+3. **Take it away.** A finished workflow is a short script. **Export** hands it over as that script, a Python function your code calls, a shell command, a container service, a web page and API, or a folder holding a small app of its own, which you can give to someone to run on their own files. The same workflow runs inside the applications you already have, in a notebook, on a server or from the command line. Every form runs on TalkPipe, so TalkPipe must be installed wherever it runs, like any other library.
 
 <center><img src="docs/api-reference/images/chatterlang-composer.png" width=900 alt="ChatterLang Composer: a table is opened, filtered and averaged by three cards on a canvas, each saying how many items left it, with the items after the selected step underneath and an offer to keep the two steps as one"></center>
 
